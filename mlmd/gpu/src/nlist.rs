@@ -446,6 +446,133 @@ extern "C" __global__ void neighbor_search(
 }
 "#;
 
+/// The packing of the search's input on the device, for one periodic system
+/// (see [`NeighborSearch::device_pack_atoms`]): three kernels write the
+/// words that `fill` writes on the host, from the positions as the search
+/// receives them. A module of its own, so that `neighbor_search` and its
+/// source stay as they are.
+///
+/// The arithmetic of `pack_place` is `Shape::place`'s, operation for
+/// operation: every product and sum goes through `__dmul_rn` and
+/// `__dadd_rn`, which the compiler never fuses into one multiply-add, in the
+/// host's order (`Iterator::sum` of three products starts from -0.0, so it
+/// is their plain sum, first to last). The wrapped positions and the cells
+/// are then the host's to the bit.
+///
+/// The order of the atoms within a cell is not `fill`'s: the cursors place
+/// them as the threads arrive, where `fill` places them in ascending order.
+/// The search ranks its candidates by (distance, atom, delta) and fills its
+/// slots from those ranks alone, so its list is the same to the bit.
+const PACK_SOURCE: &str = r#"
+#define FULL_MASK 0xffffffffu
+#define HEADER 20
+// Arguments by value: the nine entries of a matrix by rows, the cells of the
+// grid along each axis, and the header of the system.
+struct Matrix { double v[9]; };
+struct Grid { int v[3]; };
+struct Header { int v[HEADER]; };
+
+// The four-byte entries of the input of one system (see `neighbor_search`),
+// which follow its lattice and its positions.
+__device__ int* entries(double* packed, int natoms) {
+    return (int*)(packed + 9 + 3 * (long long)natoms);
+}
+
+// A thread an atom: its fractional coordinates by the inverse lattice,
+// wrapped into the cell; its wrapped position, its cell and its system (0)
+// into the input; and one more atom in the count of its cell.
+extern "C" __global__ void pack_place(
+        const double* raw, double* packed, int* counts, int natoms,
+        Matrix inverse, Matrix lattice, Grid grid) {
+    long long i = (long long)blockIdx.x * blockDim.x + threadIdx.x;
+    if (i >= natoms) return;
+    double* pos = packed + 9;
+    int* cell_of = entries(packed, natoms) + HEADER + 3 * (long long)natoms;
+    int* system_of = cell_of + 4 * (long long)natoms;
+    const double* p = raw + 3 * i;
+    double f[3];
+    int c[3];
+    for (int b = 0; b < 3; ++b) {
+        double v = __dadd_rn(
+            __dadd_rn(__dmul_rn(p[0], inverse.v[b]), __dmul_rn(p[1], inverse.v[3 + b])),
+            __dmul_rn(p[2], inverse.v[6 + b]));
+        v = v - floor(v);
+        if (v >= 1.0) v = 0.0;
+        f[b] = v;
+        // A fraction that is not a number takes cell 0, as the host's cast
+        // does; no index leaves the grid.
+        int at = v == v ? (int)__dmul_rn(v, (double)grid.v[b]) : 0;
+        c[b] = max(0, min(at, grid.v[b] - 1));
+    }
+    for (int a = 0; a < 3; ++a) {
+        pos[3 * i + a] = __dadd_rn(
+            __dadd_rn(__dmul_rn(f[0], lattice.v[a]), __dmul_rn(f[1], lattice.v[3 + a])),
+            __dmul_rn(f[2], lattice.v[6 + a]));
+        cell_of[3 * i + a] = c[a];
+    }
+    system_of[i] = 0;
+    atomicAdd(&counts[(c[0] * grid.v[1] + c[1]) * grid.v[2] + c[2]], 1);
+}
+
+// One block: the first entry of each cell from the counts, with the entry
+// past the last; the lattice, the header and the pad half of the last word;
+// a cursor for each cell; and the counts back to zero for the next search.
+// Each thread takes a run of cells. The atoms before its run are those of
+// the threads before it: summed within its warp by shuffles, and over the
+// warps before it from their totals in shared memory.
+extern "C" __global__ void pack_starts(
+        double* packed, int* counts, int* cursor, int natoms, int cells,
+        Matrix lattice, Header header) {
+    __shared__ int totals[32];
+    int tid = threadIdx.x, lane = tid & 31, warp = tid >> 5, threads = blockDim.x;
+    int* halves = entries(packed, natoms);
+    int* cell_start = halves + HEADER + 8 * (long long)natoms;
+    if (tid < 9) packed[tid] = lattice.v[tid];
+    if (tid < HEADER) halves[tid] = header.v[tid];
+    int per = (cells + threads - 1) / threads;
+    int lo = min(tid * per, cells), hi = min(lo + per, cells);
+    int sum = 0;
+    for (int k = lo; k < hi; ++k) sum += counts[k];
+    int scan = sum;
+    for (int d = 1; d < 32; d <<= 1) {
+        int up = __shfl_up_sync(FULL_MASK, scan, d);
+        if (lane >= d) scan += up;
+    }
+    if (lane == 31) totals[warp] = scan;
+    __syncthreads();
+    int run = scan - sum;
+    for (int w = 0; w < warp; ++w) run += totals[w];
+    for (int k = lo; k < hi; ++k) {
+        int atoms = counts[k];
+        cell_start[k] = run;
+        cursor[k] = run;
+        counts[k] = 0;
+        run += atoms;
+    }
+    if (tid == 0) {
+        cell_start[cells] = natoms;
+        // The half of the last word past the entries, when there is one.
+        if ((HEADER + 8 * (long long)natoms + cells + 1) & 1) cell_start[cells + 1] = 0;
+    }
+}
+
+// A thread an atom: the next place of its cell, where its index and its
+// position as floats go.
+extern "C" __global__ void pack_cells(double* packed, int* cursor, int natoms, Grid grid) {
+    long long i = (long long)blockIdx.x * blockDim.x + threadIdx.x;
+    if (i >= natoms) return;
+    const double* pos = packed + 9;
+    int* halves = entries(packed, natoms);
+    float* pos_f = (float*)(halves + HEADER);
+    const int* cell_of = halves + HEADER + 3 * (long long)natoms;
+    int* cell_atoms = halves + HEADER + 6 * (long long)natoms;
+    int cell = (cell_of[3 * i] * grid.v[1] + cell_of[3 * i + 1]) * grid.v[2] + cell_of[3 * i + 2];
+    long long k = atomicAdd(&cursor[cell], 1);
+    for (int a = 0; a < 3; ++a) pos_f[3 * k + a] = (float)pos[3 * i + a];
+    cell_atoms[k] = (int)i;
+}
+"#;
+
 /// Simulation cell: rows are lattice vectors (Å), as in `Frame::cell`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Cell {
@@ -503,6 +630,18 @@ pub struct NeighborSearch {
     scratch: Scratch,
     /// Warps of the block of a center.
     warps: usize,
+    /// The fewest atoms of one periodic system whose input the device packs
+    /// (see [`Self::device_pack_atoms`]): what was set, and this search's
+    /// default.
+    device_pack_atoms: Option<usize>,
+    default_pack_atoms: usize,
+    /// Searches launched, and those among them packed on the device.
+    searches: usize,
+    device_packs: usize,
+    /// For the tests of this file: the host's packing with every cell's run
+    /// reversed, which the list must not depend on.
+    #[cfg(test)]
+    reverse_runs: bool,
     state: Option<State>,
 }
 
@@ -518,7 +657,141 @@ struct State {
     types: Vec<i32>,
     systems: usize,
     packed: CudaSlice<u64>,
+    /// What the packing on the device keeps, from the first search of this
+    /// state that takes it.
+    device_pack: Option<DevicePack>,
     list: NeighborList,
+}
+
+/// Device side of the packing on the device (`PACK_SOURCE`), for one count
+/// of atoms.
+struct DevicePack {
+    place: CudaFunction,
+    starts: CudaFunction,
+    cells: CudaFunction,
+    /// `[natoms]` positions as the search receives them.
+    raw: CudaSlice<[f64; 3]>,
+    /// The atoms of each cell and the cursor of each cell, for every cell
+    /// the atoms may get (`cells_bound`).
+    counts: CudaSlice<i32>,
+    cursor: CudaSlice<i32>,
+    /// Whether the counts are zero. `pack_starts` sets them back to zero, so
+    /// a search clears them only when the last one did not get that far, or
+    /// at the first.
+    clean: bool,
+}
+
+/// What the host works out for a search packed on the device: all of it
+/// follows from the lattice, the cutoff and the number of atoms.
+struct DevicePlan {
+    lattice: [f64; 9],
+    inverse: [f64; 9],
+    grid: [i32; 3],
+    header: [u32; HEADER],
+    /// The cells of the grid, and the words of the input.
+    total: usize,
+    length: usize,
+}
+
+impl DevicePack {
+    fn new(device: &Device, natoms: usize) -> Result<Self> {
+        let kernels = device.kernels();
+        let bound = cells_bound(natoms, 1);
+        // SAFETY: the upload writes every position before `pack_place` reads
+        // it; the counts are cleared before their first use (`clean`), and
+        // `pack_starts` writes the cursor of every cell that `pack_cells`
+        // reads.
+        unsafe {
+            Ok(Self {
+                place: kernels.function(PACK_SOURCE, "pack_place")?,
+                starts: kernels.function(PACK_SOURCE, "pack_starts")?,
+                cells: kernels.function(PACK_SOURCE, "pack_cells")?,
+                raw: device.alloc_uninit(natoms)?,
+                counts: device.alloc_uninit(bound)?,
+                cursor: device.alloc_uninit(bound)?,
+                clean: false,
+            })
+        }
+    }
+}
+
+/// Threads of a block of `pack_place` and `pack_cells`, and of the one block
+/// of `pack_starts` (32 warps, as many as its totals in shared memory).
+const PACK_BLOCK: usize = 256;
+const STARTS_BLOCK: usize = 1024;
+
+impl State {
+    /// Packs the input of one periodic system on the device: the upload of
+    /// the positions and the three kernels of `PACK_SOURCE`.
+    fn pack_on_device(
+        &mut self,
+        device: &Device,
+        positions: &[[f64; 3]],
+        plan: &DevicePlan,
+    ) -> Result<()> {
+        let natoms = positions.len();
+        let stream = device.stream();
+        let pack = match &mut self.device_pack {
+            Some(pack) => pack,
+            none => none.insert(DevicePack::new(device, natoms)?),
+        };
+        stream
+            .memcpy_htod(positions, &mut pack.raw)
+            .map_err(cuda_error("host-to-device copy"))?;
+        if !pack.clean {
+            stream
+                .memset_zeros(&mut pack.counts)
+                .map_err(cuda_error("clearing the cell counts"))?;
+        }
+        pack.clean = false;
+        let (natoms_i, total_i) = (natoms as i32, plan.total as i32);
+        let per_atom = LaunchConfig {
+            grid_dim: (natoms.div_ceil(PACK_BLOCK) as u32, 1, 1),
+            block_dim: (PACK_BLOCK as u32, 1, 1),
+            shared_mem_bytes: 0,
+        };
+        let mut launch = stream.launch_builder(&pack.place);
+        launch
+            .arg(&pack.raw)
+            .arg(&mut self.packed)
+            .arg(&mut pack.counts)
+            .arg(&natoms_i)
+            .arg(&plan.inverse)
+            .arg(&plan.lattice)
+            .arg(&plan.grid);
+        unsafe { launch.launch(per_atom) }
+            .map(drop)
+            .map_err(cuda_error("device packing launch"))?;
+        let mut launch = stream.launch_builder(&pack.starts);
+        launch
+            .arg(&mut self.packed)
+            .arg(&mut pack.counts)
+            .arg(&mut pack.cursor)
+            .arg(&natoms_i)
+            .arg(&total_i)
+            .arg(&plan.lattice)
+            .arg(&plan.header);
+        let one_block = LaunchConfig {
+            grid_dim: (1, 1, 1),
+            block_dim: (STARTS_BLOCK as u32, 1, 1),
+            shared_mem_bytes: 0,
+        };
+        unsafe { launch.launch(one_block) }
+            .map(drop)
+            .map_err(cuda_error("device packing launch"))?;
+        // The counts are zero again once `pack_starts` has run.
+        pack.clean = true;
+        let mut launch = stream.launch_builder(&pack.cells);
+        launch
+            .arg(&mut self.packed)
+            .arg(&mut pack.cursor)
+            .arg(&natoms_i)
+            .arg(&plan.grid);
+        unsafe { launch.launch(per_atom) }
+            .map(drop)
+            .map_err(cuda_error("device packing launch"))?;
+        Ok(())
+    }
 }
 
 impl State {
@@ -560,6 +833,7 @@ impl State {
             types: types.to_vec(),
             systems,
             packed: unsafe { device.alloc_uninit(words)? },
+            device_pack: None,
             list,
         })
     }
@@ -814,6 +1088,45 @@ fn fill_any(
     }
 }
 
+/// What the host works out for the packing on the device of `atoms` atoms
+/// of one periodic system: the grid, the header as `fill` writes it for a
+/// periodic system that comes first, and the matrices `pack_place` takes.
+fn plan_on_device(lattice: &[[f64; 3]; 3], rcut: f64, atoms: usize) -> Result<DevicePlan> {
+    let shape = Shape::periodic(lattice, rcut, atoms)?;
+    let Place::Periodic { inverse, .. } = &shape.place else {
+        return Err(Error("a periodic grid without its inverse lattice".into()));
+    };
+    let mut flat = [0.0; 9];
+    let mut flat_inverse = [0.0; 9];
+    for a in 0..3 {
+        for b in 0..3 {
+            flat[3 * a + b] = lattice[a][b];
+            flat_inverse[3 * a + b] = inverse[a][b];
+        }
+    }
+    let mut header = [0u32; HEADER];
+    for (entry, value) in header.iter_mut().zip(flat) {
+        *entry = (value as f32).to_bits();
+    }
+    header[9] = scan_radius2(rcut, image_magnitude(&flat, &shape.reach)).to_bits();
+    for axis in 0..3 {
+        header[10 + axis] = shape.cells[axis] as u32;
+        header[13 + axis] = shape.reach[axis] as u32;
+    }
+    header[16] = 1;
+    // Packed images need |q| < 512; past that the centers go serial.
+    header[18] = u32::from(shape.reach.iter().all(|&r| r < 500));
+    let total: usize = shape.cells.iter().product();
+    Ok(DevicePlan {
+        lattice: flat,
+        inverse: flat_inverse,
+        grid: shape.cells.map(|cells| cells as i32),
+        header,
+        total,
+        length: packed_words(atoms, total, 1),
+    })
+}
+
 /// Square of the radius of the kernel's single-precision scan: the cutoff
 /// plus what that arithmetic can misplace a distance by, so the scan keeps
 /// every neighbor (and a few atoms just outside, which the pass in double
@@ -958,25 +1271,38 @@ enum Place {
 }
 
 impl Shape {
+    /// The grid of `atoms` atoms in a periodic cell. It follows from the
+    /// lattice, the cutoff and that number alone, so the host has it without
+    /// reading a position.
+    fn periodic(lattice: &[[f64; 3]; 3], rcut: f64, atoms: usize) -> Result<Self> {
+        let mut cells = [1; 3];
+        let mut reach = [1; 3];
+        let mut widths = [0.0; 3];
+        let inverse = inverse(lattice)?;
+        for axis in 0..3 {
+            // Distance between lattice planes = 1 / |reciprocal vector|.
+            let norm = (0..3).map(|a| inverse[a][axis].powi(2)).sum::<f64>().sqrt();
+            widths[axis] = 1.0 / norm;
+            (cells[axis], reach[axis]) = grid_axis(widths[axis], rcut);
+        }
+        coarsen(&mut cells, &mut reach, &widths, rcut, atoms);
+        Ok(Self {
+            cells,
+            reach,
+            place: Place::Periodic {
+                inverse,
+                lattice: *lattice,
+            },
+        })
+    }
+
     /// The grid of the atoms `mine` of `positions` in `cell`.
     fn new(positions: &[[f64; 3]], mine: &[u32], cell: &Cell, rcut: f64) -> Result<Self> {
         let mut cells = [1; 3];
         let mut reach = [1; 3];
         let mut widths = [0.0; 3];
         let place = match cell {
-            Cell::Periodic(lattice) => {
-                let inverse = inverse(lattice)?;
-                for axis in 0..3 {
-                    // Distance between lattice planes = 1 / |reciprocal vector|.
-                    let norm = (0..3).map(|a| inverse[a][axis].powi(2)).sum::<f64>().sqrt();
-                    widths[axis] = 1.0 / norm;
-                    (cells[axis], reach[axis]) = grid_axis(widths[axis], rcut);
-                }
-                Place::Periodic {
-                    inverse,
-                    lattice: *lattice,
-                }
-            }
+            Cell::Periodic(lattice) => return Self::periodic(lattice, rcut, mine.len()),
             Cell::Open => {
                 let lo: [f64; 3] = std::array::from_fn(|a| {
                     mine.iter()
@@ -1062,6 +1388,31 @@ const WARPS_PER_CENTER: usize = 4;
 /// 128 a thread (the kernel takes 80).
 const MAX_WARPS_PER_CENTER: usize = 16;
 
+/// The fewest atoms of one periodic system whose search input the device
+/// packs by default (see [`NeighborSearch::device_pack_atoms`]).
+pub const DEVICE_PACK_ATOMS: usize = usize::MAX;
+
+/// The environment variable that sets another default for the searches a
+/// process makes.
+const DEVICE_PACK_VARIABLE: &str = "OMNIMD_DEVICE_PACK_ATOMS";
+
+/// The default of a search's threshold from what `DEVICE_PACK_VARIABLE`
+/// holds: its whole number of atoms, [`DEVICE_PACK_ATOMS`] when it is not
+/// set, and an error for anything else.
+fn default_pack_atoms(variable: std::result::Result<String, std::env::VarError>) -> Result<usize> {
+    match variable {
+        Ok(text) => text.trim().parse::<usize>().map_err(|_| {
+            Error(format!(
+                "{DEVICE_PACK_VARIABLE} must be a whole number of atoms, got {text:?}"
+            ))
+        }),
+        Err(std::env::VarError::NotPresent) => Ok(DEVICE_PACK_ATOMS),
+        Err(std::env::VarError::NotUnicode(_)) => Err(Error(format!(
+            "{DEVICE_PACK_VARIABLE} must be a whole number of atoms"
+        ))),
+    }
+}
+
 impl NeighborSearch {
     pub fn new(rcut: f64, sel: &[usize]) -> Result<Self> {
         if !(rcut.is_finite() && rcut > 0.0) {
@@ -1073,6 +1424,9 @@ impl NeighborSearch {
         if slots == 0 || slots > 65536 {
             return Err(Error(format!("sum(sel) must be in 1..=65536, got {slots}")));
         }
+        // A process may set its own default, so that code which never names
+        // a threshold (the suites) can run with the packing on the device.
+        let default_pack_atoms = default_pack_atoms(std::env::var(DEVICE_PACK_VARIABLE))?;
         Ok(Self {
             rcut,
             sel: sel.to_vec(),
@@ -1080,8 +1434,43 @@ impl NeighborSearch {
             words: Vec::new(),
             scratch: Scratch::default(),
             warps: WARPS_PER_CENTER,
+            device_pack_atoms: None,
+            default_pack_atoms,
+            searches: 0,
+            device_packs: 0,
+            #[cfg(test)]
+            reverse_runs: false,
             state: None,
         })
+    }
+
+    /// The fewest atoms of a search of one periodic system, named by no list
+    /// of systems, whose input the device packs (`PACK_SOURCE`), when a
+    /// number was set: the host packs the input of fewer atoms, of an open
+    /// cell and of several systems, and uploads it. `None` is how a search
+    /// starts: [`DEVICE_PACK_ATOMS`], or what the environment variable
+    /// `OMNIMD_DEVICE_PACK_ATOMS` held when the search was made. The list is
+    /// the same to the last bit either way.
+    pub fn device_pack_atoms(&self) -> Option<usize> {
+        self.device_pack_atoms
+    }
+
+    /// Override [`Self::device_pack_atoms`]; `Some(0)` has the device pack
+    /// every search of one periodic system named by no list,
+    /// `Some(usize::MAX)` none, and `None` restores the default.
+    pub fn set_device_pack_atoms(&mut self, atoms: Option<usize>) {
+        self.device_pack_atoms = atoms;
+    }
+
+    /// Searches launched so far.
+    pub fn searches(&self) -> usize {
+        self.searches
+    }
+
+    /// The searches among [`Self::searches`] whose input the device packed
+    /// (see [`Self::device_pack_atoms`]).
+    pub fn device_packs(&self) -> usize {
+        self.device_packs
     }
 
     /// The warps that work on one center, 1 to `MAX_WARPS_PER_CENTER` (16).
@@ -1239,14 +1628,33 @@ impl NeighborSearch {
                 "the status mirror needs one entry for each of the {natoms} atoms"
             )));
         }
-        pack(
-            &mut self.words,
-            &mut self.scratch,
-            positions,
-            system,
-            cells,
-            rcut,
-        )?;
+        // One periodic system of enough atoms, named by no list: the device
+        // packs its input. Everything else is packed here.
+        let threshold = self.device_pack_atoms.unwrap_or(self.default_pack_atoms);
+        let on_device = match cells {
+            [Cell::Periodic(lattice)] if !named && natoms >= threshold => {
+                Some(plan_on_device(lattice, rcut, natoms)?)
+            }
+            _ => None,
+        };
+        let length = match &on_device {
+            Some(plan) => plan.length,
+            None => {
+                let _total = pack(
+                    &mut self.words,
+                    &mut self.scratch,
+                    positions,
+                    system,
+                    cells,
+                    rcut,
+                )?;
+                #[cfg(test)]
+                if self.reverse_runs {
+                    tests::reverse_runs(&mut self.words, natoms, systems, _total);
+                }
+                self.words.len()
+            }
+        };
 
         let stream = device.stream();
         let reusable = self.state.as_ref().is_some_and(|s| {
@@ -1266,16 +1674,18 @@ impl NeighborSearch {
                 .map_err(cuda_error("host-to-device copy"))?;
             state.types = types.to_vec();
         }
-        if state.packed.len() < self.words.len() {
+        if state.packed.len() < length {
             return Err(Error(format!(
-                "neighbor search input of {} words exceeds its bound of {}",
-                self.words.len(),
+                "neighbor search input of {length} words exceeds its bound of {}",
                 state.packed.len()
             )));
         }
-        stream
-            .memcpy_htod(&self.words, &mut state.packed)
-            .map_err(cuda_error("host-to-device copy"))?;
+        match &on_device {
+            Some(plan) => state.pack_on_device(device, positions, plan)?,
+            None => stream
+                .memcpy_htod(&self.words, &mut state.packed)
+                .map_err(cuda_error("host-to-device copy"))?,
+        }
 
         let scalars = [natoms as i32, ntypes as i32, systems as i32];
         let slots_i = slots as i32;
@@ -1330,6 +1740,8 @@ impl NeighborSearch {
                 .map(drop)
                 .map_err(cuda_error("neighbor search launch"))?;
         }
+        self.searches += 1;
+        self.device_packs += usize::from(on_device.is_some());
         Ok(&state.list)
     }
 }
@@ -1604,6 +2016,40 @@ mod tests {
             .collect()
     }
 
+    /// The four-byte entries of a packed input with `doubles` doubles, in
+    /// place.
+    fn entries_mut(words: &mut [u64], doubles: usize) -> &mut [u32] {
+        let rest = &mut words[doubles..];
+        // SAFETY: u32 has no invalid bit patterns and an alignment that
+        // divides that of u64, and `rest` holds twice as many of them as it
+        // holds words.
+        unsafe { std::slice::from_raw_parts_mut(rest.as_mut_ptr().cast(), 2 * rest.len()) }
+    }
+
+    /// Reverses the run of every cell of a packed input of `systems` systems
+    /// whose grids have `total` cells: the atoms of the run with their float
+    /// positions. Every other word stays. The search must give the same list
+    /// (`NeighborSearch::reverse_runs`).
+    pub(super) fn reverse_runs(words: &mut [u64], natoms: usize, systems: usize, total: usize) {
+        let halves = entries_mut(words, 9 * systems + 3 * natoms);
+        let at_floats = HEADER * systems;
+        let at_atoms = at_floats + 6 * natoms;
+        let at_starts = at_atoms + 2 * natoms;
+        for cell in 0..total {
+            let first = halves[at_starts + cell] as usize;
+            let end = halves[at_starts + cell + 1] as usize;
+            halves[at_atoms + first..at_atoms + end].reverse();
+            let (mut low, mut high) = (first, end);
+            while low + 1 < high {
+                high -= 1;
+                for axis in 0..3 {
+                    halves.swap(at_floats + 3 * low + axis, at_floats + 3 * high + axis);
+                }
+                low += 1;
+            }
+        }
+    }
+
     /// Packs one case with the single pass, on both of its paths and over
     /// stale words and scratch, and with the packing it replaced: the same
     /// words, or the same error. The number of four-byte entries, if packed.
@@ -1752,6 +2198,1081 @@ mod tests {
         }
         // Inputs whose entries fill the last word and some that leave half.
         assert!(parities.iter().all(|&n| n > 20), "{parities:?}");
+    }
+
+    #[test]
+    fn the_default_threshold_follows_the_variable() {
+        use std::env::VarError;
+        assert_eq!(
+            default_pack_atoms(Err(VarError::NotPresent)),
+            Ok(DEVICE_PACK_ATOMS)
+        );
+        assert_eq!(default_pack_atoms(Ok("0".into())), Ok(0));
+        assert_eq!(default_pack_atoms(Ok(" 12288\n".into())), Ok(12288));
+        assert_eq!(
+            default_pack_atoms(Ok(usize::MAX.to_string())),
+            Ok(usize::MAX)
+        );
+        for text in ["", "on", "-1", "1.5", "0x10", "12 288"] {
+            assert!(default_pack_atoms(Ok(text.into())).is_err(), "{text:?}");
+        }
+        assert!(default_pack_atoms(Err(VarError::NotUnicode("atoms".into()))).is_err());
+    }
+
+    /// The packing on the device (`PACK_SOURCE`) held to `pack`: the words,
+    /// the list and the counts (`checked_pack`). These tests open a device,
+    /// under the rule of `OMNIMD_REQUIRE_GPU`. Every search of them sets its
+    /// threshold, but for the one test that reads the environment variable.
+    mod device_pack {
+        use super::super::*;
+        use super::entries;
+        use std::array::from_fn;
+        use std::sync::OnceLock;
+
+        fn device() -> Option<&'static Device> {
+            static DEVICE: OnceLock<Option<Device>> = OnceLock::new();
+            DEVICE
+                .get_or_init(|| match Device::new(0) {
+                    Ok(device) => Some(device),
+                    Err(error) if std::env::var_os("OMNIMD_REQUIRE_GPU").is_some() => {
+                        panic!("OMNIMD_REQUIRE_GPU is set but no device: {error}")
+                    }
+                    Err(error) => {
+                        eprintln!("skipping GPU tests: {error}");
+                        None
+                    }
+                })
+                .as_ref()
+        }
+
+        /// What fills the device's input before a pack. No entry and no
+        /// double of an input holds it (asserted), and it is no NaN as a
+        /// float or as a double, so a word left unwritten shows.
+        const FILL_ENTRY: u32 = 0x5a5a_5a5a;
+        const FILL_WORD: u64 = 0x5a5a_5a5a_5a5a_5a5a;
+
+        /// Deterministic values in [0, 1), so that failures reproduce.
+        struct Random(u64);
+
+        impl Random {
+            fn uniform(&mut self) -> f64 {
+                self.0 ^= self.0 << 13;
+                self.0 ^= self.0 >> 7;
+                self.0 ^= self.0 << 17;
+                (self.0 >> 11) as f64 / (1u64 << 53) as f64
+            }
+        }
+
+        /// What a frame is named for, which `named_for` asserts from the
+        /// host's side.
+        #[derive(Clone, Copy, Debug, PartialEq)]
+        enum Kind {
+            Orthorhombic,
+            Triclinic,
+            Faces,
+            Sparse,
+            Crowded,
+            /// More cells than `pack_starts` has threads: a multiple of them
+            /// or not.
+            ManyCells {
+                multiple: bool,
+            },
+            NegativeColumn,
+            Overflow,
+            Thin,
+        }
+
+        struct Frame {
+            name: &'static str,
+            kind: Kind,
+            lattice: [[f64; 3]; 3],
+            positions: Vec<[f64; 3]>,
+            types: Vec<i32>,
+            rcut: f64,
+            sel: [usize; 2],
+        }
+
+        fn diagonal(edges: [f64; 3]) -> [[f64; 3]; 3] {
+            from_fn(|a| from_fn(|b| if a == b { edges[a] } else { 0.0 }))
+        }
+
+        /// The point at the fractional coordinates `s` of `lattice`.
+        fn point(lattice: &[[f64; 3]; 3], s: &[f64; 3]) -> [f64; 3] {
+            from_fn(|a| (0..3).map(|b| s[b] * lattice[b][a]).sum())
+        }
+
+        /// The fractional coordinates of `p` before the wrap, by the host's
+        /// arithmetic (`Shape::place`).
+        fn fraction(inverse: &[[f64; 3]; 3], p: &[f64; 3]) -> [f64; 3] {
+            from_fn(|b| (0..3).map(|a| p[a] * inverse[a][b]).sum())
+        }
+
+        /// Two types, the second twice as frequent.
+        fn types(natoms: usize, random: &mut Random) -> Vec<i32> {
+            (0..natoms)
+                .map(|_| i32::from(random.uniform() >= 1.0 / 3.0))
+                .collect()
+        }
+
+        impl Frame {
+            /// Atoms spread evenly at random over the cell.
+            fn random(
+                name: &'static str,
+                kind: Kind,
+                lattice: [[f64; 3]; 3],
+                natoms: usize,
+                rcut: f64,
+                sel: [usize; 2],
+                seed: u64,
+            ) -> Self {
+                let mut random = Random(seed);
+                let positions = (0..natoms)
+                    .map(|_| {
+                        let s: [f64; 3] = from_fn(|_| random.uniform());
+                        point(&lattice, &s)
+                    })
+                    .collect();
+                let types = types(natoms, &mut random);
+                Self {
+                    name,
+                    kind,
+                    lattice,
+                    positions,
+                    types,
+                    rcut,
+                    sel,
+                }
+            }
+
+            fn cell(&self) -> Cell {
+                Cell::Periodic(self.lattice)
+            }
+        }
+
+        /// (a): an orthorhombic box, the atoms spread evenly at random.
+        fn orthorhombic(
+            name: &'static str,
+            natoms: usize,
+            edges: [f64; 3],
+            rcut: f64,
+            sel: [usize; 2],
+        ) -> Frame {
+            let seed = 0xa000 + natoms as u64;
+            Frame::random(
+                name,
+                Kind::Orthorhombic,
+                diagonal(edges),
+                natoms,
+                rcut,
+                sel,
+                seed,
+            )
+        }
+
+        /// (b): a lattice of nine nonzero entries, some negative, and every
+        /// fourth atom up to ten box lengths outside the cell, on both sides.
+        fn triclinic(name: &'static str, natoms: usize, rcut: f64, sel: [usize; 2]) -> Frame {
+            let lattice = [[25.0, 1.5, -2.0], [-3.0, 31.0, 2.5], [1.0, -4.0, 37.5]];
+            let mut frame = Frame::random(name, Kind::Triclinic, lattice, natoms, rcut, sel, 0xb);
+            let mut random = Random(0xb0b);
+            for position in frame.positions.iter_mut().step_by(4) {
+                let shift: [f64; 3] = from_fn(|_| 20.0 * random.uniform() - 10.0);
+                let by = point(&lattice, &shift);
+                for axis in 0..3 {
+                    position[axis] += by[axis];
+                }
+            }
+            frame
+        }
+
+        /// (c): atoms on the faces of the grid's cells and at the origin,
+        /// -0.0 among the coordinates, and atoms a hair below zero along each
+        /// axis, which the wrap takes to 1.0 and from there to 0.0. The grid
+        /// is 8 by 7 by 9 cells: the faces along the first axis are whole
+        /// numbers whose fractions are exact, those of the others round.
+        fn faces() -> Frame {
+            let (edges, grid) = ([32.0, 30.0, 36.0], [8usize, 7, 9]);
+            let face = |axis: usize, k: usize| edges[axis] * k as f64 / grid[axis] as f64;
+            let mut random = Random(0xc);
+            let mut positions = vec![[0.0; 3]];
+            for axis in 0..3 {
+                let on_faces = (0..=grid[axis]).map(|k| face(axis, k));
+                for value in on_faces.chain([-0.0, -1e-30]) {
+                    for _ in 0..5 {
+                        let mut p: [f64; 3] = from_fn(|a| edges[a] * random.uniform());
+                        p[axis] = value;
+                        positions.push(p);
+                    }
+                }
+            }
+            // On the edges and the corners of cells: none twice, none at the
+            // origin and none on a far face, which wraps onto the near one.
+            for n in (5..8 * 7 * 9).step_by(11) {
+                let k = [n / 63, (n / 9) % 7, n % 9];
+                positions.push(from_fn(|a| face(a, k[a])));
+            }
+            let types = types(positions.len(), &mut random);
+            Frame {
+                name: "c: on the faces of cells",
+                kind: Kind::Faces,
+                lattice: diagonal(edges),
+                positions,
+                types,
+                rcut: 3.99,
+                sel: [8, 16],
+            }
+        }
+
+        /// (d): few atoms in a large box, three to a site so that they have
+        /// neighbors. `coarsen` cuts its grid, and most cells stay empty.
+        fn sparse(
+            name: &'static str,
+            natoms: usize,
+            edges: [f64; 3],
+            rcut: f64,
+            sel: [usize; 2],
+        ) -> Frame {
+            let mut random = Random(0xd);
+            let mut positions = Vec::with_capacity(natoms);
+            let mut site = [0.0; 3];
+            for atom in 0..natoms {
+                if atom % 3 == 0 {
+                    site = from_fn(|a| edges[a] * random.uniform());
+                }
+                positions.push(from_fn(|a| site[a] + 3.0 * random.uniform() - 1.5));
+            }
+            let types = types(natoms, &mut random);
+            Frame {
+                name,
+                kind: Kind::Sparse,
+                lattice: diagonal(edges),
+                positions,
+                types,
+                rcut,
+                sel,
+            }
+        }
+
+        /// (e): one cell an axis, narrower than twice the cutoff, with more
+        /// atoms within the cutoff of a center than its shared buffer holds.
+        fn crowded() -> Frame {
+            Frame::random(
+                "e: one cell an axis, crowded",
+                Kind::Crowded,
+                diagonal([9.0, 10.0, 11.0]),
+                180,
+                6.0,
+                [8, 16],
+                0xe,
+            )
+        }
+
+        /// (g): the three entries of the lattice along the first coordinate
+        /// are negative, and the first atom is at the origin: its wrapped
+        /// first coordinate is a sum of negative zeros.
+        fn negative_column() -> Frame {
+            let lattice = [[-20.0, 3.0, 1.0], [-2.0, 22.0, -1.5], [-1.0, 2.0, 24.0]];
+            let mut frame = Frame::random(
+                "g: a coordinate of negative entries",
+                Kind::NegativeColumn,
+                lattice,
+                401,
+                5.0,
+                [16, 32],
+                0x9,
+            );
+            frame.positions[0] = [0.0; 3];
+            frame
+        }
+
+        /// (h): a box narrower than 1 Å and a coordinate whose fraction
+        /// overflows: the wrapped position of the first atom is not a number.
+        fn overflow() -> Frame {
+            Frame {
+                name: "h: a coordinate near the largest double",
+                kind: Kind::Overflow,
+                lattice: diagonal([0.5, 0.6, 0.7]),
+                positions: vec![
+                    [1.5e308, 0.1, 0.2],
+                    [0.1, 0.2, 0.3],
+                    [0.3, 0.5, 0.1],
+                    [0.2, 0.05, 0.6],
+                    [0.45, 0.3, 0.4],
+                ],
+                types: vec![0, 1, 1, 0, 1],
+                rcut: 2.0,
+                sel: [10, 20],
+            }
+        }
+
+        /// (j): two atoms in a box 0.008 Å wide at a cutoff of 4 Å: a reach
+        /// past what `pack_image` holds, so every center goes serial.
+        fn thin() -> Frame {
+            Frame {
+                name: "j: a reach past the packed images",
+                kind: Kind::Thin,
+                lattice: diagonal([0.008, 9.0, 9.0]),
+                positions: vec![[0.001, 1.0, 1.0], [0.005, 2.5, 3.0]],
+                types: vec![0, 1],
+                rcut: 4.0,
+                sel: [12, 24],
+            }
+        }
+
+        /// The frames of the check, but those that go through one search in
+        /// turn.
+        fn frames() -> Vec<Frame> {
+            vec![
+                orthorhombic(
+                    "a: orthorhombic, 4,096 atoms",
+                    4096,
+                    [30.5, 42.5, 54.5],
+                    6.0,
+                    [16, 40],
+                ),
+                orthorhombic(
+                    "a: orthorhombic, 20,000 atoms",
+                    20_000,
+                    [50.0, 62.0, 74.0],
+                    6.0,
+                    [24, 60],
+                ),
+                triclinic("b: triclinic, atoms far outside", 1201, 6.0, [24, 60]),
+                faces(),
+                sparse(
+                    "d: sparse, its grid coarsened",
+                    300,
+                    [200.0, 220.0, 180.0],
+                    5.0,
+                    [8, 16],
+                ),
+                crowded(),
+                Frame::random(
+                    "f: 2,048 cells",
+                    Kind::ManyCells { multiple: true },
+                    diagonal([97.0, 97.0, 49.0]),
+                    3000,
+                    6.0,
+                    [8, 16],
+                    0xf1,
+                ),
+                Frame::random(
+                    "f: 1,331 cells",
+                    Kind::ManyCells { multiple: false },
+                    diagonal([67.0, 67.0, 67.0]),
+                    2500,
+                    6.0,
+                    [8, 16],
+                    0xf2,
+                ),
+                negative_column(),
+                overflow(),
+                thin(),
+            ]
+        }
+
+        /// Every array of a list and the status of each center, as bits.
+        struct Rows {
+            index: Vec<i32>,
+            delta: Vec<u64>,
+            dist: Vec<u64>,
+            count: Vec<i32>,
+            min_distance: Vec<u64>,
+            flags: Vec<i32>,
+            status: Vec<i32>,
+        }
+
+        /// One search with its status mirrored, and the whole of its list.
+        fn searched(
+            device: &Device,
+            search: &mut NeighborSearch,
+            positions: &[[f64; 3]],
+            types: &[i32],
+            system: &[i32],
+            cells: &[Cell],
+            capacity: Option<usize>,
+        ) -> Rows {
+            let mut status = device.upload(&vec![-1i32; positions.len()]).unwrap();
+            let mirror = Some(&mut status);
+            let list = search
+                .search(device, positions, types, system, cells, capacity, mirror)
+                .unwrap();
+            let bits =
+                |values: Vec<f64>| -> Vec<u64> { values.into_iter().map(f64::to_bits).collect() };
+            Rows {
+                index: device.download(&list.index).unwrap(),
+                delta: bits(device.download(&list.delta).unwrap()),
+                dist: bits(device.download(&list.dist).unwrap()),
+                count: device.download(&list.count).unwrap(),
+                min_distance: bits(device.download(&list.min_distance).unwrap()),
+                flags: device.download(&list.flags).unwrap(),
+                status: device.download(&status).unwrap(),
+            }
+        }
+
+        fn searched_frame(
+            device: &Device,
+            search: &mut NeighborSearch,
+            frame: &Frame,
+            capacity: Option<usize>,
+        ) -> Rows {
+            let cells = [frame.cell()];
+            let (positions, types) = (&frame.positions, &frame.types);
+            searched(device, search, positions, types, &[], &cells, capacity)
+        }
+
+        /// Holds two lists equal to the bit, and the mirror to the flags.
+        fn same_rows(label: &str, got: &Rows, expected: &Rows) {
+            fn first<T: PartialEq>(a: &[T], b: &[T]) -> Option<usize> {
+                if a.len() != b.len() {
+                    return Some(a.len().min(b.len()));
+                }
+                a.iter().zip(b).position(|(a, b)| a != b)
+            }
+            assert_eq!(first(&got.index, &expected.index), None, "{label}: index");
+            assert_eq!(first(&got.delta, &expected.delta), None, "{label}: delta");
+            assert_eq!(first(&got.dist, &expected.dist), None, "{label}: dist");
+            assert_eq!(first(&got.count, &expected.count), None, "{label}: count");
+            assert_eq!(
+                first(&got.min_distance, &expected.min_distance),
+                None,
+                "{label}: min_distance"
+            );
+            assert_eq!(first(&got.flags, &expected.flags), None, "{label}: flags");
+            assert_eq!(
+                first(&got.status, &expected.status),
+                None,
+                "{label}: status"
+            );
+            assert_eq!(first(&got.status, &got.flags), None, "{label}: mirror");
+        }
+
+        /// Asserts that no double and no four-byte entry of an input of
+        /// `natoms` atoms of one system holds the fill.
+        fn no_fill(label: &str, words: &[u64], natoms: usize) {
+            let doubles = 9 + 3 * natoms;
+            assert!(
+                !words[..doubles].contains(&FILL_WORD),
+                "{label}: a double holds the fill"
+            );
+            assert!(
+                !entries(words, doubles).contains(&FILL_ENTRY),
+                "{label}: an entry holds the fill"
+            );
+        }
+
+        /// Holds the input the device packed to `pack`'s, word for word,
+        /// once each cell's run is put in ascending order of its atoms (the
+        /// atoms with their float positions). Everything else is compared as
+        /// it is, the pad half of the last word included. With
+        /// `nan_position`, a position that is not a number equals one that
+        /// is not a number. Returns the cells whose run the device left out
+        /// of ascending order.
+        fn same_words(
+            label: &str,
+            device: &[u64],
+            host: &[u64],
+            natoms: usize,
+            total: usize,
+            nan_position: bool,
+        ) -> usize {
+            assert_eq!(device.len(), host.len(), "{label}: words");
+            let doubles = 9 + 3 * natoms;
+            for k in 0..doubles {
+                let (d, h) = (device[k], host[k]);
+                let both_nan = nan_position
+                    && k >= 9
+                    && f64::from_bits(d).is_nan()
+                    && f64::from_bits(h).is_nan();
+                assert!(
+                    d == h || both_nan,
+                    "{label}: double {k}: {d:016x} against {h:016x}"
+                );
+            }
+            let (d, h) = (entries(device, doubles), entries(host, doubles));
+            let at_floats = HEADER;
+            let at_cell_of = at_floats + 3 * natoms;
+            let at_atoms = at_cell_of + 3 * natoms;
+            let at_system = at_atoms + natoms;
+            let at_starts = at_system + natoms;
+            assert!(d.len() == h.len() && d.len() >= at_starts + total + 1);
+            for range in [0..at_floats, at_cell_of..at_atoms, at_system..d.len()] {
+                for k in range {
+                    assert_eq!(d[k], h[k], "{label}: entry {k}");
+                }
+            }
+            let start = &h[at_starts..=at_starts + total];
+            assert_eq!(
+                (start[0] as usize, start[total] as usize),
+                (0, natoms),
+                "{label}: the cells' entries"
+            );
+            let mut unordered = 0;
+            for cell in 0..total {
+                let (first, end) = (start[cell] as usize, start[cell + 1] as usize);
+                assert!(first <= end && end <= natoms, "{label}: cell {cell}");
+                let run = |halves: &[u32]| -> Vec<(u32, [u32; 3])> {
+                    (first..end)
+                        .map(|k| {
+                            let floats = from_fn(|axis| halves[at_floats + 3 * k + axis]);
+                            (halves[at_atoms + k], floats)
+                        })
+                        .collect()
+                };
+                let ascending =
+                    |run: &[(u32, [u32; 3])]| run.windows(2).all(|pair| pair[0].0 < pair[1].0);
+                let (mut mine, theirs) = (run(&d), run(&h));
+                assert!(ascending(&theirs), "{label}: the host's run of cell {cell}");
+                if !ascending(&mine) {
+                    unordered += 1;
+                    mine.sort_unstable_by_key(|entry| entry.0);
+                }
+                for ((atom, floats), (host_atom, host_floats)) in mine.iter().zip(&theirs) {
+                    assert_eq!(atom, host_atom, "{label}: an atom of cell {cell}");
+                    for axis in 0..3 {
+                        let (f, g) = (floats[axis], host_floats[axis]);
+                        let both_nan = nan_position
+                            && f32::from_bits(f).is_nan()
+                            && f32::from_bits(g).is_nan();
+                        assert!(
+                            f == g || both_nan,
+                            "{label}: float {axis} of atom {atom}: {f:08x} against {g:08x}"
+                        );
+                    }
+                }
+            }
+            unordered
+        }
+
+        /// What comes before a checked pack on the device.
+        #[derive(Clone, Copy, PartialEq)]
+        enum Before {
+            /// The same search packs the frame with `pack` first, which
+            /// allocates the device's input for its count of atoms.
+            HostSearch,
+            /// The pack follows what the search did last.
+            Nothing,
+            /// The counts are filled with nonzero values and their flag is
+            /// cleared.
+            StaleCounts,
+        }
+
+        /// What `pack` says of a frame, and what the check found.
+        struct Facts {
+            natoms: usize,
+            cells: [usize; 3],
+            reach: [usize; 3],
+            total: usize,
+            /// Whether the offsets of the images fit `pack_image`.
+            fits: bool,
+            /// `pack`'s wrapped position of the first atom, as bits.
+            first: [u64; 3],
+            /// The length of `pack`'s words.
+            length: usize,
+            /// The neighbors of each center by type, from the search that
+            /// packed on the host.
+            count: Vec<i32>,
+        }
+
+        /// One pack on the device, held to `pack`: the words of the input
+        /// (`same_words`), the whole list against a second search kept on
+        /// the host, and the counts back at zero. With `fill`, the device's
+        /// input is filled first, so that a word the kernels leave unwritten
+        /// shows, and the words past the input must still hold the fill;
+        /// without it, only the input's own words are read back.
+        fn checked_pack(
+            device: &Device,
+            search: &mut NeighborSearch,
+            frame: &Frame,
+            before: Before,
+            fill: bool,
+        ) -> Facts {
+            let label = frame.name;
+            let natoms = frame.positions.len();
+            let cells = [frame.cell()];
+            let (mut words, mut scratch) = (Vec::new(), Scratch::default());
+            let positions = &frame.positions;
+            let total = pack(&mut words, &mut scratch, positions, &[], &cells, frame.rcut).unwrap();
+            let length = words.len();
+            no_fill(label, &words, natoms);
+            match before {
+                Before::HostSearch => {
+                    search.set_device_pack_atoms(Some(usize::MAX));
+                    let packs = search.device_packs();
+                    searched_frame(device, search, frame, None);
+                    assert_eq!(search.device_packs(), packs, "{label}: kept on the host");
+                    assert!(search.words == words, "{label}: the search's own packing");
+                }
+                Before::StaleCounts => {
+                    let pack = search
+                        .state
+                        .as_mut()
+                        .and_then(|state| state.device_pack.as_mut())
+                        .expect("a pack on the device before this one");
+                    let stale: Vec<i32> =
+                        (0..pack.counts.len()).map(|k| 1 + (k % 5) as i32).collect();
+                    device
+                        .stream()
+                        .memcpy_htod(&stale, &mut pack.counts)
+                        .unwrap();
+                    pack.clean = false;
+                }
+                Before::Nothing => {}
+            }
+            if fill {
+                let state = search.state.as_mut().expect("a search before the fill");
+                assert_eq!(state.list.natoms, natoms, "{label}: the state of the fill");
+                let filled = vec![FILL_WORD; state.packed.len()];
+                device
+                    .stream()
+                    .memcpy_htod(&filled, &mut state.packed)
+                    .unwrap();
+            }
+            search.set_device_pack_atoms(Some(0));
+            let (searches, packs) = (search.searches(), search.device_packs());
+            let rows = searched_frame(device, search, frame, None);
+            assert_eq!(
+                (search.searches(), search.device_packs()),
+                (searches + 1, packs + 1),
+                "{label}: packed on the device"
+            );
+            let state = search.state.as_ref().unwrap();
+            assert!(
+                state.packed.len() > length,
+                "{label}: no word past the input"
+            );
+            let input = if fill {
+                let all = device.download(&state.packed).unwrap();
+                no_fill(label, &all[..length], natoms);
+                assert!(
+                    all[length..].iter().all(|&word| word == FILL_WORD),
+                    "{label}: a word past the input was written"
+                );
+                all
+            } else {
+                // Only what the kernels wrote: nothing else is initialized.
+                let mut buffer = device.host_buffer();
+                let own = state.packed.slice(..length);
+                device.download_into(&own, &mut buffer).unwrap().to_vec()
+            };
+            let nan_position = frame.kind == Kind::Overflow;
+            let unordered =
+                same_words(label, &input[..length], &words, natoms, total, nan_position);
+            let pack = state.device_pack.as_ref().unwrap();
+            assert!(pack.clean, "{label}: the flag of the counts");
+            let counts = device.download(&pack.counts).unwrap();
+            assert_eq!(counts.len(), cells_bound(natoms, 1), "{label}: counts");
+            assert!(
+                counts.iter().all(|&count| count == 0),
+                "{label}: a count is not back at zero"
+            );
+            let mut reference = NeighborSearch::new(frame.rcut, &frame.sel).unwrap();
+            reference.set_device_pack_atoms(Some(usize::MAX));
+            let host_rows = searched_frame(device, &mut reference, frame, None);
+            assert_eq!(
+                (reference.searches(), reference.device_packs()),
+                (1, 0),
+                "{label}: the search kept on the host"
+            );
+            same_rows(label, &rows, &host_rows);
+            let halves = entries(&words, 9 + 3 * natoms);
+            let header = &halves[..HEADER];
+            let facts = Facts {
+                natoms,
+                cells: from_fn(|axis| header[10 + axis] as usize),
+                reach: from_fn(|axis| header[13 + axis] as usize),
+                total,
+                fits: header[18] != 0,
+                first: from_fn(|axis| words[9 + axis]),
+                length,
+                count: host_rows.count,
+            };
+            eprintln!(
+                "device pack, {label}: {natoms} atoms, cells {:?}, reach {:?}, {unordered} of {total} runs out of ascending order",
+                facts.cells, facts.reach
+            );
+            facts
+        }
+
+        /// Asserts from the host's side that a frame is what it is named
+        /// for: from `pack`'s words, from the host's arithmetic repeated
+        /// here, or from the list of the search that packed on the host.
+        fn named_for(frame: &Frame, facts: &Facts) {
+            let name = frame.name;
+            let lattice = &frame.lattice;
+            let natoms = frame.positions.len();
+            let flat: Vec<f64> = lattice.iter().flatten().copied().collect();
+            let diagonal_only = (0..9).all(|k| (k % 4 == 0) == (flat[k] != 0.0));
+            match frame.kind {
+                Kind::Orthorhombic => assert!(diagonal_only, "{name}"),
+                Kind::Triclinic => {
+                    let inverse = inverse(lattice).unwrap();
+                    assert!(flat.iter().all(|v| *v != 0.0), "{name}");
+                    assert!(flat.iter().any(|v| *v < 0.0), "{name}");
+                    assert!(inverse.iter().flatten().all(|v| *v != 0.0), "{name}");
+                    let fractions: Vec<[f64; 3]> = frame
+                        .positions
+                        .iter()
+                        .map(|p| fraction(&inverse, p))
+                        .collect();
+                    let outside = fractions
+                        .iter()
+                        .filter(|f| f.iter().any(|v| !(0.0..1.0).contains(v)))
+                        .count();
+                    assert!(outside >= 200, "{name}: {outside} atoms outside the cell");
+                    for axis in 0..3 {
+                        assert!(
+                            fractions.iter().any(|f| f[axis] < -5.0)
+                                && fractions.iter().any(|f| f[axis] > 5.0),
+                            "{name}: axis {axis}"
+                        );
+                    }
+                    assert!(
+                        frame.positions.iter().flatten().any(|v| *v < -100.0),
+                        "{name}"
+                    );
+                }
+                Kind::Faces => {
+                    assert!(diagonal_only, "{name}");
+                    assert_eq!(facts.cells, [8, 7, 9], "{name}");
+                    let inverse = inverse(lattice).unwrap();
+                    let bits = |p: &[f64; 3]| p.map(f64::to_bits);
+                    assert_eq!(bits(&frame.positions[0]), [0; 3], "{name}");
+                    let minus_zero = (-0.0f64).to_bits();
+                    for axis in 0..3 {
+                        assert!(
+                            frame
+                                .positions
+                                .iter()
+                                .any(|p| p[axis].to_bits() == minus_zero),
+                            "{name}: no -0.0 along axis {axis}"
+                        );
+                        // The wrap's `>= 1.0` branch.
+                        let wraps_to_one = |p: &[f64; 3]| {
+                            let v = fraction(&inverse, p)[axis];
+                            v - v.floor() == 1.0
+                        };
+                        assert!(
+                            frame.positions.iter().any(wraps_to_one),
+                            "{name}: no fraction of 1.0 along axis {axis}"
+                        );
+                    }
+                }
+                Kind::Sparse => {
+                    assert!(diagonal_only, "{name}");
+                    let by_cutoff: usize = (0..3)
+                        .map(|axis| grid_axis(lattice[axis][axis], frame.rcut).0)
+                        .product();
+                    assert!(
+                        facts.total < by_cutoff && facts.total <= cell_limit(natoms),
+                        "{name}: {} cells, {by_cutoff} by the cutoff",
+                        facts.total
+                    );
+                }
+                Kind::Crowded => {
+                    assert_eq!(facts.cells, [1, 1, 1], "{name}");
+                    assert!(
+                        (0..3).all(|axis| lattice[axis][axis] < 2.0 * frame.rcut),
+                        "{name}"
+                    );
+                    let slots: usize = frame.sel.iter().sum();
+                    let capacity = (slots + slots / 2 + 32).min(max_capacity(2, WARPS_PER_CENTER));
+                    let crowd =
+                        |atom: usize| (facts.count[2 * atom] + facts.count[2 * atom + 1]) as usize;
+                    assert!(
+                        (0..natoms).any(|atom| crowd(atom) > capacity),
+                        "{name}: no center past its shared buffer"
+                    );
+                }
+                Kind::ManyCells { multiple } => {
+                    assert!(facts.total > STARTS_BLOCK, "{name}: {} cells", facts.total);
+                    assert_eq!(facts.total % STARTS_BLOCK == 0, multiple, "{name}");
+                }
+                Kind::NegativeColumn => {
+                    assert!((0..3).all(|b| lattice[b][0] < 0.0), "{name}");
+                    assert_eq!(frame.positions[0].map(f64::to_bits), [0; 3], "{name}");
+                    assert_eq!(facts.first[0], 0x8000_0000_0000_0000, "{name}");
+                }
+                Kind::Overflow => {
+                    assert!(
+                        diagonal_only && (0..3).all(|axis| lattice[axis][axis] < 1.0),
+                        "{name}"
+                    );
+                    assert!(frame.positions[0][0] > 1e308, "{name}");
+                    assert!(
+                        facts
+                            .first
+                            .iter()
+                            .all(|&bits| f64::from_bits(bits).is_nan()),
+                        "{name}"
+                    );
+                }
+                Kind::Thin => {
+                    assert!(!facts.fits, "{name}: entry 18 of the header");
+                    assert!(facts.reach.iter().any(|&reach| reach >= 500), "{name}");
+                }
+            }
+        }
+
+        /// Items 10, 12 and 14 of amendment 7 of PR D's rule: every frame
+        /// through a search of its own, which packs it with `pack`, has its
+        /// input filled and packs it again on the device.
+        #[test]
+        fn the_device_packs_the_words_of_the_host() {
+            let Some(device) = device() else { return };
+            let mut all = Vec::new();
+            for frame in frames() {
+                let mut search = NeighborSearch::new(frame.rcut, &frame.sel).unwrap();
+                let facts = checked_pack(device, &mut search, &frame, Before::HostSearch, true);
+                named_for(&frame, &facts);
+                all.push(facts);
+            }
+            // An even count of cells leaves half of the last word: the pad,
+            // which the check compares and tests as an entry. An odd count
+            // leaves none, and the word past the input holds the fill.
+            for facts in &all {
+                let entries = HEADER + 8 * facts.natoms + facts.total + 1;
+                assert_eq!(entries % 2 == 1, facts.total % 2 == 0);
+                assert_eq!(facts.length, 9 + 3 * facts.natoms + entries.div_ceil(2));
+            }
+            let differ = |c: &[usize; 3]| c[0] != c[1] && c[1] != c[2] && c[0] != c[2];
+            assert!(all.iter().any(|facts| differ(&facts.cells)));
+            assert!(all
+                .iter()
+                .any(|facts| facts.reach.iter().any(|&reach| reach != facts.reach[0])));
+            assert!(all.iter().any(|facts| facts.total % 2 == 0));
+            assert!(all
+                .iter()
+                .any(|facts| facts.total > 1 && facts.total % 2 == 1));
+            assert!(all.iter().any(|facts| facts.natoms % 2 == 1));
+        }
+
+        /// Item 13: counts left nonzero, with their flag cleared, are
+        /// cleared before the next pack. In a sparse frame a stale count of
+        /// an empty cell would move every later cell.
+        #[test]
+        fn counts_left_nonzero_are_cleared_before_a_pack() {
+            let Some(device) = device() else { return };
+            for frame in [
+                sparse(
+                    "stale counts, sparse",
+                    300,
+                    [200.0, 220.0, 180.0],
+                    5.0,
+                    [8, 16],
+                ),
+                orthorhombic(
+                    "stale counts, 4,096 atoms",
+                    4096,
+                    [30.5, 42.5, 54.5],
+                    6.0,
+                    [16, 40],
+                ),
+            ] {
+                let mut search = NeighborSearch::new(frame.rcut, &frame.sel).unwrap();
+                checked_pack(device, &mut search, &frame, Before::HostSearch, true);
+                checked_pack(device, &mut search, &frame, Before::StaleCounts, true);
+                checked_pack(device, &mut search, &frame, Before::Nothing, true);
+            }
+        }
+
+        /// Item 14 (i): frames of other grids in turn through one search at
+        /// one count of atoms, with a pack on the device at another count
+        /// and a search packed on the host in between. The counts and the
+        /// cursors of one grid are those the next one starts from.
+        #[test]
+        fn one_search_packs_frames_of_other_grids_in_turn() {
+            let Some(device) = device() else { return };
+            let (natoms, rcut, sel) = (1201, 6.0, [24, 60]);
+            let skewed = triclinic("i: (b)'s lattice", natoms, rcut, sel);
+            let boxed = orthorhombic("i: (a)'s lattice", natoms, [30.5, 42.5, 54.5], rcut, sel);
+            let wide = sparse("i: (d)'s lattice", natoms, [300.0; 3], rcut, sel);
+            let other = orthorhombic("i: another count", 700, [30.5, 42.5, 54.5], rcut, sel);
+            let mut search = NeighborSearch::new(rcut, &sel).unwrap();
+            let mut totals = Vec::new();
+            let mut step = |search: &mut NeighborSearch, frame: &Frame, before: Before| {
+                let facts = checked_pack(device, search, frame, before, true);
+                totals.push(facts.total);
+            };
+            step(&mut search, &skewed, Before::HostSearch);
+            step(&mut search, &other, Before::HostSearch);
+            step(&mut search, &boxed, Before::HostSearch);
+            // A search that packs with `pack`, between two packs on the
+            // device.
+            search.set_device_pack_atoms(Some(usize::MAX));
+            let packs = search.device_packs();
+            searched_frame(device, &mut search, &wide, None);
+            assert_eq!(search.device_packs(), packs);
+            step(&mut search, &wide, Before::Nothing);
+            step(&mut search, &skewed, Before::Nothing);
+            step(&mut search, &boxed, Before::Nothing);
+            // The grids of the last four packs: fewer cells, then more.
+            let [.., boxed_cells, wide_cells, skewed_cells, again] = totals[..] else {
+                panic!("six packs")
+            };
+            assert_eq!(boxed_cells, again);
+            assert!(wide_cells > boxed_cells && boxed_cells > skewed_cells);
+            assert!(wide_cells > STARTS_BLOCK);
+            assert_eq!(wide.kind, Kind::Sparse);
+            assert_eq!(search.device_packs(), 6);
+        }
+
+        /// A pack on the device through a search that has done nothing
+        /// before it, with no fill: every word the search and this check
+        /// read was written by the kernels. For the sanitizer's initcheck.
+        #[test]
+        fn a_fresh_search_packs_on_the_device() {
+            let Some(device) = device() else { return };
+            let frame = sparse(
+                "a fresh search, sparse",
+                300,
+                [200.0, 220.0, 180.0],
+                5.0,
+                [8, 16],
+            );
+            let mut search = NeighborSearch::new(frame.rcut, &frame.sel).unwrap();
+            let facts = checked_pack(device, &mut search, &frame, Before::Nothing, false);
+            named_for(&frame, &facts);
+            assert_eq!((search.searches(), search.device_packs()), (1, 1));
+        }
+
+        /// Item 11: the list does not depend on the order of the atoms
+        /// within a cell. The words are `pack`'s with every cell's run
+        /// reversed; none of the kernels of the packing runs.
+        #[test]
+        fn the_list_does_not_depend_on_the_order_within_a_cell() {
+            let Some(device) = device() else { return };
+            let narrow = Frame::random(
+                "narrower than the cutoff",
+                Kind::Orthorhombic,
+                diagonal([3.5, 9.0, 9.0]),
+                60,
+                5.0,
+                [80, 160],
+                0x11,
+            );
+            let skewed = triclinic("triclinic", 1201, 6.0, [24, 60]);
+            for frame in [skewed, narrow, crowded()] {
+                let natoms = frame.positions.len();
+                for capacity in [None, Some(0), Some(7)] {
+                    let label = format!("{}, capacity {capacity:?}", frame.name);
+                    let run = |reverse: bool| {
+                        let mut search = NeighborSearch::new(frame.rcut, &frame.sel).unwrap();
+                        // On the host whatever the default is: the switch
+                        // is in `pack`'s path.
+                        search.set_device_pack_atoms(Some(usize::MAX));
+                        search.reverse_runs = reverse;
+                        let rows = searched_frame(device, &mut search, &frame, capacity);
+                        assert_eq!((search.searches(), search.device_packs()), (1, 0));
+                        (rows, search.words)
+                    };
+                    let ((plain, words), (reversed, reversed_words)) = (run(false), run(true));
+                    // The reversal changed the runs and nothing else.
+                    let (mut scratch, mut packed) = (Scratch::default(), Vec::new());
+                    let cells = [frame.cell()];
+                    let positions = &frame.positions;
+                    let total = pack(
+                        &mut packed,
+                        &mut scratch,
+                        positions,
+                        &[],
+                        &cells,
+                        frame.rcut,
+                    )
+                    .unwrap();
+                    assert!(packed == words, "{label}");
+                    let unordered =
+                        same_words(&label, &reversed_words, &words, natoms, total, false);
+                    assert!(unordered > 0, "{label}: no run was reversed");
+                    same_rows(&label, &reversed, &plain);
+                }
+            }
+        }
+
+        /// Item 15: which searches the device packs, counted after every
+        /// search. With the threshold at zero, one more after a search of
+        /// one periodic system named by no list, and the same after a
+        /// search kept on the host by the threshold, of an open cell, of
+        /// several systems, and of one periodic system named by a list.
+        #[test]
+        fn the_device_packs_one_unnamed_periodic_system_of_enough_atoms() {
+            let Some(device) = device() else { return };
+            let frame = orthorhombic("counted", 200, [13.0, 14.0, 15.0], 4.0, [20, 40]);
+            let natoms = frame.positions.len();
+            let (positions, types, cell) = (&frame.positions, &frame.types, frame.cell());
+            let mut search = NeighborSearch::new(frame.rcut, &frame.sel).unwrap();
+            let mut counted = (0, 0);
+            let mut run = |search: &mut NeighborSearch,
+                           threshold: usize,
+                           system: &[i32],
+                           positions: &[[f64; 3]],
+                           types: &[i32],
+                           cells: &[Cell],
+                           on_device: bool| {
+                search.set_device_pack_atoms(Some(threshold));
+                assert_eq!(search.device_pack_atoms(), Some(threshold));
+                let rows = searched(device, search, positions, types, system, cells, None);
+                counted = (counted.0 + 1, counted.1 + usize::from(on_device));
+                assert_eq!((search.searches(), search.device_packs()), counted);
+                rows
+            };
+            let one = [cell];
+            let unnamed = run(&mut search, 0, &[], positions, types, &one, true);
+            // Kept on the host by the threshold, and on the device from it.
+            run(&mut search, natoms + 1, &[], positions, types, &one, false);
+            run(&mut search, natoms, &[], positions, types, &one, true);
+            run(&mut search, usize::MAX, &[], positions, types, &one, false);
+            // An open cell.
+            run(&mut search, 0, &[], positions, types, &[Cell::Open], false);
+            // Two systems: the frame twice.
+            let twice: Vec<[f64; 3]> = positions.iter().chain(positions).copied().collect();
+            let types_twice: Vec<i32> = types.iter().chain(types).copied().collect();
+            let system: Vec<i32> = (0..2 * natoms).map(|atom| (atom / natoms) as i32).collect();
+            let two = [cell, cell];
+            run(&mut search, 0, &system, &twice, &types_twice, &two, false);
+            // One periodic system named by a list of zeros: packed on the
+            // host, with the list of the same search named by no list.
+            let zeros = vec![0; natoms];
+            let named = run(&mut search, 0, &zeros, positions, types, &one, false);
+            same_rows("named by a list of zeros", &named, &unnamed);
+            let again = run(&mut search, 0, &[], positions, types, &one, true);
+            same_rows("named by no list", &again, &unnamed);
+            // `None` restores the default.
+            search.set_device_pack_atoms(None);
+            assert_eq!(search.device_pack_atoms(), None);
+        }
+
+        /// A search left at its default follows `OMNIMD_DEVICE_PACK_ATOMS`:
+        /// with the variable at 0 the device packs a small periodic frame,
+        /// and without it the host does. The one test here that sets no
+        /// threshold, so that a run of the suites with the variable set
+        /// shows it took the device's path.
+        #[test]
+        fn a_search_left_at_its_default_follows_the_variable() {
+            let Some(device) = device() else { return };
+            let frame = orthorhombic("by default", 200, [13.0, 14.0, 15.0], 4.0, [20, 40]);
+            let natoms = frame.positions.len();
+            let variable = std::env::var(DEVICE_PACK_VARIABLE).ok();
+            let threshold = match &variable {
+                Some(text) => text.trim().parse::<usize>().unwrap(),
+                None => DEVICE_PACK_ATOMS,
+            };
+            // Fewer atoms than any default this crate takes.
+            assert!(natoms < DEVICE_PACK_ATOMS);
+            let mut search = NeighborSearch::new(frame.rcut, &frame.sel).unwrap();
+            assert_eq!(search.device_pack_atoms(), None);
+            let rows = searched_frame(device, &mut search, &frame, None);
+            let packs = usize::from(natoms >= threshold);
+            assert_eq!((search.searches(), search.device_packs()), (1, packs));
+            let mut host = NeighborSearch::new(frame.rcut, &frame.sel).unwrap();
+            host.set_device_pack_atoms(Some(usize::MAX));
+            let host_rows = searched_frame(device, &mut host, &frame, None);
+            assert_eq!(host.device_packs(), 0);
+            same_rows(frame.name, &rows, &host_rows);
+            eprintln!(
+                "device pack, by default: {DEVICE_PACK_VARIABLE} {variable:?}, {packs} of 1 search packed on the device"
+            );
+        }
     }
 }
 

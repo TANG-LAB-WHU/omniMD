@@ -4720,3 +4720,166 @@ fn frames_in_turn_are_written_into_one_kept_evaluation() {
     );
     assert_eq!(fallbacks, 1, "the close frame left the tables");
 }
+
+/// Forces and virials within amendment 5's bar of PR D's rule: 64 units in
+/// the last place of a double of the largest absolute value of that kind in
+/// `expected`; energies to the bit.
+fn within_bar(label: &str, got: &Evaluation, expected: &Evaluation) {
+    assert_eq!(
+        got.energy.to_bits(),
+        expected.energy.to_bits(),
+        "{label}: energy {} against {}",
+        got.energy,
+        expected.energy
+    );
+    assert_eq!(got.forces.len(), expected.forces.len(), "{label}");
+    let bar = |values: &mut dyn Iterator<Item = f64>| {
+        let largest = values.fold(0.0_f64, |m, v| m.max(v.abs()));
+        64.0 * (f64::from_bits(largest.to_bits() + 1) - largest)
+    };
+    let forces = bar(&mut expected.forces.iter().flatten().copied());
+    let virials = bar(&mut expected.virial.iter().flatten().copied());
+    for (atom, (a, b)) in got.forces.iter().zip(&expected.forces).enumerate() {
+        for axis in 0..3 {
+            let gap = (a[axis] - b[axis]).abs();
+            assert!(
+                gap <= forces,
+                "{label}: force {atom}.{axis} off by {gap:e}, bar {forces:e}"
+            );
+        }
+    }
+    for (a, b) in got
+        .virial
+        .iter()
+        .flatten()
+        .zip(expected.virial.iter().flatten())
+    {
+        let gap = (a - b).abs();
+        assert!(
+            gap <= virials,
+            "{label}: virial off by {gap:e}, bar {virials:e}"
+        );
+    }
+}
+
+/// A potential of `model` in `P`, with tables when `tables`, whose threshold
+/// of packing the search input on the device is set to `atoms`.
+fn packing<P: Scalar>(
+    model: &Model,
+    device: &Arc<Device>,
+    tables: bool,
+    atoms: usize,
+) -> GpuPotential<P> {
+    let mut gpu = GpuPotential::<P>::new(model, device.clone()).unwrap();
+    if tables {
+        gpu.compress(0.8, 0.01).unwrap();
+    }
+    gpu.set_device_pack_atoms(Some(atoms));
+    assert_eq!(gpu.device_pack_atoms(), Some(atoms));
+    gpu
+}
+
+/// PR D2 (amendment 7, item 16): evaluations whose neighbor search input the
+/// device packs are those of the host's packing, and the count of device
+/// packs follows the threshold through frames of other sizes, an open cell
+/// and batches.
+fn device_pack_alike<P: Scalar>(device: &Arc<Device>, tables: bool) {
+    let label = format!("{}, {}", P::SUFFIX, if tables { "tables" } else { "exact" });
+    let model = model(2, vec![80, 160], 4.5, 41);
+    let cubic = |grid: usize| {
+        let side = 1.6 * grid as f64;
+        [[side, 0.0, 0.0], [0.0, side, 0.0], [0.0, 0.0, side]]
+    };
+    let large = frame(cubic(12), 12, 2, true, 38);
+    let small = frame(cubic(6), 6, 2, true, 39);
+    let open = Frame {
+        cell: None,
+        ..large.clone()
+    };
+    assert_eq!((large.positions.len(), small.positions.len()), (1728, 216));
+
+    // Each fresh: every search on the device, and none.
+    let mut on = packing::<P>(&model, device, tables, 0);
+    let mut off = packing::<P>(&model, device, tables, usize::MAX);
+    let expected = off.eval(&large).unwrap();
+    within_bar(
+        &format!("{label}, fresh"),
+        &on.eval(&large).unwrap(),
+        &expected,
+    );
+    assert_eq!((on.searches(), on.device_packs()), (1, 1), "{label}");
+    assert_eq!((off.searches(), off.device_packs()), (1, 0), "{label}");
+    assert!(!on.last_truncated() && !off.last_truncated(), "{label}");
+
+    // One potential at 1,000 atoms takes frames in turn, each held to a fresh
+    // potential that packs on the host.
+    let mut turns = packing::<P>(&model, device, tables, 1000);
+    let steps: [(&str, Vec<&Frame>, usize); 6] = [
+        ("1,728 atoms", vec![&large], 1),
+        ("216 atoms", vec![&small], 0),
+        ("open cell", vec![&open], 0),
+        ("batch of two", vec![&large, &large], 0),
+        ("batch of one", vec![&large], 1),
+        ("1,728 atoms again", vec![&large], 1),
+    ];
+    for (step, batch, more) in steps {
+        let step = format!("{label}, {step}");
+        let packs = turns.device_packs();
+        let got = turns.evaluate_frames(&batch, 1).unwrap();
+        assert_eq!(turns.device_packs(), packs + more, "{step}");
+        let mut host = packing::<P>(&model, device, tables, usize::MAX);
+        let expected = host.evaluate_frames(&batch, 1).unwrap();
+        assert_eq!(host.device_packs(), 0, "{step}");
+        assert_eq!(got.len(), expected.len(), "{step}");
+        for (index, (a, b)) in got.iter().zip(&expected).enumerate() {
+            within_bar(&format!("{step}, frame {index}"), &a[0], &b[0]);
+        }
+        assert_eq!(host.table_fallbacks(), 0, "{step}");
+    }
+    assert_eq!(turns.searches(), 6, "{label}");
+    assert_eq!(turns.device_packs(), 3, "{label}");
+    for gpu in [&on, &off, &turns] {
+        assert_eq!(gpu.table_fallbacks(), 0, "{label}");
+    }
+}
+
+#[test]
+fn the_device_packs_the_search_input_of_the_host() {
+    let Some(device) = device() else { return };
+    for tables in [false, true] {
+        device_pack_alike::<f64>(&device, tables);
+        device_pack_alike::<f32>(&device, tables);
+    }
+}
+
+/// The one test of this crate that leaves the threshold at its default, so
+/// that a run of the suites with `OMNIMD_DEVICE_PACK_ATOMS=0` shows the path
+/// taken: with the variable at 0 the device packs a small periodic frame,
+/// unset it packs none.
+#[test]
+fn a_potential_left_at_its_default_follows_the_variable() {
+    let Some(device) = device() else { return };
+    let model = model(2, vec![80, 160], 4.5, 41);
+    let side = 1.6 * 6.0;
+    let small = frame(
+        [[side, 0.0, 0.0], [0.0, side, 0.0], [0.0, 0.0, side]],
+        6,
+        2,
+        true,
+        39,
+    );
+    let mut gpu = GpuPotential::<f64>::new(&model, device).unwrap();
+    assert_eq!(gpu.device_pack_atoms(), None);
+    gpu.eval(&small).unwrap();
+    let variable = std::env::var("OMNIMD_DEVICE_PACK_ATOMS").ok();
+    let packs = gpu.device_packs();
+    eprintln!(
+        "device pack, potential by default: OMNIMD_DEVICE_PACK_ATOMS {variable:?}, {packs} of {} searches packed on the device",
+        gpu.searches()
+    );
+    match variable.as_deref().map(str::trim) {
+        Some("0") => assert_eq!(packs, 1),
+        None => assert_eq!(packs, 0),
+        Some(_) => {}
+    }
+}
