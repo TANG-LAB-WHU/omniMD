@@ -3086,12 +3086,15 @@ mod tests {
             let (natoms, rcut, sel) = (1201, 6.0, [24, 60]);
             let skewed = triclinic("i: (b)'s lattice", natoms, rcut, sel);
             let boxed = orthorhombic("i: (a)'s lattice", natoms, [30.5, 42.5, 54.5], rcut, sel);
-            let wide = sparse("i: (d)'s lattice", natoms, [300.0; 3], rcut, sel);
+            let wide = sparse("i: (d)'s lattice", natoms, [200.0, 220.0, 180.0], rcut, sel);
             let other = orthorhombic("i: another count", 700, [30.5, 42.5, 54.5], rcut, sel);
             let mut search = NeighborSearch::new(rcut, &sel).unwrap();
             let mut totals = Vec::new();
             let mut step = |search: &mut NeighborSearch, frame: &Frame, before: Before| {
                 let facts = checked_pack(device, search, frame, before, true);
+                // Each frame is what its name says: (d)'s lattice is a grid
+                // coarsened below what the cutoff alone gives.
+                named_for(frame, &facts);
                 totals.push(facts.total);
             };
             step(&mut search, &skewed, Before::HostSearch);
@@ -3113,7 +3116,6 @@ mod tests {
             assert_eq!(boxed_cells, again);
             assert!(wide_cells > boxed_cells && boxed_cells > skewed_cells);
             assert!(wide_cells > STARTS_BLOCK);
-            assert_eq!(wide.kind, Kind::Sparse);
             assert_eq!(search.device_packs(), 6);
         }
 
