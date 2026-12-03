@@ -4068,6 +4068,8 @@ impl<P: Scalar> GpuPotential<P> {
             )));
         }
         if frames.is_empty() {
+            // No frame was evaluated, so none was truncated.
+            self.truncated_frames.clear();
             return Ok(Vec::new());
         }
         let device = Arc::clone(&self.device);
@@ -5332,6 +5334,10 @@ impl<P: Scalar> Potential for GpuPotential<P> {
 
     fn truncated(&self) -> &[bool] {
         &self.truncated_frames
+    }
+
+    fn reports_truncation(&self) -> bool {
+        true
     }
 }
 

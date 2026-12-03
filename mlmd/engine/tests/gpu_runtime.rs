@@ -814,6 +814,13 @@ fn a_run_that_drops_neighbors_on_the_gpu_runtime_says_so() {
         1,
         "one warning: {stderr}"
     );
+    assert!(
+        stderr.contains(
+            "at step 0 the model dropped neighbors beyond its sel (more neighbors than sel \
+             within the cutoff); the trajectory's completed record counts such evaluations"
+        ),
+        "the warning as one sentence: {stderr}"
+    );
     let records: Vec<Value> = std::fs::read_to_string(output)
         .unwrap()
         .lines()

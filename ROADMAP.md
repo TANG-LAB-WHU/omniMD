@@ -413,7 +413,7 @@ the tests and CI, and the documents; a verifier checked every finding against
 the sources. The confirmed document fixes merged with this section. The
 findings below remain open. Lines are those at af9ff5a.
 
-Fixed on the MD path (PR `fix/md-path-audit`): a kinetic energy that
+Fixed on the MD path (#49): a kinetic energy that
 overflows fails the step, velocity initialization or the ensemble check with
 an error instead of a panic; the batch evaluations of `MlipReplicas` name the
 replicas they held; `EnsembleState::settle` is all or nothing and
@@ -423,19 +423,19 @@ does not hold, and a changed number of particles fails every later step
 instead of panicking; units.rs:16 gives the internal energy unit as 1e4
 kJ/mol.
 
-Bugs:
-- After a batch falls back from the embedding tables, `last_truncated`
-  describes only the batch's last frame
-  (mlmd/native/src/gpu_model.rs:4045-4052), so `omnimd-native-gpu-eval` can
-  stay silent about a frame that lost neighbors.
+Fixed in the GPU evaluator (PR `fix/gpu-eval-audit`, stacked on #49): the
+`Potential` trait carries a per-frame flag for neighbors dropped beyond
+`sel`, which the GPU runtime sets for every frame of a batch, the fallback
+from the embedding tables included, and says whether a backend can tell
+at all (the DeePMD-kit C API cannot); the engine warns once, marks each
+sample and counts the evaluations in its completed record (null when the
+backend cannot tell), and `MlipDynamics` and `MlipReplicas` report the flag
+of the evaluations whose forces a step integrated; float64 fused fitting no
+longer allocates tile buffers. The search's tie rule is documented in
+gpu_model.rs. Still open there: the other members' evaluations in a run with
+model deviation are not checked for dropped neighbors.
 
 Risks:
-- MD on the GPU runtime keeps the nearest `sel` neighbors of a center that
-  has more, where the CPU fails the frame, and no run, warning or record
-  says so: the flag is not part of the `Potential` trait, and the engine
-  holds the runtime behind it (mlmd/engine/src/main.rs:452).
-- Float64 fused fitting allocates tile buffers it never reads, up to four of
-  256 MiB (mlmd/gpu/src/fused.rs:1206).
 - The kernels' int products `3*i` (gpu_model.rs:376, and the search's cell
   lookup) overflow past 715,827,882 atoms.
 - Exact ties across types at the search's overall `sum(sel)` cut go to the
@@ -469,12 +469,13 @@ Tests and CI:
   runs ignored tests, among them the only NPT check of an interacting
   crystal.
 
-Plan: the MD-path bugs, `settle`, the thermostat check and the comment at
-units.rs:16 in one PR; the truncation report, the batch flag and the float64
-tile buffers in another, after which a later A/B rebuilds its base build,
-since the evaluator changes; the int products and the tie rule with the PR
-that packs the search's input on the device; the tests and CI items in PRs
-of their own. The eV and Boltzmann constants wait for a reference comparison
+Plan: the MD-path fixes (#49) and the evaluator's (`fix/gpu-eval-audit`)
+merge after D2, which packs the search's input on the device, merges or is
+dropped; a later A/B rebuilds its base build, since the evaluator changes.
+The int products follow in a PR of their own after D2, since they touch the
+search D2 changes. The tests and CI items go in PRs of their own; the CI for
+omnimd-sim and omnimd-core on shawn_dev comes with the repository's
+reorganization. The eV and Boltzmann constants wait for a reference comparison
 that needs them.
 
 ## Publication gate

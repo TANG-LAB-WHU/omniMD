@@ -76,6 +76,14 @@ pub trait Potential {
     fn truncated(&self) -> &[bool] {
         &[]
     }
+    /// Whether an empty or all-false [`Self::truncated`] means that no
+    /// neighbors were dropped: true for a backend that reports it or fails
+    /// on such a frame instead, false (the default) for one that cannot
+    /// tell, such as DeePMD-kit through its C API. Every adapter forwards
+    /// it.
+    fn reports_truncation(&self) -> bool {
+        false
+    }
 }
 
 /// Several models of one type map that are evaluated together, for their
@@ -109,6 +117,9 @@ impl<P: Potential> Potential for Separate<P> {
     /// The first member's: the one [`Potential`] evaluations go to.
     fn truncated(&self) -> &[bool] {
         self.0[0].truncated()
+    }
+    fn reports_truncation(&self) -> bool {
+        self.0[0].reports_truncation()
     }
 }
 

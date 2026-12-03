@@ -271,6 +271,10 @@ impl Potential for CudaPotential {
     fn metadata(&self) -> &ModelMetadata {
         &self.metadata
     }
+    /// It fails on a frame with more neighbors than `sel`.
+    fn reports_truncation(&self) -> bool {
+        true
+    }
     fn eval(&mut self, frame: &Frame) -> Result<Evaluation> {
         if self.poisoned {
             return Err(Error(

@@ -730,6 +730,10 @@ fn truncation_in_a_batch_is_reported_for_the_batch() {
     );
     assert_eq!(gpu.truncated_frames(), [true, false]);
     assert!(gpu.last_truncated(), "the first frame truncates");
+    // An empty batch evaluates nothing, so it leaves no earlier flag.
+    assert!(gpu.eval_batch(&[]).unwrap().is_empty());
+    assert!(gpu.truncated_frames().is_empty() && !gpu.last_truncated());
+    assert!(Potential::reports_truncation(&gpu));
 }
 
 /// The frames of the tests of the frame sums: the assorted frames and one of

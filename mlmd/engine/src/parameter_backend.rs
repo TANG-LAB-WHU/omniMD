@@ -80,4 +80,7 @@ impl Potential for ConditionedPotential {
     fn truncated(&self) -> &[bool] {
         self.model.truncated()
     }
+    fn reports_truncation(&self) -> bool {
+        self.model.reports_truncation()
+    }
 }

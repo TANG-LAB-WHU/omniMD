@@ -573,6 +573,18 @@ impl Potential for Backend {
             Self::Members(model) => model.truncated(),
         }
     }
+    fn reports_truncation(&self) -> bool {
+        match self {
+            Self::DeepMd(model) => model.reports_truncation(),
+            Self::Conditioned(model) => model.reports_truncation(),
+            Self::Native(model) => model.reports_truncation(),
+            #[cfg(feature = "native-cuda")]
+            Self::NativeCuda(model) => model.reports_truncation(),
+            #[cfg(feature = "native-gpu")]
+            Self::NativeGpu(model) => model.reports_truncation(),
+            Self::Members(model) => model.reports_truncation(),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Default, Deserialize, serde::Serialize)]
@@ -930,6 +942,9 @@ struct Recorder {
     /// The kept evaluations (the starting one and one per step) for which
     /// the model dropped neighbors beyond its `sel`.
     truncated: u64,
+    /// Whether the model can tell ([`Potential::reports_truncation`]); the
+    /// completed record gives no count when it cannot.
+    reports_truncation: bool,
 }
 
 impl Recorder {
@@ -937,12 +952,14 @@ impl Recorder {
     /// starting state follows with [`Self::sample`]. `input` is the request
     /// the system came from; `extra` are further header entries. `window`
     /// is given in a run with model deviation: its force window, if any.
+    /// `reports_truncation` is the model's [`Potential::reports_truncation`].
     #[allow(clippy::too_many_arguments)]
     fn create(
         output: &Path,
         schedule: &Schedule,
         input: &SystemInput<'_>,
         md: StateView<'_>,
+        reports_truncation: bool,
         state: &EnsembleState,
         hash: &str,
         fixed_parameters: Option<omnimd_mlmd::parameters::FixedParameters>,
@@ -992,6 +1009,7 @@ impl Recorder {
             max_effective_drift: 0.0,
             deviation: window.map(DeviationLog::new),
             truncated: 0,
+            reports_truncation,
         };
         recorder.note_truncation(md);
         Ok(recorder)
@@ -1004,7 +1022,9 @@ impl Recorder {
             self.truncated += 1;
             if self.truncated == 1 {
                 eprintln!(
-                    "omnimd-mlmd: warning: {}: at step {} the model dropped neighbors beyond its                      sel (more neighbors than sel within the cutoff); the trajectory's completed                      record counts such evaluations",
+                    "omnimd-mlmd: warning: {}: at step {} the model dropped neighbors beyond its \
+                     sel (more neighbors than sel within the cutoff); the trajectory's completed \
+                     record counts such evaluations",
                     self.output.display(),
                     md.system().step
                 );
@@ -1100,7 +1120,7 @@ impl Recorder {
             "max_absolute_effective_energy_drift_ev":self.max_effective_drift,
             "thermostat_heat_ev":state.heat_ev, "barostat_work_ev":state.barostat_work_ev,
             "barostat_moves":state.barostat_moves, "barostat_refused":state.barostat_refused,
-            "truncated_evaluations":self.truncated,
+            "truncated_evaluations":self.reports_truncation.then_some(self.truncated),
             "checkpoint":restart_output
         });
         if let Some(log) = &self.deviation {
@@ -1146,11 +1166,13 @@ fn worker(input: &Path, output: Option<&Path>) -> Result<(), Box<dyn Error>> {
         let frame = md.frame();
         Ok(deviations(md.potential_mut(), &[&frame])?.map(|mut all| all.remove(0)))
     };
+    let reports_truncation = md.potential_mut().reports_truncation();
     let mut recorder = Recorder::create(
         output,
         &schedule,
         &request.system(),
         md.view(),
+        reports_truncation,
         &state,
         &hash,
         fixed_parameters,

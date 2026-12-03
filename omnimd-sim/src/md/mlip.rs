@@ -284,8 +284,10 @@ impl Saved {
 struct Replica {
     system: System,
     evaluation: Evaluation,
-    /// Whether the model dropped neighbors beyond its `sel` for
-    /// `evaluation` ([`Potential::truncated`]).
+    /// Whether the model dropped neighbors beyond its `sel`
+    /// ([`Potential::truncated`]) for `evaluation` or, after a step, for an
+    /// evaluation whose forces the step integrated: the step's own, when an
+    /// accepted cell move's replaced it.
     truncated: bool,
     /// What the model is asked: the species of the system, with the
     /// positions and the cell of the moment written before each evaluation.
@@ -572,9 +574,12 @@ impl<'a> StateView<'a> {
     pub fn system(&self) -> &'a System {
         &self.replica.system
     }
-    /// Whether the model dropped neighbors beyond its `sel` for the cached
-    /// evaluation ([`Potential::truncated`]): always false for a backend
-    /// that fails on such a frame instead.
+    /// Whether the model dropped neighbors beyond its `sel`
+    /// ([`Potential::truncated`]) for the cached evaluation or, after a
+    /// step with an accepted cell move, for the step's evaluation the move's
+    /// replaced (its forces drove the step): always false for a backend that
+    /// fails on such a frame instead or cannot tell
+    /// ([`Potential::reports_truncation`]).
     pub fn truncated(&self) -> bool {
         self.replica.truncated
     }
@@ -718,8 +723,9 @@ impl<P: Potential> MlipDynamics<P> {
             let moved_truncated = truncated_at(&self.potential, 0);
             let (accepted, work) =
                 replica.settle(&mut evaluated, moved, before, ev_to_internal, barostat)?;
+            // The step's forces were integrated, so its flag stays.
             if accepted {
-                truncated = moved_truncated;
+                truncated |= moved_truncated;
             }
             exchange.cell_move = Some(accepted);
             exchange.work = work;
@@ -994,8 +1000,9 @@ impl<P: Potential> MlipReplicas<P> {
                         barostat,
                     )
                     .map_err(of_replica(index))?;
+                // As in `MlipDynamics`: the step's flag stays.
                 if accepted {
-                    truncated[index] = moved_truncated;
+                    truncated[index] |= moved_truncated;
                 }
                 exchanges[index].cell_move = Some(accepted);
                 exchanges[index].work = work;

@@ -795,7 +795,8 @@ impl Potential for Tagged {
 
 #[test]
 fn a_dropped_neighbor_is_reported_for_the_evaluation_a_step_keeps() {
-    let frames = [water(4, false, 0), water(4, false, 1), water(3, true, 2)];
+    // All periodic, so that any of them can take a cell move.
+    let frames = [water(4, false, 0), water(4, false, 1), water(4, false, 2)];
     let systems: Vec<omnimd_core::System> = frames
         .iter()
         .enumerate()
@@ -812,9 +813,18 @@ fn a_dropped_neighbor_is_reported_for_the_evaluation_a_step_keeps() {
             .map(|index| md.view(index).truncated())
             .collect()
     };
-    // Calls 1 to 3 start the replicas; 4 to 6 are the first step; 7 to 9
-    // the second, whose cell moves for replicas 0 and 1 are calls 10 and 11.
-    let mut md = MlipReplicas::new(systems.clone(), tagged(vec![2, 6, 10, 11]), 0.5).unwrap();
+    let stretch = [[1.002, 0., 0.], [0., 1., 0.], [0., 0., 0.998]];
+    let fixed = |accept: bool| Fixed {
+        deformation: stretch,
+        accept,
+        asked: 0,
+    };
+    // Calls 1 to 3 start the replicas and 4 to 6 are the first step. Each
+    // later step takes five: the replicas' evaluations, then the cell moves
+    // of replicas 1 (refused) and 2 (accepted), which are frames 0 and 1 of
+    // their batch. Step 2: calls 7 to 9, moves 10 and 11; step 3: 12 to 14,
+    // 15 and 16; step 4: 17 to 19, 20 and 21; step 5: 22 to 24, 25 and 26.
+    let mut md = MlipReplicas::new(systems.clone(), tagged(vec![2, 6, 11, 15, 19]), 0.5).unwrap();
     assert_eq!(flags(&md), [false, true, false], "the start");
     let mut plain = [
         Controls::default(),
@@ -823,32 +833,32 @@ fn a_dropped_neighbor_is_reported_for_the_evaluation_a_step_keeps() {
     ];
     md.step(&mut plain).unwrap();
     assert_eq!(flags(&md), [false, false, true], "a step");
-    let stretch = [[1.002, 0., 0.], [0., 1., 0.], [0., 0., 0.998]];
-    let (mut refused, mut accepted) = (
-        Fixed {
-            deformation: stretch,
-            accept: false,
-            asked: 0,
-        },
-        Fixed {
-            deformation: stretch,
-            accept: true,
-            asked: 0,
-        },
-    );
-    let mut controls = [
-        Controls::default(),
-        Controls::default(),
-        Controls::default(),
+    let expected = [
+        // Only replica 2's accepted move dropped neighbors: it is kept.
+        [false, false, true],
+        // Only replica 1's refused move did: it is not kept.
+        [false, false, false],
+        // Replica 2's step did, its accepted move not: the step's forces
+        // were integrated, so its flag stays.
+        [false, false, true],
+        // Nothing did: the flag goes back.
+        [false, false, false],
     ];
-    controls[0].barostat = Some(&mut refused);
-    controls[1].barostat = Some(&mut accepted);
-    let exchanges = md.step(&mut controls).unwrap();
-    assert_eq!(exchanges[0].cell_move, Some(false));
-    assert_eq!(exchanges[1].cell_move, Some(true));
-    // Replica 0 keeps the step's evaluation (call 7), not its refused
-    // move's; replica 1 keeps its accepted move's (call 11).
-    assert_eq!(flags(&md), [false, true, false], "a step with cell moves");
+    for (step, expected) in (2..).zip(expected) {
+        let (mut refused, mut accepted) = (fixed(false), fixed(true));
+        let mut controls = [
+            Controls::default(),
+            Controls::default(),
+            Controls::default(),
+        ];
+        controls[1].barostat = Some(&mut refused);
+        controls[2].barostat = Some(&mut accepted);
+        let exchanges = md.step(&mut controls).unwrap();
+        assert_eq!(exchanges[0].cell_move, None);
+        assert_eq!(exchanges[1].cell_move, Some(false));
+        assert_eq!(exchanges[2].cell_move, Some(true));
+        assert_eq!(flags(&md), expected, "step {step}");
+    }
 
     // One system alone: the start is call 1, the steps 2 and 3.
     let mut alone = MlipDynamics::new(systems[0].clone(), tagged(vec![2]), 0.5).unwrap();
@@ -857,6 +867,26 @@ fn a_dropped_neighbor_is_reported_for_the_evaluation_a_step_keeps() {
     assert!(alone.truncated() && alone.view().truncated());
     alone.step().unwrap();
     assert!(!alone.truncated());
+    // With a barostat each step takes two calls, the step's and the move's.
+    // Calls 1 start; 2 and 3 are a step with a refused move, 4 and 5 one
+    // with an accepted move, 6 and 7 again, 8 and 9 again.
+    let mut moved = MlipDynamics::new(systems[0].clone(), tagged(vec![3, 5, 6]), 0.5).unwrap();
+    for (accept, expected, case) in [
+        (false, false, "a refused move that dropped neighbors"),
+        (true, true, "an accepted move that dropped neighbors"),
+        (
+            true,
+            true,
+            "a step that dropped neighbors before an accepted move",
+        ),
+        (true, false, "nothing dropped"),
+    ] {
+        let exchange = moved
+            .step_with_controls(None, Some(&mut fixed(accept)))
+            .unwrap();
+        assert_eq!(exchange.cell_move, Some(accept), "{case}");
+        assert_eq!(moved.truncated(), expected, "{case}");
+    }
     // A backend that reports nothing never truncates.
     let mut plain_md = MlipDynamics::new(systems[0].clone(), native(), 0.5).unwrap();
     plain_md.step().unwrap();
