@@ -77,4 +77,7 @@ impl Potential for ConditionedPotential {
             &self.fixed.values,
         )
     }
+    fn truncated(&self) -> &[bool] {
+        self.model.truncated()
+    }
 }

@@ -760,3 +760,85 @@ fn deviation_along_a_run_on_the_gpu_runtime_matches_cpu() {
     );
     std::fs::remove_dir_all(directory).unwrap();
 }
+
+#[test]
+fn a_run_that_drops_neighbors_on_the_gpu_runtime_says_so() {
+    if !gpu_available() {
+        return;
+    }
+    let directory = work_directory("truncation");
+    // Room for 2 neighbors of each type, against some twenty within the cutoff
+    // in this small cell: every evaluation drops neighbors.
+    let narrow = variant(&directory, "narrow.json", |model| {
+        model["descriptor"]["sel"] = json!([2, 2]);
+    });
+    let request = |options: Value| {
+        json!({
+            "options": options,
+            "frame": water_frame(),
+            "masses": [15.999, 1.008, 1.008, 15.999, 1.008, 15.999, 1.008, 1.008],
+            "initialize_velocities":
+                {"temperature_kelvin": 300.0, "seed": 7, "rescale_to_temperature": true},
+            "remove_center_of_mass": true,
+            "ensemble": {"kind": "nve"},
+            "timestep_fs": 0.5,
+            "steps": 4,
+            "sample_every": 2
+        })
+    };
+    // The CPU path fails on such a frame.
+    let error = engine_error(
+        "run",
+        &directory,
+        "cpu",
+        &request(json!({"native_model": narrow})),
+    );
+    assert!(!error.is_empty());
+    let input = directory.join("gpu.json");
+    let output = directory.join("gpu.jsonl");
+    std::fs::write(
+        &input,
+        request(json!({"native_model": narrow, "device": "cuda:0", "gpu_runtime": {}})).to_string(),
+    )
+    .unwrap();
+    let run = Command::new(env!("CARGO_BIN_EXE_omnimd-mlmd"))
+        .arg("run")
+        .arg(&input)
+        .arg(&output)
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(run.status.success(), "{stderr}");
+    assert_eq!(
+        stderr.matches("dropped neighbors").count(),
+        1,
+        "one warning: {stderr}"
+    );
+    let records: Vec<Value> = std::fs::read_to_string(output)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    let frames: Vec<&Value> = records.iter().filter(|r| r.get("step").is_some()).collect();
+    assert_eq!(frames.len(), 3, "steps 0, 2 and 4");
+    for frame in frames {
+        assert_eq!(frame["neighbors_truncated"], true, "{}", frame["step"]);
+    }
+    let completed = of_kind(&records, "completed");
+    assert_eq!(
+        completed[0]["truncated_evaluations"], 5,
+        "the start and 4 steps"
+    );
+
+    // The model as it is drops nothing, and says nothing.
+    let model = fixture("synthetic-v1.json");
+    let wide = engine(
+        "run",
+        &directory,
+        "wide",
+        &request(json!({"native_model": model, "device": "cuda:0", "gpu_runtime": {}})),
+    );
+    assert!(wide.iter().all(|r| r.get("neighbors_truncated").is_none()));
+    assert_eq!(of_kind(&wide, "completed")[0]["truncated_evaluations"], 0);
+    std::fs::remove_dir_all(directory).unwrap();
+}

@@ -65,6 +65,17 @@ pub trait Potential {
     fn eval_batch(&mut self, frames: &[&Frame]) -> Result<Vec<Evaluation>> {
         frames.iter().map(|frame| self.eval(frame)).collect()
     }
+    /// For each frame of the last evaluation ([`Self::eval`],
+    /// [`Self::eval_into`] or [`Self::eval_batch`], in its order), whether
+    /// the backend dropped neighbors beyond its `sel` to evaluate it (as
+    /// DeePMD-kit selects them) rather than fail. Empty when the backend
+    /// reports nothing of the kind: it fails on such a frame instead (the
+    /// CPU and CUDA native backends), or cannot tell (DeePMD-kit through its
+    /// C API). Unspecified after an error. A backend that reports it
+    /// overrides this, and every adapter forwards it.
+    fn truncated(&self) -> &[bool] {
+        &[]
+    }
 }
 
 /// Several models of one type map that are evaluated together, for their
@@ -94,6 +105,10 @@ impl<P: Potential> Potential for Separate<P> {
     }
     fn eval_batch(&mut self, frames: &[&Frame]) -> Result<Vec<Evaluation>> {
         self.0[0].eval_batch(frames)
+    }
+    /// The first member's: the one [`Potential`] evaluations go to.
+    fn truncated(&self) -> &[bool] {
+        self.0[0].truncated()
     }
 }
 

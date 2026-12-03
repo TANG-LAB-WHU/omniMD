@@ -759,3 +759,106 @@ fn the_cli_runs_replicas_as_it_runs_each_alone_and_restarts_them() {
     assert!(String::from_utf8_lossy(&again.stderr).contains("already exists"));
     std::fs::remove_dir_all(directory).unwrap();
 }
+
+/// The native model, reporting the evaluations (counted from 1) it is told
+/// to as having dropped neighbors.
+struct Tagged {
+    model: omnimd_native::NativePotential,
+    calls: usize,
+    at: Vec<usize>,
+    last: Vec<bool>,
+}
+
+impl Potential for Tagged {
+    fn metadata(&self) -> &ModelMetadata {
+        self.model.metadata()
+    }
+    fn eval(&mut self, frame: &Frame) -> Result<Evaluation> {
+        let evaluation = self.model.eval(frame)?;
+        self.calls += 1;
+        self.last = vec![self.at.contains(&self.calls)];
+        Ok(evaluation)
+    }
+    fn eval_batch(&mut self, frames: &[&Frame]) -> Result<Vec<Evaluation>> {
+        let (mut all, mut flags) = (Vec::new(), Vec::new());
+        for frame in frames {
+            all.push(self.eval(frame)?);
+            flags.push(self.last[0]);
+        }
+        self.last = flags;
+        Ok(all)
+    }
+    fn truncated(&self) -> &[bool] {
+        &self.last
+    }
+}
+
+#[test]
+fn a_dropped_neighbor_is_reported_for_the_evaluation_a_step_keeps() {
+    let frames = [water(4, false, 0), water(4, false, 1), water(3, true, 2)];
+    let systems: Vec<omnimd_core::System> = frames
+        .iter()
+        .enumerate()
+        .map(|(index, frame)| thermal_system(frame, 40 + index as u64))
+        .collect();
+    let tagged = |at: Vec<usize>| Tagged {
+        model: native(),
+        calls: 0,
+        at,
+        last: Vec::new(),
+    };
+    let flags = |md: &MlipReplicas<Tagged>| -> Vec<bool> {
+        (0..md.len())
+            .map(|index| md.view(index).truncated())
+            .collect()
+    };
+    // Calls 1 to 3 start the replicas; 4 to 6 are the first step; 7 to 9
+    // the second, whose cell moves for replicas 0 and 1 are calls 10 and 11.
+    let mut md = MlipReplicas::new(systems.clone(), tagged(vec![2, 6, 10, 11]), 0.5).unwrap();
+    assert_eq!(flags(&md), [false, true, false], "the start");
+    let mut plain = [
+        Controls::default(),
+        Controls::default(),
+        Controls::default(),
+    ];
+    md.step(&mut plain).unwrap();
+    assert_eq!(flags(&md), [false, false, true], "a step");
+    let stretch = [[1.002, 0., 0.], [0., 1., 0.], [0., 0., 0.998]];
+    let (mut refused, mut accepted) = (
+        Fixed {
+            deformation: stretch,
+            accept: false,
+            asked: 0,
+        },
+        Fixed {
+            deformation: stretch,
+            accept: true,
+            asked: 0,
+        },
+    );
+    let mut controls = [
+        Controls::default(),
+        Controls::default(),
+        Controls::default(),
+    ];
+    controls[0].barostat = Some(&mut refused);
+    controls[1].barostat = Some(&mut accepted);
+    let exchanges = md.step(&mut controls).unwrap();
+    assert_eq!(exchanges[0].cell_move, Some(false));
+    assert_eq!(exchanges[1].cell_move, Some(true));
+    // Replica 0 keeps the step's evaluation (call 7), not its refused
+    // move's; replica 1 keeps its accepted move's (call 11).
+    assert_eq!(flags(&md), [false, true, false], "a step with cell moves");
+
+    // One system alone: the start is call 1, the steps 2 and 3.
+    let mut alone = MlipDynamics::new(systems[0].clone(), tagged(vec![2]), 0.5).unwrap();
+    assert!(!alone.truncated() && !alone.view().truncated());
+    alone.step().unwrap();
+    assert!(alone.truncated() && alone.view().truncated());
+    alone.step().unwrap();
+    assert!(!alone.truncated());
+    // A backend that reports nothing never truncates.
+    let mut plain_md = MlipDynamics::new(systems[0].clone(), native(), 0.5).unwrap();
+    plain_md.step().unwrap();
+    assert!(!plain_md.truncated());
+}

@@ -284,6 +284,9 @@ impl Saved {
 struct Replica {
     system: System,
     evaluation: Evaluation,
+    /// Whether the model dropped neighbors beyond its `sel` for
+    /// `evaluation` ([`Potential::truncated`]).
+    truncated: bool,
     /// What the model is asked: the species of the system, with the
     /// positions and the cell of the moment written before each evaluation.
     input: Frame,
@@ -324,17 +327,24 @@ impl Replica {
             charges: Vec::with_capacity(system.size()),
             kinds: Vec::with_capacity(system.size()),
             evaluation: unevaluated(),
+            truncated: false,
             system,
         })
     }
 
     /// Takes the model's word on the initial positions.
-    fn start(&mut self, evaluation: Evaluation, ev_to_internal: f64) -> Result<()> {
+    fn start(
+        &mut self,
+        evaluation: Evaluation,
+        truncated: bool,
+        ev_to_internal: f64,
+    ) -> Result<()> {
         evaluation.validate(self.system.size())?;
         if !(kinetic_energy(&self.system, ev_to_internal) + evaluation.energy).is_finite() {
             return Err(Error("initial total energy is nonfinite".into()));
         }
         self.evaluation = evaluation;
+        self.truncated = truncated;
         Ok(())
     }
 
@@ -516,9 +526,11 @@ impl Replica {
         Ok(())
     }
 
-    /// The step stands. Returns the evaluation it replaces.
-    fn commit(&mut self, evaluated: Evaluation) -> Evaluation {
+    /// The step stands, with its evaluation and whether the model dropped
+    /// neighbors for it. Returns the evaluation it replaces.
+    fn commit(&mut self, evaluated: Evaluation, truncated: bool) -> Evaluation {
         self.stepping = false;
+        self.truncated = truncated;
         std::mem::replace(&mut self.evaluation, evaluated)
     }
 
@@ -559,6 +571,12 @@ impl<'a> StateView<'a> {
     /// Current system (read-only so cached model outputs cannot become stale).
     pub fn system(&self) -> &'a System {
         &self.replica.system
+    }
+    /// Whether the model dropped neighbors beyond its `sel` for the cached
+    /// evaluation ([`Potential::truncated`]): always false for a backend
+    /// that fails on such a frame instead.
+    pub fn truncated(&self) -> bool {
+        self.replica.truncated
     }
     /// Current Cartesian configuration in the shared model contract.
     pub fn frame(&self) -> Frame {
@@ -621,7 +639,7 @@ impl<P: Potential> MlipDynamics<P> {
         potential.metadata().validate()?;
         let _ = replica.input.type_ids(potential.metadata())?;
         let evaluation = potential.eval(&replica.input)?;
-        replica.start(evaluation, ev_to_internal)?;
+        replica.start(evaluation, truncated_at(&potential, 0), ev_to_internal)?;
         Ok(Self {
             replica,
             potential,
@@ -688,6 +706,8 @@ impl<P: Potential> MlipDynamics<P> {
         // model that writes in place allocates nothing for it.
         let mut evaluated = std::mem::replace(&mut self.spare, unevaluated());
         self.potential.eval_into(&replica.input, &mut evaluated)?;
+        // Read before the cell move's evaluation replaces it.
+        let mut truncated = truncated_at(&self.potential, 0);
         let mut exchange = Exchange {
             heat: replica.complete(&evaluated, timestep, ev_to_internal, thermostat)?,
             ..Exchange::default()
@@ -695,13 +715,17 @@ impl<P: Potential> MlipDynamics<P> {
         if let Some(barostat) = barostat {
             let before = replica.propose(&evaluated, ev_to_internal, barostat)?;
             let moved = self.potential.eval(&replica.input)?;
+            let moved_truncated = truncated_at(&self.potential, 0);
             let (accepted, work) =
                 replica.settle(&mut evaluated, moved, before, ev_to_internal, barostat)?;
+            if accepted {
+                truncated = moved_truncated;
+            }
             exchange.cell_move = Some(accepted);
             exchange.work = work;
         }
         replica.check(&evaluated, ev_to_internal)?;
-        self.spare = replica.commit(evaluated);
+        self.spare = replica.commit(evaluated, truncated);
         Ok(exchange)
     }
 
@@ -732,6 +756,11 @@ impl<P: Potential> MlipDynamics<P> {
     /// Current combined model output in eV/angstrom units; no reevaluation.
     pub fn evaluation(&self) -> &Evaluation {
         &self.replica.evaluation
+    }
+    /// Whether the model dropped neighbors for the current evaluation, as
+    /// [`StateView::truncated`].
+    pub fn truncated(&self) -> bool {
+        self.replica.truncated
     }
     /// Metadata of the selected backend.
     pub fn metadata(&self) -> &ModelMetadata {
@@ -803,6 +832,12 @@ fn of_replica(index: usize) -> impl Fn(Error) -> Error {
     move |e| Error(format!("replica {index}: {e}"))
 }
 
+/// Whether the model dropped neighbors for frame `index` of its last
+/// evaluation; false when it reports nothing of the kind.
+fn truncated_at<P: Potential>(potential: &P, index: usize) -> bool {
+    potential.truncated().get(index).copied().unwrap_or(false)
+}
+
 impl<P: Potential> MlipReplicas<P> {
     /// Starts dynamics of every system with timestep in femtoseconds; the
     /// initial forces of all are evaluated together. The systems need not be
@@ -826,8 +861,9 @@ impl<P: Potential> MlipReplicas<P> {
         let all: Vec<usize> = (0..replicas.len()).collect();
         let evaluations = evaluate_all(&mut potential, &inputs, &all)?;
         for (index, (replica, evaluation)) in replicas.iter_mut().zip(evaluations).enumerate() {
+            let truncated = truncated_at(&potential, index);
             replica
-                .start(evaluation, ev_to_internal)
+                .start(evaluation, truncated, ev_to_internal)
                 .map_err(of_replica(index))?;
         }
         Ok(Self {
@@ -910,6 +946,10 @@ impl<P: Potential> MlipReplicas<P> {
         let inputs: Vec<&Frame> = self.replicas.iter().map(|r| &r.input).collect();
         let all: Vec<usize> = (0..self.replicas.len()).collect();
         let mut evaluated = evaluate_all(&mut self.potential, &inputs, &all)?;
+        // Read before the cell moves' evaluation replaces them.
+        let mut truncated: Vec<bool> = (0..self.replicas.len())
+            .map(|index| truncated_at(&self.potential, index))
+            .collect();
         let mut exchanges = vec![Exchange::default(); self.replicas.len()];
         let all = self.replicas.iter_mut().zip(controls.iter_mut()).enumerate();
         for (index, (replica, control)) in all {
@@ -936,7 +976,12 @@ impl<P: Potential> MlipReplicas<P> {
                 .collect();
             let held: Vec<usize> = moving.iter().map(|&(index, _)| index).collect();
             let moved = evaluate_all(&mut self.potential, &inputs, &held)?;
-            for (&(index, before), moved) in moving.iter().zip(moved) {
+            let moved_truncated: Vec<bool> = (0..moving.len())
+                .map(|k| truncated_at(&self.potential, k))
+                .collect();
+            for ((&(index, before), moved), moved_truncated) in
+                moving.iter().zip(moved).zip(moved_truncated)
+            {
                 let Some(barostat) = controls[index].barostat() else {
                     return Err(Error("a barostat went missing during its move".into()));
                 };
@@ -949,6 +994,9 @@ impl<P: Potential> MlipReplicas<P> {
                         barostat,
                     )
                     .map_err(of_replica(index))?;
+                if accepted {
+                    truncated[index] = moved_truncated;
+                }
                 exchanges[index].cell_move = Some(accepted);
                 exchanges[index].work = work;
             }
@@ -960,10 +1008,11 @@ impl<P: Potential> MlipReplicas<P> {
                 .check(evaluated, ev_to_internal)
                 .map_err(of_replica(index))?;
         }
-        for (replica, evaluated) in self.replicas.iter_mut().zip(evaluated) {
+        let kept = self.replicas.iter_mut().zip(evaluated).zip(truncated);
+        for ((replica, evaluated), truncated) in kept {
             // A batch allocates its own evaluations, so the one replaced is
             // not kept.
-            let _ = replica.commit(evaluated);
+            let _ = replica.commit(evaluated, truncated);
         }
         Ok(exchanges)
     }

@@ -45,7 +45,13 @@
 //! Unlike the CPU `NativePotential`, which rejects frames with more
 //! neighbors than `sel`, this path selects neighbors like DeePMD-kit 3 (the
 //! nearest `sum(sel)` of any type, then at most `sel[t]` per type);
-//! [`GpuPotential::last_truncated`] reports when that dropped neighbors.
+//! [`GpuPotential::last_truncated`] and [`GpuPotential::truncated_frames`]
+//! report when that dropped neighbors. The search is given the atoms sorted
+//! by type, so candidates at exactly the same distance across the overall
+//! `sum(sel)` cut go to the lower type index, then the frame's order;
+//! `Geometry::selected_neighbors` (used by the environment statistics) takes
+//! the lower frame atom index. Only exact ties between types at that cut can
+//! tell the two apart; which order DeePMD-kit keeps there is not pinned.
 use crate::adaptive_table::{NetTable, TableOptions, TableSpan};
 use crate::{Activation, Descriptor, DescriptorKind, Model, Network, Residual, RADIAL_RESCALE};
 use omnimd_gpu::{
@@ -2408,7 +2414,8 @@ pub struct GpuPotential<P: Scalar> {
     /// Host memory of the sort of the atoms by type, kept between
     /// evaluations.
     sort_scratch: SortScratch,
-    last_truncated: bool,
+    /// For each frame of the last evaluation, whether it dropped neighbors.
+    truncated_frames: Vec<bool>,
     profile: Option<StageTimes>,
 }
 
@@ -3619,7 +3626,7 @@ impl<P: Scalar> GpuPotential<P> {
             device_sums_centers: None,
             sums_on_device: false,
             sort_scratch: SortScratch::default(),
-            last_truncated: false,
+            truncated_frames: Vec::new(),
             profile: None,
             device,
         })
@@ -3635,11 +3642,19 @@ impl<P: Scalar> GpuPotential<P> {
         &self.device
     }
 
-    /// Whether the last frame had more neighbors than `sel` for some center:
-    /// in the neighbor list, or for a descriptor of a hybrid within its own
-    /// cutoff.
+    /// Whether any frame of the last evaluation (all frames of a batch) had
+    /// more neighbors than `sel` for some center: in the neighbor list, or
+    /// for a descriptor of a hybrid within its own cutoff.
     pub fn last_truncated(&self) -> bool {
-        self.last_truncated
+        self.truncated_frames.iter().any(|&truncated| truncated)
+    }
+
+    /// For each frame of the last evaluation, in its order, whether it had
+    /// more neighbors than `sel` for some center ([`Self::last_truncated`]).
+    /// A batch evaluated again frame by frame (a frame outside the embedding
+    /// tables) keeps every frame's.
+    pub fn truncated_frames(&self) -> &[bool] {
+        &self.truncated_frames
     }
 
     /// Center atoms evaluated per chunk; per-atom device memory (embedding
@@ -4070,14 +4085,18 @@ impl<P: Scalar> GpuPotential<P> {
         if matches!(result, Ok(None)) {
             if frames.len() > 1 {
                 // Each frame is an evaluation with times of its own: those
-                // of the last are kept.
+                // of the last are kept. Each also has its own truncation,
+                // which is kept for the batch.
                 let mut all = Vec::with_capacity(frames.len());
+                let mut truncated = Vec::with_capacity(frames.len());
                 for (index, frame) in frames.iter().enumerate() {
                     let one = self
                         .evaluate_frames(std::slice::from_ref(frame), members)
                         .map_err(|e| Error(format!("frame {index} of the batch: {e}")))?;
+                    truncated.extend_from_slice(&self.truncated_frames);
                     all.extend(one);
                 }
+                self.truncated_frames = truncated;
                 return Ok(all);
             }
             // Some input was outside the tables: use the exact networks.
@@ -5090,10 +5109,11 @@ impl<P: Scalar> GpuPotential<P> {
             frame_sums_on_host::<P>(layout, shape, read, sum_part, frame_status_part);
         }
         let (cleared, sum_part, frame_status_part) = (&*cleared, &*sum_part, &*frame_status_part);
-        self.last_truncated = false;
+        self.truncated_frames.clear();
         for index in 0..frames.len() {
             let bits = int_at(frame_status_part, index);
-            self.last_truncated |= NeighborList::status(bits).map_err(|e| in_batch(index, e))?;
+            let truncated = NeighborList::status(bits).map_err(|e| in_batch(index, e))?;
+            self.truncated_frames.push(truncated);
         }
         if tabulated && int_at(&cleared[3 * centers..], 0) != 0 {
             self.sort_scratch = scratch;
@@ -5308,6 +5328,10 @@ impl<P: Scalar> Potential for GpuPotential<P> {
     fn eval_batch(&mut self, frames: &[&Frame]) -> Result<Vec<Evaluation>> {
         let all = self.evaluate_frames(frames, 1)?;
         Ok(all.into_iter().flatten().collect())
+    }
+
+    fn truncated(&self) -> &[bool] {
+        &self.truncated_frames
     }
 }
 

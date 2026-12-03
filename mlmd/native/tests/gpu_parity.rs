@@ -712,6 +712,24 @@ fn truncation_in_a_batch_is_reported_for_the_batch() {
     compare("dense", &together[1], &alone[1], (1e-13, 1e-11));
     gpu.eval_batch(&[&sparse, &sparse]).unwrap();
     assert!(!gpu.last_truncated());
+    // Frame by frame, through the trait as dynamics reads it.
+    assert_eq!(gpu.truncated_frames(), [false, false]);
+    gpu.eval_batch(&[&sparse, &dense]).unwrap();
+    assert_eq!(Potential::truncated(&gpu), [false, true]);
+    // A batch evaluated again frame by frame (a pair closer than the tables
+    // reach) keeps every frame's truncation, not only its last frame's.
+    gpu.compress(0.8, 0.01).unwrap();
+    let mut close = sparse.clone();
+    close.positions[1] = close.positions[0];
+    close.positions[1][0] += 0.1;
+    let fallbacks = gpu.table_fallbacks();
+    gpu.eval_batch(&[&dense, &close]).unwrap();
+    assert!(
+        gpu.table_fallbacks() > fallbacks,
+        "the close pair leaves the tables"
+    );
+    assert_eq!(gpu.truncated_frames(), [true, false]);
+    assert!(gpu.last_truncated(), "the first frame truncates");
 }
 
 /// The frames of the tests of the frame sums: the assorted frames and one of

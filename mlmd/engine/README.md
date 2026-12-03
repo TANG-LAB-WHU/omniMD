@@ -69,7 +69,11 @@ to a native model on `cuda:N`:
   `native-gpu-se-e2-r`, `native-gpu-se-e3` or `native-gpu-hybrid`, according
   to the model's descriptor, and the network precision. Unlike the CPU path, a
   center with more neighbors than `sel` is not an error: neighbors are selected
-  like DeepMD-kit 3.
+  like DeepMD-kit 3. A run reports it: the first time it warns on standard
+  error, each frame record of such an evaluation has `"neighbors_truncated":
+  true`, and the `completed` record counts the kept evaluations (the starting
+  one and one per step) in `truncated_evaluations` (0 on the paths that fail
+  instead). A refused cell move's trial evaluation is not counted.
 - `model-deviation` accepts the GPU runtime when every member uses the same
   `cuda:N` with `gpu_runtime`; mixed devices are rejected. Members of one
   architecture with the same options are evaluated together, all members and
