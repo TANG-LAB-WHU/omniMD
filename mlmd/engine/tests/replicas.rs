@@ -306,7 +306,13 @@ fn a_step_that_fails_for_one_system_moves_none() {
     // and the third not yet.
     fail_at.set(calls.get() + 2);
     let error = md.step(&mut plain()).unwrap_err();
-    assert!(error.to_string().contains("injected"), "{error}");
+    assert!(
+        error.to_string().contains("injected")
+            && error
+                .to_string()
+                .contains("the evaluation of replicas 0 to 2"),
+        "{error}"
+    );
     unchanged(&md, &reference, "after a model failure");
     // A thermostat that moves an atom of the third system: the others have
     // had their second kick by then.
@@ -346,6 +352,18 @@ fn a_step_that_fails_for_one_system_moves_none() {
     fail_at.set(calls.get() + 4);
     assert!(md.step(&mut controls).is_err());
     unchanged(&md, &reference, "after a failure on the moved cell");
+    // The model failing on the moved cell of replica 1, the only one moving:
+    // the error names replica 1, which is frame 0 of its batch.
+    let mut second = barostat(true);
+    let mut controls = plain();
+    controls[1].barostat = Some(&mut second);
+    fail_at.set(calls.get() + 4);
+    let error = md.step(&mut controls).unwrap_err().to_string();
+    assert!(
+        error.contains("the evaluation of replica 1 ") && error.contains("injected"),
+        "{error}"
+    );
+    unchanged(&md, &reference, "after a failure on replica 1's moved cell");
 
     // The same controls with nothing failing: what each system does alone.
     let (mut scale, mut accepted, mut refused) = (Scale(0.9), barostat(true), barostat(false));

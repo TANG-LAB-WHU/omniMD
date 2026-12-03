@@ -13,7 +13,7 @@
 //!  - radian (rad) for angles;
 //!
 //! Other units are derived from these primitives units. For examples, the
-//! internal unit for energy is 1e-4 kJ/mol.
+//! internal unit for energy (u A^2 / fs^2) is 1e4 kJ/mol.
 #![allow(clippy::unreadable_literal)]
 
 use std::collections::BTreeMap;

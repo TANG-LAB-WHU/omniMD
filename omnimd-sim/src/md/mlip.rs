@@ -2,7 +2,8 @@
 //! Fallible velocity-Verlet molecular dynamics using one combined model evaluation.
 use super::Thermostat;
 use omnimd_core::{
-    consts::K_BOLTZMANN, units, DegreesOfFreedom, Matrix3, System, UnitCell, Vector3D,
+    consts::K_BOLTZMANN, units, DegreesOfFreedom, Matrix3, ParticleKind, System, UnitCell,
+    Vector3D,
 };
 use omnimd_ml_contract::{Error, Evaluation, Frame, ModelMetadata, Potential, Result, Units};
 
@@ -172,6 +173,19 @@ fn kinetic_energy(system: &System, ev_to_internal: f64) -> f64 {
         .sum()
 }
 
+/// Kinetic energy in internal units, summed as `System::kinetic_energy` sums
+/// it, to the bit, but without its assertion: a sum that overflows comes back
+/// infinite, for the step to fail with an error and be taken back, where
+/// `System::kinetic_energy` panics.
+fn kinetic_internal(system: &System) -> f64 {
+    let particles = system.particles();
+    let mut energy = 0.0;
+    for (&mass, velocity) in particles.mass.iter().zip(particles.velocity.iter()) {
+        energy += 0.5 * mass * velocity.norm2();
+    }
+    energy
+}
+
 /// `(sum_i m_i v_i v_i^T + virial) / volume` in eV/angstrom^3, with the virial
 /// convention of the model contract (`sum r f^T`, positive when the forces
 /// push the cell outward).
@@ -248,12 +262,18 @@ impl Saved {
         self.step = system.step;
     }
 
+    /// Puts the state back. A system whose number of particles has changed
+    /// since (a thermostat that adds or removes particles, refused by the
+    /// check after it) keeps its particles as they are, rather than panicking
+    /// here: every later step then fails in [`Replica::begin`].
     fn restore(&self, system: &mut System) {
         system.cell = self.cell;
         system.step = self.step;
         let particles = system.particles_mut();
-        particles.position.copy_from_slice(&self.positions);
-        particles.velocity.copy_from_slice(&self.velocities);
+        if particles.position.len() == self.positions.len() {
+            particles.position.copy_from_slice(&self.positions);
+            particles.velocity.copy_from_slice(&self.velocities);
+        }
     }
 }
 
@@ -274,8 +294,10 @@ struct Replica {
     /// Whether a step is in the making: `start` is then the state to go
     /// back to.
     stepping: bool,
-    /// Scratch: the masses before a thermostat.
+    /// Scratch: the masses, charges and kinds before a thermostat.
     masses: Vec<f64>,
+    charges: Vec<f64>,
+    kinds: Vec<ParticleKind>,
 }
 
 /// An evaluation of no atoms: a place for one to be written.
@@ -299,6 +321,8 @@ impl Replica {
             unmoved: Saved::of(&system),
             stepping: false,
             masses: Vec::with_capacity(system.size()),
+            charges: Vec::with_capacity(system.size()),
+            kinds: Vec::with_capacity(system.size()),
             evaluation: unevaluated(),
             system,
         })
@@ -330,6 +354,13 @@ impl Replica {
     /// The first half of a step: the kick by the cached forces and the
     /// drift. Leaves the frame to evaluate in `input`.
     fn begin(&mut self, timestep: f64, ev_to_internal: f64) -> Result<()> {
+        if self.system.size() != self.input.species.len() {
+            return Err(Error(
+                "the number of particles changed under the dynamics (by a thermostat) and \
+                 could not be taken back"
+                    .into(),
+            ));
+        }
         self.start.capture(&self.system);
         self.stepping = true;
         self.system.step = self
@@ -370,7 +401,10 @@ impl Replica {
         let Some(thermostat) = thermostat else {
             return Ok(0.0);
         };
-        let before = self.system.kinetic_energy();
+        // Not `System::kinetic_energy`, which panics on an overflow (as of
+        // velocities kicked by finite but huge forces): the step fails here
+        // with an error and is taken back.
+        let before = kinetic_internal(&self.system);
         if !before.is_finite() || before <= 0.0 {
             return Err(Error(
                 "CSVR requires positive finite kinetic energy; initialize velocities".into(),
@@ -378,10 +412,19 @@ impl Replica {
         }
         // `input` holds the positions and the cell the model was asked
         // about: a thermostat must leave them, and all but the velocities,
-        // as they are.
+        // as they are. Checked: the positions, the cell, the step, the
+        // particles' names, kinds, charges and masses, the degrees of
+        // freedom, and that no interaction was installed. Not checked: the
+        // external temperature of the system, which dynamics never reads.
+        let particles = self.system.particles();
         self.masses.clear();
-        self.masses.extend_from_slice(self.system.particles().mass);
+        self.masses.extend_from_slice(particles.mass);
+        self.charges.clear();
+        self.charges.extend_from_slice(particles.charge);
+        self.kinds.clear();
+        self.kinds.extend_from_slice(particles.kind);
         let dof = self.system.simulated_degrees_of_freedom.clone();
+        let step = self.system.step;
         thermostat.apply(&mut self.system);
         let particles = self.system.particles();
         let unchanged = particles.position.len() == self.input.positions.len()
@@ -393,11 +436,27 @@ impl Replica {
             && cell_rows(&self.system) == self.input.cell
             && particles.name == self.input.species.as_slice()
             && particles.mass == self.masses.as_slice()
-            && self.system.simulated_degrees_of_freedom == dof;
+            && particles.charge == self.charges.as_slice()
+            && particles.kind == self.kinds.as_slice()
+            && self.system.simulated_degrees_of_freedom == dof
+            && self.system.step == step
+            && !self.system.has_interactions();
         if !unchanged {
+            // What undo does not hold is put back here: the particles' names,
+            // kinds, charges and masses and the degrees of freedom (if the
+            // number of particles is as it was). Interactions a thermostat
+            // installed stay, and every later step fails on them.
+            if self.system.size() == self.input.species.len() {
+                let particles = self.system.particles_mut();
+                particles.name.clone_from_slice(&self.input.species);
+                particles.kind.copy_from_slice(&self.kinds);
+                particles.charge.copy_from_slice(&self.charges);
+                particles.mass.copy_from_slice(&self.masses);
+                self.system.simulated_degrees_of_freedom = dof;
+            }
             return Err(Error("thermostat changed more than velocities".into()));
         }
-        let heat = (self.system.kinetic_energy() - before) / ev_to_internal;
+        let heat = (kinetic_internal(&self.system) - before) / ev_to_internal;
         if !heat.is_finite() {
             return Err(Error("thermostat produced nonfinite heat".into()));
         }
@@ -701,15 +760,35 @@ impl<P: Potential> MlipDynamics<P> {
     }
 }
 
-/// `count` evaluations for as many frames, or an error.
-fn evaluate_all<P: Potential>(potential: &mut P, frames: &[&Frame]) -> Result<Vec<Evaluation>> {
-    let evaluations = potential.eval_batch(frames)?;
+/// One evaluation for each frame, or an error. `replicas` names the replica
+/// of each frame, in the batch's order: an error says which replicas the
+/// batch held, so that a backend's "frame i of the batch" names replica
+/// `replicas[i]`.
+fn evaluate_all<P: Potential>(
+    potential: &mut P,
+    frames: &[&Frame],
+    replicas: &[usize],
+) -> Result<Vec<Evaluation>> {
+    debug_assert_eq!(frames.len(), replicas.len());
+    let named = |e: Error| {
+        let held = match replicas {
+            [one] => format!("replica {one}"),
+            _ if replicas.iter().enumerate().all(|(i, &r)| i == r) => {
+                format!("replicas 0 to {}", replicas.len() - 1)
+            }
+            _ => format!("replicas {replicas:?}"),
+        };
+        Error(format!(
+            "the evaluation of {held} (frame i of the batch is the i-th of them): {e}"
+        ))
+    };
+    let evaluations = potential.eval_batch(frames).map_err(named)?;
     if evaluations.len() != frames.len() {
-        return Err(Error(format!(
+        return Err(named(Error(format!(
             "the model returned {} evaluations for {} frames",
             evaluations.len(),
             frames.len()
-        )));
+        ))));
     }
     Ok(evaluations)
 }
@@ -738,7 +817,8 @@ impl<P: Potential> MlipReplicas<P> {
             replicas.push(replica);
         }
         let inputs: Vec<&Frame> = replicas.iter().map(|replica| &replica.input).collect();
-        let evaluations = evaluate_all(&mut potential, &inputs)?;
+        let all: Vec<usize> = (0..replicas.len()).collect();
+        let evaluations = evaluate_all(&mut potential, &inputs, &all)?;
         for (index, (replica, evaluation)) in replicas.iter_mut().zip(evaluations).enumerate() {
             replica
                 .start(evaluation, ev_to_internal)
@@ -820,7 +900,8 @@ impl<P: Potential> MlipReplicas<P> {
                 .map_err(of_replica(index))?;
         }
         let inputs: Vec<&Frame> = self.replicas.iter().map(|r| &r.input).collect();
-        let mut evaluated = evaluate_all(&mut self.potential, &inputs)?;
+        let all: Vec<usize> = (0..self.replicas.len()).collect();
+        let mut evaluated = evaluate_all(&mut self.potential, &inputs, &all)?;
         let mut exchanges = vec![Exchange::default(); self.replicas.len()];
         let all = self.replicas.iter_mut().zip(controls.iter_mut()).enumerate();
         for (index, (replica, control)) in all {
@@ -845,7 +926,8 @@ impl<P: Potential> MlipReplicas<P> {
                 .iter()
                 .map(|&(index, _)| &self.replicas[index].input)
                 .collect();
-            let moved = evaluate_all(&mut self.potential, &inputs)?;
+            let held: Vec<usize> = moving.iter().map(|&(index, _)| index).collect();
+            let moved = evaluate_all(&mut self.potential, &inputs, &held)?;
             for (&(index, before), moved) in moving.iter().zip(moved) {
                 let Some(barostat) = controls[index].barostat() else {
                     return Err(Error("a barostat went missing during its move".into()));

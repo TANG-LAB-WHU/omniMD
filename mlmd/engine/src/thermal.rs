@@ -64,13 +64,25 @@ pub fn initialize_velocities(
     validate_kinetic(system)
 }
 
+/// The kinetic energy in internal units, summed as `System::kinetic_energy`
+/// sums it but without its assertion: an overflow comes back infinite, to be
+/// reported as an error, where `System::kinetic_energy` panics.
+fn kinetic_sum(system: &System) -> f64 {
+    let particles = system.particles();
+    let mut energy = 0.0;
+    for (&mass, velocity) in particles.mass.iter().zip(particles.velocity.iter()) {
+        energy += 0.5 * mass * velocity.norm2();
+    }
+    energy
+}
+
 fn validate_kinetic(system: &System) -> Result<()> {
-    if !system.kinetic_energy().is_finite()
-        || system
-            .particles()
-            .velocity
-            .iter()
-            .any(|v| !(0..3).all(|a| v[a].is_finite()))
+    if system
+        .particles()
+        .velocity
+        .iter()
+        .any(|v| !(0..3).all(|a| v[a].is_finite()))
+        || !kinetic_sum(system).is_finite()
     {
         return Err(Error(
             "velocity initialization produced nonfinite kinetic state".into(),
@@ -251,11 +263,17 @@ impl EnsembleState {
     }
 
     pub fn validate_system(&self, system: &System) -> Result<()> {
-        if !matches!(self.ensemble, Ensemble::Nve) && system.kinetic_energy() <= 0. {
-            return Err(Error(
-                "NVT and NPT require nonzero initial kinetic energy; use initialize_velocities"
-                    .into(),
-            ));
+        if !matches!(self.ensemble, Ensemble::Nve) {
+            let kinetic = kinetic_sum(system);
+            if !kinetic.is_finite() {
+                return Err(Error("the kinetic energy is not finite".into()));
+            }
+            if kinetic <= 0. {
+                return Err(Error(
+                    "NVT and NPT require nonzero initial kinetic energy; use initialize_velocities"
+                        .into(),
+                ));
+            }
         }
         if self.ensemble.is_variable_cell() && system.cell.is_infinite() {
             return Err(Error("NPT requires a periodic cell".into()));
@@ -367,27 +385,41 @@ impl EnsembleState {
         }
     }
 
-    /// Takes over the random stream the controls of a successful step drew
-    /// from, and what they delivered.
-    fn settle(&mut self, controls: StepControls, exchange: Exchange) -> Result<()> {
-        if let Some(shared) = controls.shared {
-            self.rng = Some(shared.0.borrow().clone());
-        }
-        self.heat_ev += exchange.heat;
-        self.barostat_work_ev += exchange.work;
-        if let Some(accepted) = exchange.cell_move {
-            self.barostat_moves += 1;
-            self.barostat_refused += u64::from(!accepted);
-        }
-        if !(self.heat_ev.is_finite() && self.barostat_work_ev.is_finite()) {
+    /// The heat and work the state would hold with what a step delivered, or
+    /// an error if either is not finite. Changes nothing.
+    fn sums_after(&self, exchange: &Exchange) -> Result<(f64, f64)> {
+        let heat = self.heat_ev + exchange.heat;
+        let work = self.barostat_work_ev + exchange.work;
+        if !(heat.is_finite() && work.is_finite()) {
             return Err(Error(match self.ensemble.is_variable_cell() {
                 true => "accumulated thermostat heat or barostat work overflow".into(),
                 false => "accumulated thermostat heat overflow".into(),
             }));
         }
+        Ok((heat, work))
+    }
+
+    /// Takes over the random stream the controls of a successful step drew
+    /// from, and what they delivered. All or nothing: if the accumulated heat
+    /// or work would not be finite, nothing changes.
+    fn settle(&mut self, controls: StepControls, exchange: Exchange) -> Result<()> {
+        let (heat, work) = self.sums_after(&exchange)?;
+        if let Some(shared) = controls.shared {
+            self.rng = Some(shared.0.borrow().clone());
+        }
+        self.heat_ev = heat;
+        self.barostat_work_ev = work;
+        if let Some(accepted) = exchange.cell_move {
+            self.barostat_moves += 1;
+            self.barostat_refused += u64::from(!accepted);
+        }
         Ok(())
     }
 
+    /// One step of `md` under this ensemble. If the step fails, neither the
+    /// system nor this state has changed, with one exception: an overflow of
+    /// the accumulated heat or work is found once the system has stepped, and
+    /// is reported with the system stepped and this state unchanged.
     pub fn advance<P: Potential>(&mut self, md: &mut MlipDynamics<P>) -> Result<()> {
         self.validate(md.timestep_fs())?;
         self.validate_system(md.system())?;
@@ -402,7 +434,9 @@ impl EnsembleState {
 /// evaluation for all of them (and one more for those whose cell moves).
 /// Each system and its state go the way they go alone under
 /// [`EnsembleState::advance`]. If the step fails for any system, no system
-/// and no state has changed.
+/// and no state has changed, with one exception: an overflow of a system's
+/// accumulated heat or work is found once every system has stepped, and is
+/// reported with every system stepped and no state changed.
 pub fn advance_replicas<P: Potential>(
     states: &mut [EnsembleState],
     md: &mut MlipReplicas<P>,
@@ -436,6 +470,12 @@ pub fn advance_replicas<P: Potential>(
             .collect();
         md.step(&mut controls)?
     };
+    // Every state's sums are checked before any state takes its step.
+    for (index, (state, exchange)) in states.iter().zip(&exchanges).enumerate() {
+        state
+            .sums_after(exchange)
+            .map_err(|e| Error(format!("replica {index}: {e}")))?;
+    }
     for (index, ((state, controls), exchange)) in
         states.iter_mut().zip(all).zip(exchanges).enumerate()
     {
