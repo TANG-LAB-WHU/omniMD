@@ -325,8 +325,9 @@ it at 414 and 160 against 7.0, and the earlier hybrid at 1,486 and 647
 against 7.75. After the full schedule the three-body descriptor beside the
 pipeline's se_e2_a lowers the force RMSE on the sealed test from 0.070 to
 0.072 eV/angstrom to 0.064 to 0.066 (four seeds each, every one of them
-below every one without it), for 23 percent more time to train and 1.6 to
-2 times the time to evaluate; alone to 4 angstrom it reaches 0.13.
+below every one without it), at the cost of training 23 percent slower
+(414 steps per second against 535 in float32, so about 29 percent more time)
+and 1.6 to 2 times the time to evaluate; alone to 4 angstrom it reaches 0.13.
 [Contract, checks and the full comparison](mlmd/native/GPU_TRAINING.md).
 
 `omnimd-native-stat` computes DeepMD-style dataset statistics: `dp neighbor-stat`,
