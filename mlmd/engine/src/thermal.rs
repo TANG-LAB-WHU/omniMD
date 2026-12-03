@@ -60,7 +60,19 @@ pub fn initialize_velocities(
     set_degrees_of_freedom(system, remove_com)?;
     let mut init = BoltzmannVelocities::new(settings.temperature_kelvin);
     init.seed(settings.seed);
-    init.init_unconstrained(system, remove_com, settings.rescale_to_temperature);
+    // Sampled and checked first, then rescaled as `init_unconstrained` would
+    // rescale them (the same operations, so the same velocities to the bit):
+    // its rescaling sums the kinetic energy with an assertion, which would
+    // panic on velocities that overflow it (a mass whose reciprocal is not
+    // finite) before they could be refused.
+    init.init_unconstrained(system, remove_com, false);
+    validate_kinetic(system)?;
+    if settings.rescale_to_temperature {
+        let factor = f64::sqrt(settings.temperature_kelvin / system.temperature());
+        for velocity in system.particles_mut().velocity {
+            *velocity *= factor;
+        }
+    }
     validate_kinetic(system)
 }
 

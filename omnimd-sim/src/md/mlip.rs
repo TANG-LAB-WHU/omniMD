@@ -641,6 +641,12 @@ impl<P: Potential> MlipDynamics<P> {
     /// Apply an upstream velocity-only thermostat after one velocity-Verlet step.
     /// Returns heat delivered to the system in eV. Published state is transactional;
     /// the caller must handle rollback of any thermostat random state on error.
+    ///
+    /// One exception: a thermostat must change nothing but the velocities,
+    /// and one that is refused for changing the number of particles, or for
+    /// installing an interaction, leaves the system changed (the particles as
+    /// it left them, and the interaction installed). Every later step then
+    /// fails with an error.
     pub fn step_with_thermostat(&mut self, thermostat: &mut dyn Thermostat) -> Result<f64> {
         Ok(self.step_impl(Some(thermostat), None)?.heat)
     }
@@ -874,7 +880,9 @@ impl<P: Potential> MlipReplicas<P> {
     /// The step is transactional over all systems: if any part of it fails
     /// for one of them, none has moved. As for
     /// [`MlipDynamics::step_with_thermostat`], the caller takes back the
-    /// random state of its controls on error.
+    /// random state of its controls on error, and a thermostat refused for
+    /// changing the number of particles or installing an interaction leaves
+    /// its system changed.
     pub fn step(&mut self, controls: &mut [Controls<'_>]) -> Result<Vec<Exchange>> {
         if controls.len() != self.replicas.len() {
             return Err(Error(format!(

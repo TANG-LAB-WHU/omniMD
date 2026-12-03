@@ -413,20 +413,17 @@ the tests and CI, and the documents; a verifier checked every finding against
 the sources. The confirmed document fixes merged with this section. The
 findings below remain open. Lines are those at af9ff5a.
 
+Fixed on the MD path (PR `fix/md-path-audit`): a kinetic energy that
+overflows fails the step, velocity initialization or the ensemble check with
+an error instead of a panic; the batch evaluations of `MlipReplicas` name the
+replicas they held; `EnsembleState::settle` is all or nothing and
+`advance_replicas` checks every state before any settles; the thermostat
+check covers the step, charges, kinds and interactions, puts back what undo
+does not hold, and a changed number of particles fails every later step
+instead of panicking; units.rs:16 gives the internal energy unit as 1e4
+kJ/mol.
+
 Bugs:
-- A thermostatted MD step (NVT or NPT) panics instead of failing when the
-  kinetic energy overflows. `Replica::complete`
-  (omnimd-sim/src/md/mlip.rs:364) calls omnimd-core's kinetic-energy sum,
-  which asserts a finite result, after the second half-kick, so a finite but
-  huge force panics before the undo runs; in NVE the overflow fails the step
-  with an error. `validate_kinetic` (mlmd/engine/src/thermal.rs:68) panics
-  the same way on a velocity such as 1e200 Å/fs instead of returning its own
-  error, and `validate_system` (254) panics on it under NVT and NPT.
-- The batch evaluations of `MlipReplicas` (mlip.rs:728, 810, 835) pass the
-  model's error on without naming a replica. On the GPU runtime the message
-  names "frame i of the batch"; in the batch of cell moves (835) i counts
-  the replicas whose cell moved, not the replicas (at 728 and 810 it is the
-  replica's index). The step is still undone; only the message misleads.
 - After a batch falls back from the embedding tables, `last_truncated`
   describes only the batch's last frame
   (mlmd/native/src/gpu_model.rs:4045-4052), so `omnimd-native-gpu-eval` can
@@ -439,17 +436,8 @@ Risks:
   holds the runtime behind it (mlmd/engine/src/main.rs:452).
 - Float64 fused fitting allocates tile buffers it never reads, up to four of
   256 MiB (mlmd/gpu/src/fused.rs:1206).
-- `EnsembleState::settle` (thermal.rs:372) changes the RNG and the sums
-  before its overflow check. It takes accumulated sums near 1.8e308 eV.
 - The kernels' int products `3*i` (gpu_model.rs:376, and the search's cell
   lookup) overflow past 715,827,882 atoms.
-- The thermostat check (mlip.rs:378) compares only positions, cell, names,
-  masses and degrees of freedom, and undo restores only positions,
-  velocities, cell and step. A thermostat that changed the number of
-  particles would fail the check, and undo would then panic in
-  `copy_from_slice` (mlip.rs:251-252) instead of returning the error. No
-  current thermostat changes the number of particles or anything the check
-  leaves out.
 - Exact ties across types at the search's overall `sum(sel)` cut go to the
   lower type index on the GPU (gpu_model.rs:4196) and to the lower atom
   index of the frame in `Geometry::selected_neighbors`. The CPU potential
@@ -458,8 +446,7 @@ Risks:
 - The eV factor is the 2002 value (omnimd-core/src/units.rs:65), 6.5e-8
   relative below the exact one, and `K_BOLTZMANN`
   (omnimd-core/src/consts.rs:9) is 2.7e-8 high, so k_B in eV/K comes out
-  9.1e-8 high. units.rs:16 gives the internal energy unit as 1e-4 kJ/mol
-  where it is 1e4. Changing either constant ends the bit-for-bit match with
+  9.1e-8 high. Changing either constant ends the bit-for-bit match with
   every earlier trajectory.
 
 Tests and CI:
