@@ -51,7 +51,11 @@
 //! float32, off in float64). `--device-sums CENTERS` sets the fewest centers
 //! (atoms of a pass times models) whose sums of every frame the device forms
 //! instead of the host (0: every pass); the bench lines say where the last
-//! pass had them formed (`sums_on_device`).
+//! pass had them formed (`sums_on_device`). `--device-pack ATOMS` sets the
+//! fewest atoms of a frame of one periodic system whose neighbor search
+//! input the device packs instead of the host (0: every such frame); the
+//! bench, profile and check-pass lines count the searches launched so far
+//! and those the device packed (`searches`, `device_packs`).
 //!
 //! `--member` adds a model of the same architecture: the models are then
 //! evaluated together as a committee, and each output line is the array of
@@ -75,7 +79,7 @@ use std::time::Instant;
 const USAGE: &str = "usage: omnimd-native-gpu-eval MODEL.json [--precision float64|float32] \
                      [--bench K] [--profile] [--chunk ATOMS] [--compress RMIN[:STEP]] \
                      [--fused-fitting ROWS] [--grouped-fitting on|off] [--tiled-fitting on|off] [--wide-forces CENTERS] \
-                     [--block-sums CENTERS] [--inline-tables on|off] [--device-sums CENTERS] \
+                     [--block-sums CENTERS] [--inline-tables on|off] [--device-sums CENTERS] [--device-pack ATOMS] \
                      [--member MODEL.json]... [--batch FRAMES] [--bench-batches N,N,...] < frames.jsonl";
 
 struct Options {
@@ -95,6 +99,7 @@ struct Options {
     block_sums: Option<usize>,
     inline_tables: Option<bool>,
     device_sums: Option<usize>,
+    device_pack: Option<usize>,
 }
 
 fn options() -> Result<Options, Box<dyn std::error::Error>> {
@@ -116,6 +121,7 @@ fn options() -> Result<Options, Box<dyn std::error::Error>> {
         block_sums: None,
         inline_tables: None,
         device_sums: None,
+        device_pack: None,
     };
     while let Some(flag) = args.next() {
         let mut value = || args.next().ok_or(USAGE);
@@ -148,6 +154,7 @@ fn options() -> Result<Options, Box<dyn std::error::Error>> {
             "--wide-forces" => options.wide_forces = Some(value()?.parse()?),
             "--block-sums" => options.block_sums = Some(value()?.parse()?),
             "--device-sums" => options.device_sums = Some(value()?.parse()?),
+            "--device-pack" => options.device_pack = Some(value()?.parse()?),
             "--grouped-fitting" => {
                 options.grouped_fitting = Some(match value()?.as_str() {
                     "on" => true,
@@ -211,7 +218,8 @@ fn pass<P: Scalar>(
 /// place, validated, and held to the first evaluation of the frame on a line
 /// of stderr (`check_pass`): whether the energy has its bits, the largest
 /// differences of the forces and of the virial (null when a value is not a
-/// number), and whether every value is finite.
+/// number), whether every value is finite, and the searches launched so far
+/// with those whose input the device packed.
 fn check_pass<P: Scalar>(
     gpu: &mut GpuPotential<P>,
     frame: &Frame,
@@ -265,7 +273,8 @@ fn check_pass<P: Scalar>(
         serde_json::json!({"check_pass": {"frame": line, "in_place": true,
             "energy_bits_same": out.energy.to_bits() == first.energy.to_bits(),
             "forces_max_abs_diff": number(forces), "virials_max_abs_diff": number(virials),
-            "finite": finite && out.forces.len() == first.forces.len()}})
+            "finite": finite && out.forces.len() == first.forces.len(),
+            "searches": gpu.searches(), "device_packs": gpu.device_packs()}})
     );
     Ok(())
 }
@@ -300,6 +309,9 @@ fn evaluate<P: Scalar>(
     }
     if options.device_sums.is_some() {
         gpu.set_device_sums_centers(options.device_sums);
+    }
+    if options.device_pack.is_some() {
+        gpu.set_device_pack_atoms(options.device_pack);
     }
     let mut build_seconds = 0.0;
     if let Some((min_distance, step)) = options.compress {
@@ -385,7 +397,9 @@ fn evaluate<P: Scalar>(
                     "force_threads": gpu.force_threads(),
                     "force_sums": gpu.force_sums(),
                     "sums_on_device": gpu.sums_on_device(),
-                    "count_downloads": gpu.count_downloads()})
+                    "count_downloads": gpu.count_downloads(),
+                    "searches": gpu.searches(),
+                    "device_packs": gpu.device_packs()})
             );
         }
         return Ok(());
@@ -447,7 +461,9 @@ fn evaluate<P: Scalar>(
                 "force_threads": gpu.force_threads(),
                 "force_sums": gpu.force_sums(),
                 "sums_on_device": gpu.sums_on_device(),
-                "count_downloads": gpu.count_downloads()});
+                "count_downloads": gpu.count_downloads(),
+                "searches": gpu.searches(),
+                "device_packs": gpu.device_packs()});
             if members > 1 || options.batch > 1 {
                 record["frames"] = frames.len().into();
                 record["models"] = members.into();
@@ -473,7 +489,8 @@ fn evaluate<P: Scalar>(
             eprintln!(
                 "{}",
                 serde_json::json!({"frame": first_line + 1, "evaluations": rounds,
-                    "stages_ms": sum.mean(rounds)})
+                    "stages_ms": sum.mean(rounds),
+                    "searches": gpu.searches(), "device_packs": gpu.device_packs()})
             );
         }
         if let Some(out) = kept.as_mut() {

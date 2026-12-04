@@ -469,13 +469,25 @@ Tests and CI:
   runs ignored tests, among them the only NPT check of an interacting
   crystal.
 
+Found later, during PR D2 (2026-12-04): compute-sanitizer's initcheck on
+the bench at 12,288 water atoms in float64 reports 1,032 errors in total
+(uninitialized global reads in `se_e2_a_descriptor_f64` and one on a
+cudaMemcpy source), and the tool skipped 10,652,672 more when its error
+buffer overflowed, on D1's build (ec2f806) as on D2's. Small frames match
+the CPU in the parity tests, and at 12,288 and 98,304 atoms the base and
+D2's builds agree within 64 ulp; but both run the same descriptor kernel,
+and no check compares this case with the CPU. These may be reads of
+padding whose values are not used; that is not shown.
+
 Plan: the MD-path fixes (#49) and the evaluator's (`fix/gpu-eval-audit`)
-merge after D2, which packs the search's input on the device, merges or is
-dropped; a later A/B rebuilds its base build, since the evaluator changes.
-The int products follow in a PR of their own after D2, since they touch the
-search D2 changes. The tests and CI items go in PRs of their own; the CI for
-omnimd-sim and omnimd-core on shawn_dev comes with the repository's
-reorganization. The eV and Boltzmann constants wait for a reference comparison
+merge after D2, which packs the search's input on the device (merged on
+2026-12-04 as #52); a later A/B rebuilds its base build, since the
+evaluator changes. The int products follow in a PR of their own, since
+they touch the search D2 changed. The descriptor's
+initcheck reads are looked into apart. The tests and CI items go in PRs of
+their own; the CI for omnimd-sim and omnimd-core on shawn_dev comes with
+the repository's reorganization. The eV and Boltzmann constants wait for a
+reference comparison
 that needs them.
 
 ## Publication gate

@@ -1,3 +1,122 @@
+# The neighbor search's input packed on the device (PR D2), kept; PR D's bars met, 2026-12-04
+
+D2 is candidate (c) of PR D, with (d) riding in it. Everything is in
+`device-pack-rtx4090-2026-12-04.json`: amendments 7 and 8 and the scripts
+that stamped them, D2's notes, the threshold session's condition and
+reading, the final build's checks (suites, planted errors, PTX, sanitizer),
+the functional session's lines, the A/B's reading, the bars' reading and
+the list of the sessions' files, each with its sha256. The raw session
+records stay outside, named by their hashes.
+- (c): when a search holds one periodic system named by no list, of at
+  least T = 3,072 atoms, three kernels in their own module (`pack_place`,
+  `pack_starts`, `pack_cells`) make the search's input on the device from
+  the positions copied up once. Batches of two frames or more, open
+  cells, named systems and smaller frames keep the host's pack. The neighbor list is the same to the
+  last bit either way. `OMNIMD_DEVICE_PACK_ATOMS` overrides T when a
+  potential is made; the bench takes `--device-pack ATOMS` and prints
+  `searches` and `device_packs`.
+- (d): the type map's keys are validated once (`ModelMetadata::type_keys`),
+  frames map their names into a kept buffer (`Frame::type_ids_into`), and
+  the sort's plain buffers are kept between evaluations.
+
+**T was set first.** A session of one build (amendment 7 items 23 to 26)
+timed the device's pack (`--device-pack 0`) against the host's
+(`--device-pack 4000000000`) at 1,536 to 98,304 water atoms, 12 rounds on
+the P-cores and 12 unmasked. Every candidate size passed in both, so T is
+the least candidate, 3,072 atoms, written into the final build and named,
+with that build's sha256 and the timed scripts' hashes, by amendment 8
+before the A/B's first run.
+
+**D2 is kept.** Its A/B against D1's build `run/prev-ec2f806` (sha256
+58070bd5…), on D2's final build (sha256 c9a7ed9b…), read:
+
+| Clause | Reading | Verdict |
+| --- | --- | --- |
+| 1: not slower than the base beyond max(spread, 1%) at 29 cases (27 on the P-cores, 2 unmasked) | none slower beyond its bound; the largest B/A - 1 is +0.36% (s-w1536, bound 1.20%) | holds |
+| 2: faster beyond max(spread, 1%) at 12,288 and 98,304 atoms (float32, P-cores) | -6.30% and -6.54% against 1.00% | holds |
+| 3: amendment 5 (results and check passes) | the functional session passed; 960 P-cores and 96 unmasked timed runs held | holds |
+
+| Case (least of 12 rounds, P-cores) | Base | D2 | Saving | Projected |
+| --- | ---: | ---: | ---: | ---: |
+| water 98,304 atoms, float32 | 18,285.74 µs | 17,090.56 µs | 1,195.18 µs (6.54%) | 1,196.33 µs |
+| water 12,288 atoms, float32 | 2,334.69 µs | 2,187.72 µs | 146.97 µs (6.30%) | 136.71 µs |
+| water 6,144 atoms, float32 | 1,259.79 µs | 1,190.84 µs | 68.95 µs (5.47%) | — |
+| water 3,072 atoms, float32 | 810.31 µs | 762.96 µs | 47.35 µs (5.84%) | — |
+| water 98,304 atoms, float64 | 234,972.76 µs | 233,734.67 µs | 1,238.09 µs (0.53%) | — |
+
+Unmasked, 12,288 atoms read -6.22% and 98,304 atoms -6.81%. Three cases
+read above zero, each within its bound: w1536 +0.21% (1.91%), s-hybrid88
+x1 +0.09% (1.60%) and s-w1536 +0.36% (1.20%). Float64 at 98,304 atoms
+(-0.53%) lies within 1%: the device's work dominates there.
+
+The saving is the host's (least on the P-cores, base / D2):
+`issue.neighbors`, the packing and its upload, falls from 191.20 to 62.30
+µs at 12,288 atoms and from 1,544.20 to 347.70 at 98,304; `host_prepare`
+falls from 68.40 to 55.90 and from 659.40 to 573.50.
+
+**PR D's bars are met.** Item 33's session ran once, on the P-cores, the
+cumulative build (D1 and D2) against PR D's base `run/prev-af9ff5a`, 12
+rounds, by the medians the rule names:
+
+| Bar | Base (median) | D1 + D2 (median) | Saving | Verdict |
+| --- | ---: | ---: | ---: | --- |
+| 1: at least 0.8 ms less at 98,304 atoms | 18.7246 ms | 17.1603 ms | 1.5643 ms (8.35%) | met |
+| 2: at least 4% less at 12,288 atoms | 2.3558 ms | 2.1981 ms | 0.1577 ms (6.69%) | met |
+
+The A/B's figures are the least of 12 rounds and the bars' are medians, so
+the two are not one measure, and D1's saving is not to be added to D2's.
+
+**Looked into (rule 3).** Eight stage readings, in three stages, were
+slower in D2 beyond max(rank spread, 2%). A read-only reading of the diff
+(no timing; two readers, each challenged by a second, kept in the run
+folder's `run/prd/d2/rule3-review/`) found:
+- `issue.environment`, 1.6 to 2.8 µs more at 3,072 to 12,288 atoms. (The
+  window after it, `issue.embedding`, which records only a mark for these
+  frames, rises by 0.3 to 0.87 µs at the same sizes; it lies under the
+  5 µs that rule 3 reads, so this comes from the records, not from rule
+  3.) The source of those windows is the same in ec2f806 and 43b17d2, and
+  all of D2's new work is issued before them; at 98,304 atoms in float32,
+  which also packs on the device, `issue.environment` falls. Identical driver calls take longer while the device runs
+  the queued pack; why is not known. The host stays far ahead of the
+  device, so it cannot lengthen an evaluation.
+- `issue.neighbors`, 0.5 to 1.3 µs more on frames of 88 to 224 atoms,
+  which do not pack, and `device.neighbors` 0.45 µs more at hap0 (least
+  19.46 to 19.91 µs). For these frames the search adds only a threshold
+  lookup and two counters on the host, and its kernel is unchanged; the
+  cause is not known. `host_prepare` falls by about
+  0.8 to 1.1 µs on the same frames, as (d) no longer validates the
+  metadata or allocates the sort's vectors in every evaluation; the timed
+  evaluations of those cases are within their bounds.
+These decide nothing.
+
+**Checks of the final build.** The suites in both profiles passed, and so
+did the GPU suite with `OMNIMD_DEVICE_PACK_ATOMS=0`, which has every search
+of one periodic system named by no list pack on the device; the planted
+errors of item 17 were caught; only the three pack kernels are new in the
+PTX; memcheck, initcheck and racecheck found nothing in D2's code, and the
+racecheck control was caught. initcheck on the bench (12,288 water atoms,
+float64) reports 1,032 errors in total (uninitialized reads in the base
+kernel `se_e2_a_descriptor_f64` and one on a cudaMemcpy source, with
+10,652,672 more skipped when the tool's error buffer overflowed), the same
+on D1's build itself; it is an open finding of the base (see ROADMAP).
+
+**What this does not show.**
+- **One machine and one card:** an i9-14900K and an RTX 4090, the host held
+  to its performance cores but for the unmasked sessions.
+- **The MD loop was not timed:** the A/B times the bench's loops (single
+  frames on its plain path and passes of `--bench-batches`), not the
+  engine's MD loop.
+- **Batches of two frames or more, open cells and named systems** keep the
+  host's pack.
+- **Times of different sessions are not one measure:** D1's build took
+  18,285.74 µs at 98,304 atoms here and 19,697.18 µs in D1's session of
+  2026-11-27, so the two PRs' figures are not to be chained.
+- **Builds are not byte-reproducible here:** the same source rebuilt gives
+  other bytes, so the records name the timed files by their sha256.
+
+PR D is done: (a) and (c) with (d) shipped, and the pool of threads (b)
+does not.
+
 # Forces written into evaluations the caller keeps (PR D1), kept, 2026-11-27
 
 D1 is candidate (a) of PR D (the section below): one frame by one model is
