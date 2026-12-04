@@ -45,7 +45,7 @@ the legacy classical engine; see [Outside mlmd](#outside-mlmd).
 | | GPU runtime (`omnimd-native/gpu`; engine `native-gpu`) | Bounded CUDA path (`omnimd-native/cuda`; engine `native-cuda`) |
 | --- | --- | --- |
 | Documents | [gpu/README.md](gpu/README.md), [native/GPU_TRAINING.md](native/GPU_TRAINING.md) | [native/CUDA.md](native/CUDA.md), [native/CUDA_FULL_TRAINING.md](native/CUDA_FULL_TRAINING.md) and the specs below |
-| Getting started | step 28 | steps 7 and 13 to 27 |
+| Getting started | step 28 | steps 7, 10, 13, 15 to 19 and 21 to 27 |
 
 ## Bounded CUDA trainer specs
 

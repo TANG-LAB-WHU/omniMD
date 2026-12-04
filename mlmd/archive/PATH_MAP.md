@@ -9,7 +9,7 @@ Markdown was rewritten to the new paths in the same change.
 
 | Old path | New path | Why |
 | --- | --- | --- |
-| `mlmd/NATIVE_HANDOFF.md` | [`mlmd/archive/NATIVE_HANDOFF.md`](NATIVE_HANDOFF.md) | October task brief for the native line; its worktrees and dispatch no longer exist |
+| `mlmd/NATIVE_HANDOFF.md` | [`mlmd/archive/NATIVE_HANDOFF.md`](NATIVE_HANDOFF.md) | October task brief for the native line; the sibling worktrees and the parent dispatch it names no longer apply |
 | `mlmd/DATA_CONTRACT_PROPOSAL.md` | [`mlmd/archive/DATA_CONTRACT_PROPOSAL.md`](DATA_CONTRACT_PROPOSAL.md) | superseded by [`mlmd/engine/DATA.md`](../engine/DATA.md), the exact dataset schema |
 | `mlmd/RELEASE.md` | [`mlmd/archive/RELEASE.md`](RELEASE.md) | publication history through 2026-10-16; later work is in the root README, ROADMAP and the bench summary |
 | `mlmd/VALIDATION.md` | [`mlmd/validation/VALIDATION.md`](../validation/VALIDATION.md) | validation records kept together |

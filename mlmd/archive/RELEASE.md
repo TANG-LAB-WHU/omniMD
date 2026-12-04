@@ -76,7 +76,7 @@ report explicitly retains its pre-final-guard timing provenance.
 At commit 9074817, the delta from the published CPU commit is limited to 32 files:
 
 - README.md and ROADMAP.md: current capabilities, measured limits and status.
-- mlmd/validation/VALIDATION.md and this release scope: acceptance and exact boundaries.
+- mlmd/VALIDATION.md (now mlmd/validation/VALIDATION.md) and this release scope: acceptance and exact boundaries.
 - Nine mlmd/deepmd files: CUDA/CUPTI runtime verifier, explicit worker device
   selection, combined-evaluation integration, standalone CLI, focused checks,
   documentation, saved-output comparator and public-fixture receipt.
