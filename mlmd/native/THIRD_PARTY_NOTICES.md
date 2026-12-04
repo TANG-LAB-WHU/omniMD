@@ -258,7 +258,7 @@ fixtures, not private structures or physically validated potentials.
 `src/cuda/transfer.rs` and `tools/replay_transfer_batching.py` are original MIT
 implementation/tooling. No NVIDIA, DeepMD, or other third-party code is copied.
 The published-data timing case reuses the integration team's already audited
-[physical-data subset](../PHYSICAL_DATA_VALIDATION.md), without redistributing
+[physical-data subset](../validation/PHYSICAL_DATA_VALIDATION.md), without redistributing
 source arrays or fitted weights. Attribution: Jinzhe Zeng and Tong Zhu,
 *Dataset for methane combustion* (2020),
 [version 3](https://doi.org/10.6084/m9.figshare.12973055.v3), CC BY 4.0;

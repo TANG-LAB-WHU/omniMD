@@ -38,7 +38,7 @@ cd omniMD
 git rev-parse HEAD
 ```
 
-See [release status](RELEASE.md). Existing contributors should keep their
+See [release status](archive/RELEASE.md). Existing contributors should keep their
 current worktree rather than cloning or resetting over existing work.
 
 ```sh
@@ -440,7 +440,7 @@ Keep identical frames, precision, output/checkpoint cadence and hardware. Curren
 native cooperative-kernel integration measured a complete 20-step, 192-atom MD
 job at 412 ms CUDA versus 662 ms previous CUDA and 1352 ms CPU. This is a bounded
 same-window result including startup and IO; the earlier cache-only short run
-was slower than CPU. Small C API GPU models were also slower. See [measured release scopes](RELEASE.md); GPU presence is not a speedup.
+was slower than CPU. Small C API GPU models were also slower. See [measured release scopes](archive/RELEASE.md); GPU presence is not a speedup.
 
 ## 8. Diagnose failures and preserve provenance
 
@@ -1202,7 +1202,7 @@ using the cached official `deepmodeling/deepmd-kit:3.1.0_cuda129` container,
 RTX 4090, NVIDIA driver 617.42 and NVRTC 12.9.86. No portability fix, dependency
 installation or runtime implementation change was needed. See the pinned image,
 toolchain, read-only mounts and sequential replay commands in
-[Linux CUDA validation](LINUX_CUDA_VALIDATION.md).
+[Linux CUDA validation](validation/LINUX_CUDA_VALIDATION.md).
 
 Inside that tested container, `OMNIMD_NVRTC_LIBRARY` was explicitly set to
 `/opt/deepmd-kit/lib/libnvrtc.so.12`; the driver was the injected
@@ -1312,9 +1312,9 @@ physical data, new v9 Linux execution and cross-platform restart remain unverifi
 
 The unchanged `8167a4a` runtime used published Gaussian 16 MN15/6-31G** E/F labels
 from the pinned official DeepMD `nopbc` example. The
-[report and provenance](PHYSICAL_DATA_VALIDATION.md) retain licenses, source hashes,
+[report and provenance](validation/PHYSICAL_DATA_VALIDATION.md) retain licenses, source hashes,
 exact IDs and the original poor fit. The subsequent
-[diagnosis](PHYSICAL_DATA_VALIDATION.md#bounded-training-diagnosis) changed only
+[diagnosis](validation/PHYSICAL_DATA_VALIDATION.md#bounded-training-diagnosis) changed only
 `energy_weight: 1 -> 0.1`, with the same 531-parameter model, initialization,
 168 training / 43 validation split and 1,000 updates. Normalization, force weight,
 E/F scales, schedule, optimizer and clipping threshold were unchanged.

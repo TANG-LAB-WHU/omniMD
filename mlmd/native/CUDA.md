@@ -71,7 +71,7 @@ Linux uses `libcuda.so.1` and `CUDA_PATH/lib64/libnvrtc.so`, defaulting to
 No dependency or driver is automatically installed. Rust builds can run on a
 machine without CUDA; using the CUDA backend requires compatible installed
 NVIDIA driver/NVRTC and a supported GPU. Windows x64 is the development target.
-[Linux dynamic loading and execution](../LINUX_CUDA_VALIDATION.md) passed on
+[Linux dynamic loading and execution](../validation/LINUX_CUDA_VALIDATION.md) passed on
 Ubuntu 22.04.5 x86_64 under WSL2, RTX 4090, driver 617.42/NVRTC 12.9.86 in the
 recorded official container. This validates the documented inference fixture and
 small tiled training/resume case, not other Linux configurations or architectures.

@@ -110,7 +110,7 @@ GPU-loss backend v2. Default 64 and CPU/untiled limits remain. Unchanged work/pa
 budgets can reject frames below the configured ceiling: the 466-parameter example
 fits only 138 atoms and rejects 256. New v9 Linux execution remains unverified.
 
-The [physical-label pilot and diagnosis](PHYSICAL_DATA_VALIDATION.md#bounded-training-diagnosis)
+The [physical-label pilot and diagnosis](validation/PHYSICAL_DATA_VALIDATION.md#bounded-training-diagnosis)
 illustrate that distinction. With the same initial model/split/1,000 steps, energy
 weight 1->0.1 improved validation force RMSE 4.164336->3.707381 eV/angstrom, while
 E/atom RMSE worsened 0.455950->0.523472 eV/atom. New training total-energy RMSE
@@ -290,7 +290,7 @@ The public regression model converged under the demo thresholds. The separately
 fitted synthetic teacher hit the declared 300-step limit; its exported last
 accepted frame was intentionally used for a five-step IO/integration check.
 That check does not represent equilibration or a converged physical structure.
-See [VALIDATION.md](VALIDATION.md) and the committed evidence for exact numbers.
+See [VALIDATION.md](validation/VALIDATION.md) and the committed evidence for exact numbers.
 ## Final native CUDA cache acceptance
 
 This optional inference-only follow-up is local, based on published a74804d.
@@ -333,7 +333,7 @@ and a seven-frame moving/rebuild check in one persistent potential. It stops on
 first process failure/timeout with no retry or GPU reset. An owned timed-out
 process tree is stopped. Normal completion leaves no worker running.
 
-[Final receipt](evidence/native-cuda-infra-final.json) and [release measurements](RELEASE.md#local-native-cuda-cache-follow-up)
+[Final receipt](evidence/native-cuda-infra-final.json) and [release measurements](archive/RELEASE.md#local-native-cuda-cache-follow-up)
 separate CUDA construction, first evaluation, warm evaluation and complete MD.
 A large old/new CUDA warm ratio must not be relabeled GPU-over-CPU acceleration.
 The CPU algorithm is unchanged and has no candidate cache. In the recorded run,

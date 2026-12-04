@@ -1,5 +1,7 @@
 # Release scope
 
+> Archived: publication history through 2026-10-16. Later work: [ROADMAP.md](../../ROADMAP.md) and [bench/results/SUMMARY.md](../bench/results/SUMMARY.md). See [PATH_MAP.md](PATH_MAP.md).
+
 The accepted CPU baseline fce0af9f6a49592a48c13883dfc3aa0d3eb4a28e was published on
 shawn_dev. Following separate user authorization, the CUDA release
 [907481708ae5f3df4228a9fb5d5b1110c39f5e23](https://github.com/TANG-LAB-WHU/omniMD/commit/907481708ae5f3df4228a9fb5d5b1110c39f5e23)
@@ -14,7 +16,7 @@ Every entry below, through the packed-transfer and resident-state integration
 (`aced665`), has since been published on origin/shawn_dev; "local", "unpushed",
 "candidate" and "not published" describe each entry when it was written. Work
 after 2026-10-16 (GPU runtime, GPU trainer, NPT) has no entry here; its scope is
-in [README.md](../README.md) and [FEATURE_MATRIX.md](FEATURE_MATRIX.md).
+in [README.md](../../README.md) and [FEATURE_MATRIX.md](../FEATURE_MATRIX.md).
 
 ## Local native CUDA cache follow-up
 
@@ -25,7 +27,7 @@ files, the final acceptance script and compact report, and README/release/workfl
 notes. No engine/shared-contract changes, dependency additions or GPU training.
 CPU remains the default. Generated models, frames, trajectories and logs are untracked.
 
-The [final-version receipt](evidence/native-cuda-infra-final.json) includes the
+The [final-version receipt](../evidence/native-cuda-infra-final.json) includes the
 conservative coordinate-scale guard. The two cases each used five warmed
 same-frame evaluations, with identical model/frame hashes for old and new paths:
 
@@ -66,7 +68,7 @@ fallback, cutoff-entry, threshold, cell/type/wrapping and error cases.
 The one acceptance window ended at 2026-10-14T07:53:21.7983377Z with no remaining
 validation process, CUDA errors or retries. This is bounded software acceptance,
 not chemical accuracy or long-time stability. Reproduction is in the
-[workflow](WORKFLOW.md#final-native-cuda-cache-acceptance); the earlier native
+[workflow](../WORKFLOW.md#final-native-cuda-cache-acceptance); the earlier native
 report explicitly retains its pre-final-guard timing provenance.
 
 ## Published CUDA release
@@ -74,7 +76,7 @@ report explicitly retains its pre-final-guard timing provenance.
 At commit 9074817, the delta from the published CPU commit is limited to 32 files:
 
 - README.md and ROADMAP.md: current capabilities, measured limits and status.
-- mlmd/VALIDATION.md and this release scope: acceptance and exact boundaries.
+- mlmd/validation/VALIDATION.md and this release scope: acceptance and exact boundaries.
 - Nine mlmd/deepmd files: CUDA/CUPTI runtime verifier, explicit worker device
   selection, combined-evaluation integration, standalone CLI, focused checks,
   documentation, saved-output comparator and public-fixture receipt.
@@ -114,11 +116,11 @@ Review the exact delta with:
 
 Reproduction entry points (runtime/model setup and limits are in linked docs):
 
-- [C API report](deepmd/CUDA_VALIDATION.md): offline saved-output comparison via
+- [C API report](../deepmd/CUDA_VALIDATION.md): offline saved-output comparison via
   `python mlmd/deepmd/scripts/compare_cuda.py CPU_RESULT GPU_RESULT`; actual
-  evaluation requests/build/runtime details are in [deepmd/README.md](deepmd/README.md).
-- [Native CUDA](native/CUDA.md): build/evaluator and same-model benchmark recipe.
-- [Native unified CLI](engine/README.md#explicit-native-cuda-inference): opt-in
+  evaluation requests/build/runtime details are in [deepmd/README.md](../deepmd/README.md).
+- [Native CUDA](../native/CUDA.md): build/evaluator and same-model benchmark recipe.
+- [Native unified CLI](../engine/README.md#explicit-native-cuda-inference): opt-in
   build, device selection and `validate_native_cuda_cli.py --run-gpu` replay.
 
 ## Published CPU baseline contents
@@ -224,13 +226,13 @@ Cargo dependencies are unchanged. No GPU calls or new installs were made.
 - `inspect-dataset` validates the complete JSONL without loading a model, hashes
   the original bytes in that pass and reports frame/species/PBC/label coverage.
   Source hashes are declarations; missing E/F coverage is not trainer approval.
-- [The pinned feature matrix](FEATURE_MATRIX.md) compares official DeepMD 3.1.3
+- [The pinned feature matrix](../FEATURE_MATRIX.md) compares official DeepMD 3.1.3
   with this implementation and marks concurrent C API parameter/batch/atomic
   output and native CUDA kernel work as pending integration.
-- [The English stepwise guide](GETTING_STARTED.md) covers setup, conversion,
+- [The English stepwise guide](../GETTING_STARTED.md) covers setup, conversion,
   C API/native model loading, data, training, minimization, MD/restart, explicit
   CUDA selection and troubleshooting. Root README links the complete workflow.
-- [CPU tutorial acceptance](evidence/cpu-tutorial.json): 48 original synthetic
+- [CPU tutorial acceptance](../evidence/cpu-tutorial.json): 48 original synthetic
   frames imported with E/F/V preserved; 36 training and 12 explicit held-out IDs;
   readout rank 10; held-out E/atom RMSE 0.129577 -> 6.72e-16 eV and force RMSE
   0.0147253 -> 3.17e-17 eV/A. Ten CSVR steps and resume from step five reproduce
@@ -266,7 +268,7 @@ broader original acceptance is retained separately. Final release engine, native
 CPU evaluator/trainer, CUDA checker and C API executable build offline. The final
 CPU tutorial passes all ten stages, including 48-frame labeled extxyz import,
 inspection, 36/12 readout fitting, batch assessment, CSVR NVT and exact restart.
-See [its integrated receipt](evidence/cpu-tutorial-integrated.json).
+See [its integrated receipt](../evidence/cpu-tutorial-integrated.json).
 
 The new C API numerical paths remain **pending real-runtime acceptance**. Earlier
 scalar CPU/GPU receipts do not validate batched/parameter/atomic calls. These
@@ -276,7 +278,7 @@ feature matrix and guides make that distinction explicitly.
 
 ### Final integrated native GPU measurement
 
-[The final receipt](evidence/native-cuda-integrated-fit.json) fingerprints all
+[The final receipt](../evidence/native-cuda-integrated-fit.json) fingerprints all
 inputs and binaries. The paired baseline is 9eaf284 (native code identical to
 7be1d97); both versions use Rust 1.99 GNU release mode on the same Windows host.
 One bounded measurement, five warmed calls per case; no statistical/general
@@ -325,11 +327,11 @@ part of this integration.
 Adds engine-only ensemble loading/streaming, population E/F/virial statistics,
 optional candidate flags, exact consumed-dataset provenance and focused tests.
 Shared/native/deepmd interfaces and dependencies are unchanged. The
-[replay receipt](evidence/model-deviation.json) covers three original models,
+[replay receipt](../evidence/model-deviation.json) covers three original models,
 12 nonperiodic/triclinic frames, independent Python statistical oracles and a
 selected two-step CPU NVE job. C API ensemble runtime validation remains pending;
 at this milestone there was no GPU ensemble route (`model-deviation` on one GPU
-came later; see the [FEATURE_MATRIX](FEATURE_MATRIX.md) model disagreement row),
+came later; see the [FEATURE_MATRIX](../FEATURE_MATRIX.md) model disagreement row),
 and there is no automatic labeling/training. Code, English
 guides, script and compact receipt are local only; generated weights/data/logs
 are excluded. Nothing in this tranche has been pushed.
@@ -339,7 +341,7 @@ are excluded. Nothing in this tranche has been pushed.
 Native-only source `dc5449edb165780595abf501a91c595c2c4d4b5b` is integrated unchanged
 as `65a7192c83515afe4c2d039644c6890e493baa1f`. It adds explicit feature-device
 selection, resident CUDA one-hot readout features, device guards, focused tests,
-replay, English docs and a compact [B GPU receipt](native/fixtures/cuda-readout-report.json).
+replay, English docs and a compact [B GPU receipt](../native/fixtures/cuda-readout-report.json).
 QR, reference evaluation and assessment stay CPU; full-network GPU training
 rejects. The tiny measured case was slower on CUDA. A's integration validation
 is CPU-only and does not replace or rerun that GPU receipt. Top-level capabilities
@@ -351,7 +353,7 @@ Engine-only `select-dataset` adds explicit hash-bound ID selection, complete inp
 validation before new output creation, bounded buffering, preserved frame/label
 values, source-order reindexing and a completion receipt with immediate ancestry.
 New files are the selection module/tests, English guide, stdlib workflow replay
-and compact [evidence](evidence/dataset-selection.json); shared/native/deepmd
+and compact [evidence](../evidence/dataset-selection.json); shared/native/deepmd
 contracts and dependencies are unchanged. Focused tests and actual CLI flow pass:
 six candidate records, assessment, three existing-labeled records, two training /
 one validation, rank 10. The integrated `dc5449e` readout trainer ran on CPU.
@@ -376,7 +378,7 @@ implemented; v1 data and parameter-free trajectory/checkpoint behavior remain
 compatible. Native and CUDA engine parameter routes, parameterized minimization,
 ensembles and native training reject. No new dependency or automatic fallback.
 
-[Actual CPU evidence](evidence/engine-parameters.json): TF engine vs saved C API
+[Actual CPU evidence](../evidence/engine-parameters.json): TF engine vs saved C API
 E/F/V differences are zero; TF vs Python virial differs by 2.22e-16 eV. PT
 explicit/default comparisons differ at most 8.33e-17 eV in virial. Each TF/PT
 moving MD frame agrees exactly with a corresponding standalone sequence.
@@ -407,7 +409,7 @@ selection. CPU is the default; the sibling trainer needs an explicit CUDA build.
 
 The final integration changes outside native are capability reporting, English
 coverage/stepwise guides and a short reproducible acceptance script/receipt.
-[Final release-binary evidence](evidence/native-cuda-full-integrated.json) uses
+[Final release-binary evidence](../evidence/native-cuda-full-integrated.json) uses
 24 original synthetic frames (18 training / 6 validation), 112 parameters and
 six steps through the engine's `train-native` command. Every parameter changes;
 training objective is 8.83036 to 0.877721 and held-out objective 10.1403 to
@@ -422,7 +424,7 @@ FP64 and the same compiled PTX hash as B's acceptance. The GPU window ended at
 Seven affected CPU-safe checks passed; three ignored GPU tests were not rerun.
 The final feature-enabled engine/evaluator/trainer release build used the locked
 offline cache. B's independent gradient, 300-step and 150+150 evidence remains
-[separate](native/fixtures/cuda-full-training-report.json). Its 3.46x result is
+[separate](../native/fixtures/cuda-full-training-report.json). Its 3.46x result is
 only a warmed 64-atom full-gradient stage; tiny complete training is slower.
 This integration makes no new performance claim. Linux CUDA and representative
 physical training accuracy remain unverified.
@@ -444,7 +446,7 @@ contain exact request/return bytes and a last-written completion receipt; no
 existing output is replaced. Source/return/output sizes are bounded. No dependency,
 shared model contract, native backend or GPU implementation changed.
 
-[Final CPU evidence](evidence/external-labels.json) records 14 CLI steps using
+[Final CPU evidence](../evidence/external-labels.json) records 14 CLI steps using
 saved original synthetic software fixtures: 12-frame model disagreement, six
 selected candidates, label preparation/return, inspection and five-training /
 one-validation readout fitting. E/F-labeled frames increased from three to six.
@@ -481,7 +483,7 @@ and native-v1 inference formats are unchanged. No dependency or CUDA kernel
 arithmetic was added; the existing mixed-derivative kernel receives the combined
 force/strain direction. CPU stages remain explicitly documented.
 
-[Final release-binary acceptance](evidence/native-virial-integrated.json) uses
+[Final release-binary acceptance](../evidence/native-virial-integrated.json) uses
 24 original synthetic frames (18 training / 6 validation). All 112 neural
 parameters change in six CUDA steps. Three-plus-three continuation is exactly
 equal in model, moments, step, split, configuration and execution/loss identity,
@@ -496,7 +498,7 @@ The short joint fit's held-out total objective changed from 11.18699 to 0.748744
 virial-per-atom component RMSE changed from 0.102306 to 0.0239598 eV/atom. These
 are software fixture outcomes, not scientific accuracy evidence. B's independent
 derivative checks, historical CPU-v1 compatibility and 300-step/150+150 checks
-remain [separate evidence](native/fixtures/virial-training-report.json) and were
+remain [separate evidence](../native/fixtures/virial-training-report.json) and were
 not broadly repeated. The GPU window ended 2026-10-16 11:38:34 UTC without a retry.
 
 B's tiny 300-step joint-loss training process measured 619 ms CPU versus 1816 ms
@@ -520,7 +522,7 @@ executor, device, driver and compiled PTX; nonzero-step executor switching rejec
 No shared format, dependency, model architecture or existing work bound changes.
 The 64 MiB planned payload ceiling excludes context/code/driver allocations.
 
-[Final integrated release acceptance](evidence/native-reverse-integrated.json)
+[Final integrated release acceptance](../evidence/native-reverse-integrated.json)
 uses 24 original synthetic frames (18 training / 6 validation), six joint-loss
 CUDA steps and a 3+3 continuation. All 112 neural parameters changed. Continuous
 and resumed models, moments, step, split and loss/execution identity are exactly
@@ -532,7 +534,7 @@ the final locked offline release build passed. The GPU window was released at
 2026-10-16 12:07:58 UTC, with no remaining omniMD process or device-failure retry.
 Legacy checkpoint regression is retained in B's report and prior A acceptance.
 
-[B's separate native evidence](native/fixtures/cuda-reverse-training-report.json)
+[B's separate native evidence](../native/fixtures/cuda-reverse-training-report.json)
 contains all-parameter derivative parity, 300 steps and exact 150+150 continuation.
 Its three rotated fresh-process medium medians are CPU 2963 ms, hyperdual 1349 ms
 and reverse 877 ms; tiny CPU/reverse times are 615/1573 ms. These timings include
@@ -566,7 +568,7 @@ change. Cache arrays/stats are rebuilt, not checkpointed. Dataset, split, object
 CUDA device/driver/PTX and backend constraints still apply. No dependency or
 shared model/dataset format was changed and no supported limit was raised.
 
-[Final integrated acceptance](evidence/native-geometry-cache-integrated.json)
+[Final integrated acceptance](../evidence/native-geometry-cache-integrated.json)
 uses the existing 24-frame fixture, 18 training frames, 112 neural parameters and
 six reverse E/F/V steps. Continuous and 3+3 cached training agree exactly, as do
 on-to-off continuation and off-to-on continuation from the actual prior `94427ef`
@@ -579,7 +581,7 @@ without output. The cache retains 221,414 bytes, with 108 hits for six steps and
 locked offline release build passed. GPU was released at 2026-10-16 12:31:39 UTC,
 with no remaining omniMD process and no device-failure retry.
 
-[Native evidence](native/fixtures/fixed-geometry-training-report.json) separately
+[Native evidence](../native/fixtures/fixed-geometry-training-report.json) separately
 covers both executors' gradients/Adam/cache-toggle exactness, historical checkpoint
 compatibility and alternating fresh-process benchmarks. Three-run medians for
 466-parameter, 64-atom, eight-frame, 100-update synthetic E/F/V training are
@@ -608,7 +610,7 @@ and old v1-v4 schemas remain unchanged. Cache toggles are runtime-only; numerica
 backend or batch-setting changes reject. No dependency, shared dataset/model
 format, physical model or supported resource limit changed.
 
-[Final release CLI acceptance](evidence/native-minibatch-integrated.json) uses the
+[Final release CLI acceptance](../evidence/native-minibatch-integrated.json) uses the
 existing 24-frame synthetic fixture, 18 training / six validation frames, reverse
 CUDA and seven updates in batches 7,7,4,7,7,4,7. All seven saved samplers agree with
 an independent Python integer reference. The report records 43 processed frames,
@@ -622,7 +624,7 @@ full-batch v4 step-3 checkpoint continues to its saved step-6 state exactly.
 Ten focused CPU-safe tests and the locked offline release build passed.
 
 The GPU window ended at 2026-10-16 12:58:46 UTC with no remaining omniMD process
-and no failure retries. [B's native receipt](native/fixtures/minibatch-training-report.json)
+and no failure retries. [B's native receipt](../native/fixtures/minibatch-training-report.json)
 separately records 29 default CPU tests, 42 feature-enabled CPU tests, a GPU check
 covering both executors, 31-update CLI parity and actual historical v1-v4 step-150
 to step-300 continuation. Those broader checks and benchmarks were not repeated.
@@ -655,7 +657,7 @@ checkpoint, after final metrics and before CLI publication. The Windows retained
 handle denies writing/replacement; portable checks do not establish an atomic
 snapshot against concurrent mutation on unvalidated platforms.
 
-[Final integrated acceptance](evidence/native-indexed-integrated.json) reuses the
+[Final integrated acceptance](../evidence/native-indexed-integrated.json) reuses the
 24-frame fixture and actual prior memory v5 checkpoints. Seven indexed reverse
 updates and seven CPU updates exactly match their prior memory model, Adam,
 sampler, all four initial/final partition metrics and exported model bytes.
@@ -673,7 +675,7 @@ an offline rebuild, a capability read and an exact one-step CPU indexed resume;
 GPU work was not repeated and the trainer binary was unchanged. Both engine
 hashes are retained in the receipt.
 
-[B's separate capacity evidence](native/fixtures/indexed-training-report.json)
+[B's separate capacity evidence](../native/fixtures/indexed-training-report.json)
 records 34 default CPU checks, 48 feature CPU checks, one GPU check covering both
 executors, actual old v1/v5 compatibility and a 2051-frame input deliberately
 whitespace padded to 128.19 MiB. That boundary run measured 12.83 MiB Windows peak
@@ -707,9 +709,9 @@ Reports add cumulative startup timings and an indexed frame-read counter at the
 first-update boundary. Initial partition assessments are included in trainer
 startup. Existing initialization timing stops before assessments. Cumulative
 fields overlap and exclude process launch; they must not be summed indiscriminately.
-See [step 20](GETTING_STARTED.md#20-interpret-startup-validation-and-io-counters).
+See [step 20](../GETTING_STARTED.md#20-interpret-startup-validation-and-io-counters).
 
-[Final integrated CPU receipt](evidence/native-indexed-startup-integrated.json)
+[Final integrated CPU receipt](../evidence/native-indexed-startup-integrated.json)
 records three successful paths on existing 24-frame synthetic input: fresh seven
 updates, historical step-6-to-7 continuation, and default memory. Fresh and resume
 checkpoint contents, model bytes, four initial/final partition metrics and sampler
@@ -721,7 +723,7 @@ resumed Adam moments reject before output. Nine focused CPU tests and the locked
 offline release build passed. CUDA support was compiled but no CUDA context or
 GPU test ran in this tranche. Existing GPU evidence remains historical.
 
-[B's separate comparison](native/fixtures/indexed-startup-report.json) uses three
+[B's separate comparison](../native/fixtures/indexed-startup-report.json) uses three
 alternating baseline/candidate repeats with warm filesystem cache on the existing
 2051-frame, 134414893-byte whitespace-padded synthetic input. Fresh startup median
 945.07 -> 687.19 ms and process 2127.12 -> 1860.17 ms; resumed invocation startup
@@ -753,7 +755,7 @@ historical v1-v5 identities. The same host f64 scalar feeds CPU/CUDA Adam;
 CUDA kernel/PTX sources, device/resource limits and shared model/data contracts
 are unchanged. Readout QR does not accept the schedule.
 
-[Final short CPU engine acceptance](evidence/native-learning-rate-integrated.json)
+[Final short CPU engine acceptance](../evidence/native-learning-rate-integrated.json)
 checks static capability reporting and five successful training paths on the
 existing 24-frame synthetic input: scheduled seven-update indexed minibatch,
 step-2 and step-3 continuation around the first decay, explicit constant, and
@@ -767,7 +769,7 @@ zero. Rate above one and changed/removed resume schedules reject before output.
 Three engine CPU routing tests and the locked offline release build passed.
 No GPU ran during final integration and no performance benchmark was repeated.
 
-[B's separate native receipt](native/fixtures/learning-rate-report.json) records
+[B's separate native receipt](../native/fixtures/learning-rate-report.json) records
 40 default CPU tests, 54 feature-enabled CPU tests with nine GPU tests ignored,
 plus actual CLI acceptance for CPU and both CUDA executors. It covers broader
 fullbatch/minibatch/indexed/cache and restart permutations; maximum final
@@ -807,7 +809,7 @@ are requested; effective capacity is reduced by the 50-million-term work policy,
 at most 64 atoms; widths at most 32 and parameters at most 2048. Payload exclusions
 include context/module/local-memory, CPU workspace and other process overhead.
 
-[Final engine acceptance](evidence/native-tiled-integrated.json) uses existing
+[Final engine acceptance](../evidence/native-tiled-integrated.json) uses existing
 24-frame original synthetic input (3/4 atoms), 18/6 split, seven scheduled updates
 and minibatches 7,7,4,7,7,4,7. Three-frame/16-atom capacity packs up to three frames/
 11 atoms. The 43 gradient frames use 19 tiles, 76 gradient kernels and 19 syncs,
@@ -825,7 +827,7 @@ reused, with only the previously unrun continuation executed. There was no CUDA
 failure or GPU retry. The GPU window ended at 2026-10-16 15:00:29 UTC with no
 remaining omniMD process.
 
-[B's separate receipt](native/fixtures/tiled-training-report.json) records 40 CPU,
+[B's separate receipt](../native/fixtures/tiled-training-report.json) records 40 CPU,
 56 feature-enabled host-only and three GPU tests, including raw-gradient/Adam
 parity, failure atomicity and a 32-frame/1024-atom aggregate boundary. Three
 alternating 128-update whole-process synthetic medians are 1071.17->550.51 ms
@@ -858,7 +860,7 @@ remain. v8 binds loss mode and prior immutable identity. Absent/CPU loss keeps
 historical v7 state/PTX. Geometry/scalars, gradient reduction/clipping, assessment
 and exports stay on CPU. No dependency, architecture or shared schema expansion.
 
-[Final engine acceptance](evidence/native-device-loss-integrated.json) uses the
+[Final engine acceptance](../evidence/native-device-loss-integrated.json) uses the
 existing 24-frame, 18/6-split synthetic fixture for seven scheduled updates.
 Default CPU loss exactly reproduces the actual old v7 checkpoint, model bytes,
 four metrics and PTX. Opt-in GPU loss has maximum parameter/Adam difference
@@ -872,7 +874,7 @@ Four host-only configuration/resource/routing tests and the locked offline build
 passed. No failure/retry occurred. GPU was released at 2026-10-16 15:37:37 UTC
 with no remaining omniMD process.
 
-[B's separate evidence](native/fixtures/device-loss-training-report.json) records
+[B's separate evidence](../native/fixtures/device-loss-training-report.json) records
 40 CPU, 57 feature host-only and four GPU tests. Independent maximum differences
 are E/F/V 4.44e-16, detached seeds 8.88e-16 and mixed gradients 4.44e-15; the
 nonconstant-embedding dimer parameter finite-difference error is 4.84e-9. Aggregate
@@ -903,8 +905,8 @@ validation remain unsupported or unverified. No next feature was started.
 
 Evidence commit `1dc936caa3ec643b3a86d93f4d1bd4f8a2c688a9`, directly based on
 `06439f1cf91306b4d19c570e20abaeb7e140adf6`, is integrated unchanged. It adds
-[platform documentation](LINUX_CUDA_VALIDATION.md), a
-[compact receipt](evidence/native-linux-cuda.json), exact executed replay helpers,
+[platform documentation](../validation/LINUX_CUDA_VALIDATION.md), a
+[compact receipt](../evidence/native-linux-cuda.json), exact executed replay helpers,
 requests, a source manifest and an original 24-frame synthetic fixture. This
 follow-up updates the entry guides, feature matrix and platform boundaries.
 No Rust/CUDA implementation, dependency, model format or checkpoint rule changes.
@@ -941,7 +943,7 @@ coverage of every force/virial output. Whole-dataset and whole-batch preflight
 prevent oversize frames from reaching cache/context or tile allocation/launch
 at their respective API levels. No shared contract or dependency changed.
 
-[Final engine evidence](evidence/native-large-frame-integrated.json) records
+[Final engine evidence](../evidence/native-large-frame-integrated.json) records
 8 original 32/128/256-atom frames (6 train/2 validation), four scheduled updates,
 12 gradient-frame visits and 6 tiles, reaching 256 atoms/frame and 512 atoms/tile.
 CPU/GPU-loss parameter/Adam difference was 5.5511151e-17; maximum partition-metric
@@ -954,7 +956,7 @@ before output. Four host-only checks and the locked offline release build passed
 No unexpected failure/retry occurred; GPU was released at 2026-10-16 16:35:47 UTC
 with no remaining omniMD process. A did not repeat B's broad matrix or benchmark.
 
-B's [separate native evidence](native/fixtures/large-frame-training-report.json)
+B's [separate native evidence](../native/fixtures/large-frame-training-report.json)
 covers 32/83/128/256 atoms, independent derivatives/finite differences, late-frame
 preflight, old v8 state/PTX compatibility and exact 6+6 continuation. Single-process
 12-update observations were CPU-loss CUDA 1554 ms versus GPU-loss CUDA 1721 ms,
@@ -975,8 +977,8 @@ No further feature started in this integration.
 
 Documentation-only commit `fd19b9f492d32fe597599ebcfe7e1e0e5fea3710`, directly
 based on `8167a4a3f3ff8d67f53c22f911f3ff31f053fa5d`, is integrated unchanged.
-It adds [the experiment report](PHYSICAL_DATA_VALIDATION.md), a validation index
-entry and [compact receipt](evidence/physical-nopbc-training.json). This follow-up
+It adds [the experiment report](../validation/PHYSICAL_DATA_VALIDATION.md), a validation index
+entry and [compact receipt](../evidence/physical-nopbc-training.json). This follow-up
 updates the top-level scope, guide/workflow, engine entry and feature matrix.
 Runtime code, dependencies and schema behavior are unchanged. No tests, GPU runs,
 downloads or tuning were repeated, and no public push was performed.
@@ -1019,8 +1021,8 @@ force RMSE was 3.933565/4.164336/3.707381 eV/angstrom. Training E/atom RMSE was
 0.775821/0.593012/0.765865 eV/atom, force RMSE 6.970691/7.170289/6.619143
 eV/angstrom, and total-E RMSE 6.626241/5.099892/6.650750 eV. The new total-energy training error worsens
 versus initialization. All composition groups remain in the
-[report](PHYSICAL_DATA_VALIDATION.md#bounded-training-diagnosis) and
-[diagnosis receipt](evidence/physical-nopbc-diagnosis.json).
+[report](../validation/PHYSICAL_DATA_VALIDATION.md#bounded-training-diagnosis) and
+[diagnosis receipt](../evidence/physical-nopbc-diagnosis.json).
 
 The result supports a loss-weight tradeoff; both models remain unsuitable for
 scientific acceptance or production. The 43 index-held-out frames are now used
@@ -1052,7 +1054,7 @@ Native code, shared contracts, dependency files and GPU execution are unchanged.
 CPU-only release builds and two 16-step NVE/NVT comparisons passed: every parsed
 trajectory field matched the baseline after normalizing only the output checkpoint
 path; periodic and final checkpoint bytes matched exactly. The
-[receipt](evidence/engine-diagnostic-reuse.json) retains executable/input hashes
+[receipt](../evidence/engine-diagnostic-reuse.json) retains executable/input hashes
 and the local replay path. This is a narrow CPU-work reduction, not a measured
 end-to-end or GPU speedup. Native CUDA performance integration and workload-specific
 English guidance await measured evidence. No public push is included.
@@ -1071,7 +1073,7 @@ and all-frame export verification remain. CPU and CPU-loss defaults are unchange
 The actual rebuilt engine/sibling trainer passed the minimal unchanged public
 1,000-update request and historical v8 500+500 continuation: model/checkpoint bytes,
 metrics, sampler and execution identity match the references; export E/F/V error is
-zero. [Evidence and command](evidence/native-resident-integrated.json) are retained;
+zero. [Evidence and command](../evidence/native-resident-integrated.json) are retained;
 native 29-test/CPU-only/v9 acceptance was reused rather than rerun. Capability JSON
 and English entry guides describe activation, diagnostics and workload limits.
 

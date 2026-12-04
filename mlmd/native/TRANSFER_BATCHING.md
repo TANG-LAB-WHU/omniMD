@@ -94,7 +94,7 @@ increases by eight bytes for public and is unchanged for the other two cases.
 ## Data, numerical checks and reproduction
 
 The public case reuses the previously audited
-[physical E/F subset and initialization](../PHYSICAL_DATA_VALIDATION.md):
+[physical E/F subset and initialization](../validation/PHYSICAL_DATA_VALIDATION.md):
 168 training / 43 validation frames from the pinned official DeepMD `nopbc`
 example. Its published methane-combustion E/F labels are retained unchanged,
 including exact promotion from source float32. Attribution and CC BY 4.0 /

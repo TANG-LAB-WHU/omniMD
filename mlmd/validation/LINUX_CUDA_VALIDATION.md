@@ -5,13 +5,13 @@ passed bounded Linux x86_64 native CUDA inference, tiled E/F/V training and
 checkpoint-resume validation on 2026-10-16. The build used an isolated checkout,
 mounted read-only; the integration worktree was untouched. No native portability
 change was needed. This evidence commit changes documentation and replay assets
-only. The [receipt](evidence/native-linux-cuda.json) includes executable, input,
+only. The [receipt](../evidence/native-linux-cuda.json) includes executable, input,
 request and CUDA program hashes.
 
 The later large-frame commit `c7ec6f1` introduces explicit >64-atom training,
 v9 checkpoints and GPU-loss backend v2. Those changes were not present in this
 Linux candidate and are not validated by this receipt. See
-[the separate Windows large-frame scope](native/LARGE_FRAME_TRAINING.md).
+[the separate Windows large-frame scope](../native/LARGE_FRAME_TRAINING.md).
 
 ## Runtime and build
 
@@ -92,7 +92,7 @@ before testing and left alone. No larger-system speedup is claimed.
 
 ## Bounded reproduction
 
-The [replay directory](validation/linux-cuda-06439f1) contains the exact executed
+The [replay directory](linux-cuda-06439f1) contains the exact executed
 helpers, requests and frozen synthetic dataset. Its `.gitattributes` preserves
 their bytes. Only informational source paths in the packaged manifest were made
 portable; the receipt retains the executed manifest hash.
@@ -180,9 +180,9 @@ drivers, cross-platform checkpoint restore, a production potential, long MD,
 general DeepMD training or C API behavior. The CPU-only build and Windows matrix
 were not repeated in this platform check.
 
-Existing inference/training limits remain; see [native CUDA](native/CUDA.md),
-[full training](native/README.md), [indexed data](native/INDEXED_TRAINING.md) and
-[tiling](native/TILED_TRAINING.md). Inference supports its bounded tanh/linear
+Existing inference/training limits remain; see [native CUDA](../native/CUDA.md),
+[full training](../native/README.md), [indexed data](../native/INDEXED_TRAINING.md) and
+[tiling](../native/TILED_TRAINING.md). Inference supports its bounded tanh/linear
 native-v1 subset. Full GPU training requires tanh embedding and hidden layers
 with a linear fitting output, at most 2,048 neural parameters, width/descriptor
 width 32, 64 slots and 64 atoms per frame, plus the existing work/memory caps.

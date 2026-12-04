@@ -12,7 +12,7 @@ GPU-loss source `36ee5cf` (2026-10-16) is integrated as `230279d` on `f6030da`.
 Final engine acceptance verifies historical v7 equality, tolerant opt-in v8
 comparison and exact same-backend v8 restart. Default CPU-loss PTX is preserved;
 the GPU-loss program has a separate identity. Commit `06439f1` subsequently
-passed [bounded Linux native CUDA acceptance](LINUX_CUDA_VALIDATION.md), recorded
+passed [bounded Linux native CUDA acceptance](validation/LINUX_CUDA_VALIDATION.md), recorded
 in evidence commit `1dc936c`. This adds platform evidence without implementation
 changes; the C API runtime matrix remains separate. Native large-frame source
 `c7ec6f1` is now integrated on `cfe1680e`: v9 capacity/forwarding/restart acceptance
@@ -45,7 +45,7 @@ is insufficient evidence of compatibility.
 
 | Feature | Native Rust / optional native CUDA | Official backend through this adapter | Evidence or remaining gate |
 | --- | --- | --- | --- |
-| Scalar total energy, forces, virial | Implemented for supported native-v1 models; CPU f64, optional CUDA subset | Delegated combined `DP_DeepPotCompute2`, one model load | [Contract](CONTRACT.md), [CPU validation](VALIDATION.md) |
+| Scalar total energy, forces, virial | Implemented for supported native-v1 models; CPU f64, optional CUDA subset | Delegated combined `DP_DeepPotCompute2`, one model load | [Contract](CONTRACT.md), [CPU validation](validation/VALIDATION.md) |
 | `se_e2_a` energy model | Partial: explicit normalization, cutoff, selection, residual and fitting restrictions | Delegated for accepted runtime/model pair | [Native scope](native/README.md), [conversion](native/CONVERSION.md) |
 | `se_e2_r` (`se_r`) energy model | Inference: CPU reference and GPU runtime (float64 or float32, exact nets or tables, batches and committees), converted from DeePMD-kit 3.1.3 `.dp`/YAML with one embedding net per neighbor type. Training: `omnimd-native-gpu-train`, with a net per pair of types or per neighbor type (the bounded trainers refuse the descriptor) | Delegated for accepted runtime/model pair | Equals DeePMD-kit 3.1.3 on a two-type fixture with and without a cell and with `sel` below the neighbor counts, and on the water benchmark ([summary](bench/results/SUMMARY.md)); training checked against finite differences and against DeePMD-kit's own training on the same frames ([GPU training](native/GPU_TRAINING.md)); [format and mathematics](native/README.md#model-format-v1), [conversion](native/CONVERSION.md) |
 | `se_e3` (`se_at`, `se_a_3be`) energy model | Inference: CPU reference and GPU runtime (float64 or float32, exact nets or [tables](native/README.md#embedding-tables), batches and committees), converted from DeePMD-kit 3.1.3 `.dp`/YAML. Training: `omnimd-native-gpu-train`, alone or in a hybrid (the bounded trainers refuse the descriptor) | Delegated for accepted runtime/model pair | Equals DeePMD-kit 3.1.3 on a three-type fixture with and without a cell and with `sel` below the neighbor counts, and on the water benchmark ([summary](bench/results/SUMMARY.md)); [format and mathematics](native/README.md#model-format-v1), [conversion](native/CONVERSION.md) |
@@ -66,7 +66,7 @@ is insufficient evidence of compatibility.
 | Model compression / tabulation | GPU runtime: the embedding nets of every descriptor as piecewise quintic [tables](native/README.md#embedding-tables) built at load time (`gpu_runtime.compress_min_distance`, `--compress RMIN`): pieces of uneven length, each within a tolerance of its net (1e-13 of its largest value in float64 unless another is asked for), found from the bits of the input; exact networks for a frame that leaves the table range. CPU `NativePotential`: missing | Runtime-dependent, unverified compressed models | With tables, float64 within 1.8e-13 eV per atom and 7.8e-11 eV/Å of DeePMD-kit's uncompressed models on the HAP test frames, float32 within 2.9e-7 and 6.3e-6 ([summary](bench/results/SUMMARY.md)); a table file written by `dp compress` is not read; [official compression](https://docs.deepmodeling.com/projects/deepmd/en/v3.1.3/freeze/compress.html) is external |
 | CUDA inference | Partial: NN/descriptor/pullback kernels; CPU geometry and final force/virial reduction | Partial: official TF kernels observed through CUPTI, synchronized per evaluation | [Native](native/CUDA.md), [C API](deepmd/CUDA_VALIDATION.md); no automatic fallback |
 | CUDA cache / profiling | Conservative CPU candidate cache, cooperative per-atom fitting, retained host/device buffers and type uploads, segmented timing | Runtime manages its internal memory/work | [Final integrated evidence](evidence/native-cuda-integrated-fit.json): warmed and whole-MD improvements reported separately, limited to measured cases |
-| Linux native CUDA runtime | Validated on Ubuntu 22.04.5 x86_64 under WSL2, RTX 4090, driver 617.42/NVRTC 12.9.86; one FP64 inference fixture and 24-frame tiled v7/v8 training with exact same-runtime v8 resume | Not part of this native acceptance | [Environment and receipt](LINUX_CUDA_VALIDATION.md); new large-frame v9, other Linux configurations, cross-platform restore and production models unverified; no performance advantage established |
+| Linux native CUDA runtime | Validated on Ubuntu 22.04.5 x86_64 under WSL2, RTX 4090, driver 617.42/NVRTC 12.9.86; one FP64 inference fixture and 24-frame tiled v7/v8 training with exact same-runtime v8 resume | Not part of this native acceptance | [Environment and receipt](validation/LINUX_CUDA_VALIDATION.md); new large-frame v9, other Linux configurations, cross-platform restore and production models unverified; no performance advantage established |
 | CUDA graphs, multi-GPU, MPI/domain decomposition | Missing | Graph/stream capture rejected; no distributed adapter | Single selected device per fresh worker |
 
 ## Data, training and workflows
@@ -107,7 +107,7 @@ an official `input.json` is not a native training request.
 | Generic DeepMD training options | Missing | Sharded, distributed and multi-task training; end-to-end GPU execution of the bounded trainers (the GPU trainer, in the GPU training row above, returns to the host for the loss each step); generic pretrained adaptation and broader architectures |
 | Training monitoring | JSON reports and checkpoints | No TensorBoard integration or live monitoring service |
 | Freeze/export | Native training writes native-v1 JSON, reload checked | No native export into generic official training checkpoints or `.pb` |
-| Physical-label pilot and diagnosis | Original 1,000-update fit plus one comparison changing only energy weight 1->0.1; same 531 parameters, initialization and 168 train/43 diagnostic-validation split; two-step CPU/GPU optimizer consistency checked | [Measured tradeoff](PHYSICAL_DATA_VALIDATION.md#bounded-training-diagnosis): validation F 3.933565 initial / 4.164336 original / 3.707381 new eV/angstrom; E/atom 0.569513 / 0.455950 / 0.523472 eV/atom; new training total-E RMSE 6.650750 exceeds initial 6.626241 eV; models unsuitable, no untouched final test or v9 validation |
+| Physical-label pilot and diagnosis | Original 1,000-update fit plus one comparison changing only energy weight 1->0.1; same 531 parameters, initialization and 168 train/43 diagnostic-validation split; two-step CPU/GPU optimizer consistency checked | [Measured tradeoff](validation/PHYSICAL_DATA_VALIDATION.md#bounded-training-diagnosis): validation F 3.933565 initial / 4.164336 original / 3.707381 new eV/angstrom; E/atom 0.569513 / 0.455950 / 0.523472 eV/atom; new training total-E RMSE 6.650750 exceeds initial 6.626241 eV; models unsuitable, no untouched final test or v9 validation |
 | Model information | `capabilities` static and GPU-free; `model-info` loads selected model | Metadata does not prove graph architecture, training units or GPU execution |
 | Geometry minimization | Fixed-cell Armijo steepest descent, explicit force/energy criteria, geometry-only exports | Cell relaxation, other minimizers and production convergence validation |
 | MD | Actual omniMD System, several independent systems of one model advanced together with one batched model evaluation per step (`run-replicas`, each replica with its own ensemble, trajectory and checkpoints), NVE Verlet, CSVR NVT and constant-pressure NPT (CSVR plus stochastic cell rescaling with isotropic, semi-isotropic, per-axis or fully flexible cell, optionally with fixed axes, and a Metropolis acceptance test, so the sampled ensemble does not depend on the barostat settings), combined evaluation cache, pressure and volume in every periodic frame, exact same-environment restart | Fixed parameters added for CPU C API; PT restart is numerical, not bitwise, due to runtime first-call roundoff. [NPT contract and checks](engine/README.md#configuration-and-units): sampled volume distribution verified on test systems and against a recorded LAMMPS `fix npt tri` run of a trained model; each cell move costs one extra model evaluation; no surface-tension coupling. Constraints/domain decomposition/classical mixing remain missing |
@@ -167,7 +167,7 @@ an official `input.json` is not a native training request.
   and exact 150+150 continuation. The 64-atom 3.46x ratio is a warmed gradient
   stage measurement; tiny whole training is slower. [B receipt](native/fixtures/cuda-full-training-report.json).
   This earlier result does not cover Linux CUDA or physical training accuracy;
-  [later Linux evidence](LINUX_CUDA_VALIDATION.md) covers the bounded tiled path.
+  [later Linux evidence](validation/LINUX_CUDA_VALIDATION.md) covers the bounded tiled path.
   The final integrated
   [engine CLI receipt](evidence/native-cuda-full-integrated.json) records six steps,
   exact 3+3 model/moment continuation, all 112 parameters changed, zero reload
@@ -192,7 +192,7 @@ an official `input.json` is not a native training request.
   medium CPU/hyperdual/reverse 2963/1349/877 ms; tiny CPU/reverse 615/1573 ms.
   CPU primal/loss seeds, geometry, stable reduction and assessment remain. No
   architecture/dataset bound was raised. Linux was outside this earlier check;
-  see the subsequent [tiled Linux acceptance](LINUX_CUDA_VALIDATION.md).
+  see the subsequent [tiled Linux acceptance](validation/LINUX_CUDA_VALIDATION.md).
 
 - Native fixed-geometry source `bbfecc6` is integrated as `a6a841d` on `94427ef`.
   [Final cache CLI acceptance](evidence/native-geometry-cache-integrated.json)
@@ -295,7 +295,7 @@ an official `input.json` is not a native training request.
   3.933565/4.164336/3.707381 eV/angstrom. New training total-E RMSE worsens versus
   initialization, 6.626241->6.650750 eV. This is a loss-weight tradeoff, not
   scientific acceptance. The 43 frames are diagnostic validation, with no
-  untouched final test. [Full report](PHYSICAL_DATA_VALIDATION.md#bounded-training-diagnosis)
+  untouched final test. [Full report](validation/PHYSICAL_DATA_VALIDATION.md#bounded-training-diagnosis)
   and [receipt](evidence/physical-nopbc-diagnosis.json) retain every composition.
 - The separate two-update comparison checks all 531 parameters and Adam moments
   across CPU/CUDA, maximum difference about 1.11e-16 over 16 frame visits. It does

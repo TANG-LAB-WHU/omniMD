@@ -155,7 +155,7 @@ historical v9 run with 128/256-atom frames resumes with byte-identical checkpoin
 and model files and identical metrics/PTX. This is tested compatibility, not a
 claim about every possible checkpoint. No model/dataset/checkpoint schema changed.
 
-The public data is the already audited [physical-data subset](../PHYSICAL_DATA_VALIDATION.md),
+The public data is the already audited [physical-data subset](../validation/PHYSICAL_DATA_VALIDATION.md),
 from DeepMD commit `b494a0d5413d5f1895202c82f20477300b716bf2`, `examples/nopbc/data`.
 Attribution: Jinzhe Zeng and Tong Zhu, *Dataset for methane combustion* (2020),
 [version 3](https://doi.org/10.6084/m9.figshare.12973055.v3), CC BY 4.0;

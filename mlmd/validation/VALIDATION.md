@@ -40,7 +40,7 @@ was checksum-verified, converted to protobuf and inspected: floating Const nodes
 and coordinate input are float64. Its type map is O,H. No production suitability
 is assumed. Models/runtimes/raw logs are outside Git.
 
-[`evidence/deepmd-cpu-3.1.3.json`](evidence/deepmd-cpu-3.1.3.json) records checksums
+[`evidence/deepmd-cpu-3.1.3.json`](../evidence/deepmd-cpu-3.1.3.json) records checksums
 and measured results:
 
 | Comparison | Maximum absolute difference |
@@ -68,7 +68,7 @@ After adding checkpoint and backend selection, a 50+50-step real-model restart
 was compared with the existing continuous run. Position, velocity, E/F/virial
 differences were all zero. Native synthetic-model CLI dynamics completed 20 steps
 at 0.01 fs, with drift 2.220446049250313e-16 eV. See
-[`evidence/md-restart-native.json`](evidence/md-restart-native.json).
+[`evidence/md-restart-native.json`](../evidence/md-restart-native.json).
 These small fixture checks make no physical-model or speed claims.
 
 ## Reproduce the real checks
@@ -95,7 +95,7 @@ Outputs require new paths and stay outside the source tree.
 The command entry is a separate JSON runner. The implementation uses upstream
 System and the fallible sim::md::MlipDynamics adapter, with upstream Gaussian
 initialization, COM removal and CSVR. It does not enable the full legacy
-Simulation/Propagator pipeline. See [engine scope and bridge](engine/README.md).
+Simulation/Propagator pipeline. See [engine scope and bridge](../engine/README.md).
 
 Four additional thermal tests passed (23 unique MLMD tests in total; the prior
 19 workspace tests and the targeted NVE rerun also passed). The updated CLI built
@@ -103,7 +103,7 @@ on Windows GNU and Linux. Tests exercise reproducible initial velocities,
 mass-weighted COM removal and 3N-3 DOF, signed/independent CSVR noise, stochastic
 checkpoint continuation, and a small anisotropic harmonic oscillator.
 
-[Measured thermal statistics](evidence/thermal-statistics.json):
+[Measured thermal statistics](../evidence/thermal-statistics.json):
 independent one-step CSVR trials used DOF 1,2,3,6 with 25,000 samples each.
 Mean/analytic ratios ranged 0.9902-0.9984 and conditional-variance ratios
 0.9849-1.0128. Negative velocity rescaling was observed. The 3D unequal-frequency
@@ -115,11 +115,11 @@ configurations, not a general ergodicity or production-ensemble certification.
 
 Actual user CLI checks:
 
-- [Native, Windows](evidence/native-nvt-cli.json): 100 seeded NVT steps at 0.01 fs,
+- [Native, Windows](../evidence/native-nvt-cli.json): 100 seeded NVT steps at 0.01 fs,
   COM removed (9 DOF); 50+50 continuation produced an identical final frame.
   Periodic checkpoint verified; ensemble change, unknown units and overwrite
   rejected. Maximum effective-energy drift 1.6964e-13 eV.
-- [Official C API, Linux](evidence/capi-nvt-cli.json): 40 seeded NVT steps at
+- [Official C API, Linux](../evidence/capi-nvt-cli.json): 40 seeded NVT steps at
   0.001 fs on the existing public regression model, COM removed (15 DOF).
   20+20 continuation produced identical final frame **and checkpoint/RNG state**.
   Periodic checkpoint and zero-kinetic rejection verified; effective-energy drift
@@ -136,11 +136,11 @@ CLI was built into a separate target directory.
 The native converter commit 10ee322 is integrated. It accepts the explicitly
 documented DeepMD 3.1.3 .dp/HDF5 or safe YAML subset, with mandatory units and
 dpmodel/tensorflow geometry mode. B's
-[same-generated-model evidence](native/fixtures/deepmd-3.1.3-report.json)
+[same-generated-model evidence](../native/fixtures/deepmd-3.1.3-report.json)
 records three frames with maximum E/F/virial differences
 4.4409e-16 / 5.0307e-17 / 3.4694e-17, eight focused rejection cases and identical
 .dp/YAML conversion outputs. These generated weights are untrained; this result
-does not validate arbitrary pretrained models. See [conversion scope](native/CONVERSION.md).
+does not validate arbitrary pretrained models. See [conversion scope](../native/CONVERSION.md).
 
 
 ## Frozen graphs and dataset workflow
@@ -150,7 +150,7 @@ profiles preserve both energy offset sites and effective TensorFlow cutoff
 attributes; their provenance and licenses are retained. Public four-frame
 E/F/virial differences are 2.2737e-13 / 4.2188e-15 / 6.6613e-15; generated-model
 differences remain below 4.45e-16 / 5.04e-17 / 3.48e-17. Seven focused rejections
-passed. See [scope](native/FROZEN.md) and [B's evidence](native/fixtures/frozen-graph-report.json).
+passed. See [scope](../native/FROZEN.md) and [B's evidence](../native/fixtures/frozen-graph-report.json).
 No public pretrained weights were committed, and no generic graph support is claimed.
 
 Four engine data tests passed on Windows (27 unique MLMD tests cumulatively,
@@ -158,7 +158,7 @@ not a repeated full workspace run). They cover symbol/order/tensor preservation,
 independent metric arithmetic, PBC/dtype/shape/nonfinite/overflow/unknown-field
 rejections and exact JSONL completion. Windows and Linux CLIs compiled.
 
-[Data workflow evidence](evidence/dataset-workflow.json) uses actual NumPy arrays,
+[Data workflow evidence](../evidence/dataset-workflow.json) uses actual NumPy arrays,
 the same public model and deliberately offset synthetic labels. Two labeled
 periodic frames plus one unlabeled frame exercise coverage/counts and independent
 NumPy MAE/RMSE calculations. Nonperiodic unlabeled input, source-file digests,
@@ -186,7 +186,7 @@ B's native-only f941992 is integrated as 26e1d10. It fits final linear readouts
 using exact analytic E/F basis features and rank-aware pivoted QR, retaining
 descriptor/hidden parameters and, by default, biases. Its 48-frame manufactured
 36/12 experiment and ten native tests are documented in
-[native/TRAINING.md](native/TRAINING.md). Full supported-network mixed-derivative
+[native/TRAINING.md](../native/TRAINING.md). Full supported-network mixed-derivative
 training is subsequent work, not part of this integrated milestone.
 
 Six targeted engine tests passed: four minimization tests (including legacy
@@ -196,7 +196,7 @@ rollback on model errors, stationary/iteration/stagnation outcomes, exact
 lattice/virial ordering, label-free export and malformed input rejection.
 These are focused checks, not a repeated full repository test run.
 
-The actual [structure workflow](evidence/structure-workflow.json) uses 24
+The actual [structure workflow](../evidence/structure-workflow.json) uses 24
 explicitly selected periodic synthetic teacher frames imported from extxyz.
 Six named IDs are held out by the training request. Across the 24 assessment
 frames, E/atom RMSE fell from 0.12954023 to 2.4476e-16 eV/atom and force RMSE from
@@ -235,7 +235,7 @@ minimization, NVE/CSVR and checkpoint tests. Windows debug and Linux release
 binaries built offline with the existing Rust 1.99 toolchains; the README native
 fixture command also passed. The legacy root workspace was not rerun.
 
-The single final [release replay](evidence/release-workflow.json) uses
+The single final [release replay](../evidence/release-workflow.json) uses
 scripts/validate_release.py and B's existing full-training recipe. It trains all
 112 neural parameters on 24 original synthetic frames (18 train/6 validation),
 then checks the serialized 150+150 restart against 300 continuous Adam updates.
@@ -269,7 +269,7 @@ The separately authorized CUDA work starts from this stable baseline.
 ## Local native CUDA integration
 
 Native implementation 1f572de and measured evidence aa24526 are integrated as
-234173c and 2e8b06b. The [native CUDA report](native/fixtures/cuda-validation-report.json)
+234173c and 2e8b06b. The [native CUDA report](../native/fixtures/cuda-validation-report.json)
 records the owner's actual GPU run on three original/public fixture sets. Maximum
 E/F/virial differences across those cases were 3.55e-15 / 4.44e-16 / 8.88e-16.
 The 216-atom, 28258-parameter case measured 60.385 ms CPU and 52.288 ms CUDA
@@ -289,7 +289,7 @@ Two new CPU-only routing tests passed in both default and native-cuda builds;
 the feature-enabled Windows CLI compiled and its static capabilities report
 confirmed the feature. The tests neither initialize CUDA nor invoke NVRTC.
 In one subsequent exclusive GPU window, A used the existing Windows CUDA 12.8
-runtime and the feature-enabled debug CLI at f912b2d. The [CLI replay report](evidence/native-cuda-cli.json)
+runtime and the feature-enabled debug CLI at f912b2d. The [CLI replay report](../evidence/native-cuda-cli.json)
 records one CPU eight-step NVE run, one CUDA eight-step run and one CUDA four-step
 continuation from the step-four checkpoint. All use the same checked-in original
 112-parameter tanh model and four-atom triclinic frame, dt=0.001 fs. Headers
@@ -311,8 +311,8 @@ on shawn_dev as 907481708ae5f3df4228a9fb5d5b1110c39f5e23.
 ## Local C API CUDA integration
 
 Validation commit f839cef was imported as 03965e7 using only its three exact
-validation files: the [report](deepmd/CUDA_VALIDATION.md), compact
-[receipt](deepmd/validation/cuda-public-six-atom.json), and saved-output comparator.
+validation files: the [report](../deepmd/CUDA_VALIDATION.md), compact
+[receipt](../deepmd/validation/cuda-public-six-atom.json), and saved-output comparator.
 Operational-only parent 46d913b was not imported into candidate ancestry; its hash
 in the receipt identifies C's actual source HEAD at runtime. Rust implementation
 remains bf6f2cf as already integrated by 3f0b26a.
@@ -370,7 +370,7 @@ and the isolated CPU container; no global PATH, driver or security changes.
 
 Native sources `cb2b94f` and `f4ca7f3` integrate as `9d389ca` and `8743e0a` on
 `76d60c6`. The offline release engine and sibling trainer were built together with
-CUDA features. [Minimal CLI acceptance](evidence/native-resident-integrated.json)
+CUDA features. [Minimal CLI acceptance](../evidence/native-resident-integrated.json)
 ran the unchanged public 1,000-update request and historical v8 step-500 continuation
 once each through `omnimd-mlmd train-native`. Model, final and periodic checkpoint
 bytes match the accepted reference. Metrics, sampler, execution identity and tile
@@ -378,7 +378,7 @@ counts match; each run takes one validated state snapshot while checking every
 update. All 211 frames retain two export/reload evaluations, with zero E/F/V error.
 No retries or GPU failures occurred; the GPU window was released after these checks.
 
-The [native receipt](native/fixtures/resident-state-report.json) retains 29 tests,
+The [native receipt](../native/fixtures/resident-state-report.json) retains 29 tests,
 CPU-only build and historical v8/v9 restart evidence, not rerun by integration.
 Its separate rotating whole-process comparison supports 7.7% less time for public
 E/F and 2.4% for medium synthetic versus `201cdef`. Medium additional benefit over

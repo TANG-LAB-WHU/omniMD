@@ -1,5 +1,7 @@
 # Native line handoff (B)
 
+> Archived. October task brief for the native worker; the sibling worktrees and the parent dispatch it names no longer apply. See [PATH_MAP.md](PATH_MAP.md).
+
 Start from the shared-contract commit on local branch `mlmd/native-se-e2-a`.
 The sibling worktree is `D:\\project\\omniMD-native`; the A worktree is
 `D:\\project\\omniMD-deepmd`; integration branch `shawn_dev` is in

@@ -24,7 +24,7 @@ with executable commands; pending branch work is not counted as integrated.
 - Model-free dataset inspection with byte-exact SHA256, provenance declarations,
   PBC/species counts and bounded E/F label coverage; complete synthetic CPU tutorial.
 - Public-model C API/Python parity and independent integration comparison;
-  synthetic native invariance/gradient checks. See mlmd/VALIDATION.md for limits.
+  synthetic native invariance/gradient checks. See mlmd/validation/VALIDATION.md for limits.
 
 ## Model interchange
 
@@ -133,13 +133,13 @@ with executable commands; pending branch work is not counted as integrated.
   CUDA engine parameter propagation, parameterized minimization/ensembles and
   shared atomic/tensor outputs remain unsupported. New C API GPU batch/parameter
   acceptance remains unverified. Native CUDA now has bounded
-  [Linux x86_64/WSL2 acceptance](mlmd/LINUX_CUDA_VALIDATION.md); other Linux
+  [Linux x86_64/WSL2 acceptance](mlmd/validation/LINUX_CUDA_VALIDATION.md); other Linux
   configurations, new large-frame v9 execution and cross-platform checkpoint
   restore remain unverified.
 - NPT surface-tension coupling, constraints, domain decomposition, broader classical
   coupling and external MD ecosystem adapters remain separate simulation gaps.
   Physical accuracy and production stability have not been established. The
-  [physical-label pilot and diagnosis](mlmd/PHYSICAL_DATA_VALIDATION.md) demonstrate
+  [physical-label pilot and diagnosis](mlmd/validation/PHYSICAL_DATA_VALIDATION.md) demonstrate
   pipeline feasibility and a loss-weight tradeoff. Both fitted models remain
   unsuitable for scientific acceptance; the 43 diagnostic-validation frames are
   not an untouched final test.
@@ -361,7 +361,7 @@ Normalization was unchanged and its independent effect was not tested. Clipping
 settings were unchanged, but clipping frequency under the changed loss was not
 measured. No implementation fix is established by this evidence.
 
-The [recorded diagnosis](mlmd/PHYSICAL_DATA_VALIDATION.md#bounded-training-diagnosis)
+The [recorded diagnosis](mlmd/validation/PHYSICAL_DATA_VALIDATION.md#bounded-training-diagnosis)
 retains both fits, their losses and all composition groups. The 43 index-held-out
 frames are now diagnostic validation, not an untouched final test. Original
 trajectory identities remain unavailable. There are no physical virial labels,
@@ -390,7 +390,7 @@ and publication hashes remain O(file bytes). No sharding, prefetch/distributed
 execution, generic DeepMD architecture support, learned normalization/offsets or
 production chemical validation is added, and the bounded trainers have no tied
 one-side embeddings. The
-[Linux acceptance](mlmd/LINUX_CUDA_VALIDATION.md) covers only the recorded
+[Linux acceptance](mlmd/validation/LINUX_CUDA_VALIDATION.md) covers only the recorded
 Ubuntu x86_64/WSL2 container, RTX 4090 and small synthetic inference/training
 v7/v8 cases; it does not cover new large-frame v9 execution, other Linux
 configurations or cross-platform restart.

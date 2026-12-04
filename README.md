@@ -6,7 +6,7 @@ MLIP workspace (a CPU reference plus optional CUDA and GPU runtimes) with one
 fallible, explicit-unit, float64 E/F/virial contract. It is not a physical
 model; its timings are bounded measurements, not general speed claims.
 
-The [physical-label pilot and controlled diagnosis](mlmd/PHYSICAL_DATA_VALIDATION.md)
+The [physical-label pilot and controlled diagnosis](mlmd/validation/PHYSICAL_DATA_VALIDATION.md)
 used official DeepMD `nopbc` labels, 168 training / 43 diagnostic-validation frames
 and a 531-parameter model. **Pipeline feasibility passed; both trained models
 remain unsuitable for scientific acceptance or production use.** The original
@@ -47,10 +47,10 @@ all-neural-parameter E/F gradients and Adam on CUDA. Geometry, reduction and
 assessment remain CPU work; optional tiled GPU prediction/loss preparation is
 described below. Tiny training cases can be slower on CUDA. Runtime/subset requirements
 are documented under [device selection](mlmd/engine/README.md#explicit-native-cuda-inference).
-The [published CUDA release scope](mlmd/RELEASE.md#published-cuda-release)
+The [published CUDA release scope](mlmd/archive/RELEASE.md#published-cuda-release)
 records the code, documentation and compact validation evidence included.
 
-Commit `06439f1` also passed [Linux native CUDA acceptance](mlmd/LINUX_CUDA_VALIDATION.md):
+Commit `06439f1` also passed [Linux native CUDA acceptance](mlmd/validation/LINUX_CUDA_VALIDATION.md):
 Ubuntu 22.04.5 x86_64 under WSL2, the official cached DeepMD CUDA image, RTX 4090,
 driver 617.42 and NVRTC 12.9.86. This covers one FP64 inference fixture, 24-frame
 tiled E/F/V training and exact same-runtime v8 continuation. The small v8 run
@@ -61,7 +61,7 @@ v9 large-frame path below is not covered by this Linux validation.
 This branch also includes a conservative native CUDA neighbor candidate cache,
 with final-version timing, MD and restart acceptance. It reduces host neighbor
 preparation; kernels and the CPU path are unchanged. This follow-up is published
-on shawn_dev. See [its scope and measurements](mlmd/RELEASE.md#local-native-cuda-cache-follow-up).
+on shawn_dev. See [its scope and measurements](mlmd/archive/RELEASE.md#local-native-cuda-cache-follow-up).
 
 The integrated follow-up of 2026-10-16 also contains cooperative native CUDA
 fitting and persistent host buffers, plus standalone C API batching, explicit
@@ -492,8 +492,8 @@ documented native tanh subset; it does not reproduce the full DeepMD training st
 - [Native models](mlmd/native/README.md), [conversion](mlmd/native/CONVERSION.md),
   [frozen graph scope](mlmd/native/FROZEN.md), [readout training](mlmd/native/TRAINING.md),
   [full supported-network training](mlmd/native/FULL_TRAINING.md).
-- [Validation and its limits](mlmd/VALIDATION.md), [roadmap](ROADMAP.md),
-  [publication scope and procedure](mlmd/RELEASE.md).
+- [Validation and its limits](mlmd/validation/VALIDATION.md), [roadmap](ROADMAP.md),
+  [publication scope and procedure](mlmd/archive/RELEASE.md).
 - [MIT license](LICENSE), [third-party notices](mlmd/THIRD_PARTY_NOTICES.md).
   DeepMD-derived topology profiles retain separate LGPL notices/licenses.
 

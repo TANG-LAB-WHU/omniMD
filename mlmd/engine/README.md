@@ -195,7 +195,7 @@ CLI forwarding, unchanged full-workload outputs and historical v8 resume. These
 Windows-only results do not establish general speed or scientific model accuracy.
 
 The unchanged `06439f1` engine and sibling trainer also passed the recorded
-[Linux native CUDA check](../LINUX_CUDA_VALIDATION.md): Ubuntu 22.04.5/WSL2
+[Linux native CUDA check](../validation/LINUX_CUDA_VALIDATION.md): Ubuntu 22.04.5/WSL2
 x86_64, RTX 4090, driver 617.42/NVRTC 12.9.86, one inference fixture and 24-frame
 tiled v7/v8 training with exact same-runtime v8 continuation. C API execution,
 other Linux configurations and cross-platform checkpoint restore were outside
@@ -213,7 +213,7 @@ and the [final receipt](../evidence/native-large-frame-integrated.json) for actu
 256-atom forwarding, exact 2+2 restart and refusals. Capacity expansion does not
 promise speed; new v9 Linux execution remains unverified.
 
-The [physical-label pilot and diagnosis](../PHYSICAL_DATA_VALIDATION.md#bounded-training-diagnosis)
+The [physical-label pilot and diagnosis](../validation/PHYSICAL_DATA_VALIDATION.md#bounded-training-diagnosis)
 show a loss-weight tradeoff, not scientific acceptance. Changing only energy
 weight 1->0.1 improved validation force RMSE 4.164336->3.707381 eV/angstrom but
 worsened E/atom RMSE 0.455950->0.523472 eV/atom. Training total-E RMSE rose above
@@ -523,7 +523,7 @@ The local integrated runtime 9b8d184 includes native cooperative fitting and
 persistent host buffers. The [final receipt](../evidence/native-cuda-integrated-fit.json)
 measures complete 20-step NVE separately from warmed evaluations and verifies
 exact checkpoint continuation. Older measurements above describe their original
-release snapshots; see [release scopes](../RELEASE.md) for before/after details.
+release snapshots; see [release scopes](../archive/RELEASE.md) for before/after details.
 
 C API multi-frame batching and atomic outputs remain in the separate standalone
 CLI. Engine `batch-eval` retains one call per frame for the C API and the CPU

@@ -1,5 +1,7 @@
 # Dataset contract proposal, v1
 
+> Archived. Superseded by [engine/DATA.md](../engine/DATA.md), the exact dataset schema. See [PATH_MAP.md](PATH_MAP.md).
+
 Status: implemented in engine and agreed with B for its bounded training reader; the shared Frame/Potential contract
 and native backend remain unchanged. A future training consumer should agree on
 this version explicitly before reusing it.
@@ -30,4 +32,4 @@ A dataset frame reference (absolute path plus zero-based index) can initialize
 the MD CLI with explicit masses and velocity policy. It does not consume labels.
 Static capabilities and loaded-model metadata are separate query commands.
 
-The exact implemented schema and CLI are documented in [engine/DATA.md](engine/DATA.md).
+The exact implemented schema and CLI are documented in [engine/DATA.md](../engine/DATA.md).

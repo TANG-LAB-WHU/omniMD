@@ -7,7 +7,7 @@ native CUDA fit against published quantum-chemical energy/force labels on
 for production.** Its original result is retained below. A subsequent
 [bounded diagnosis](#bounded-training-diagnosis) made one controlled loss-weight
 change; all 43 held-out frames are validation, not an untouched final test.
-The [compact receipt](evidence/physical-nopbc-training.json) retains provenance,
+The [compact receipt](../evidence/physical-nopbc-training.json) retains provenance,
 source hashes, exact split indices, configuration, metrics and execution evidence.
 
 | Partition / metric | Initialized model | After 1,000 updates |
@@ -143,7 +143,7 @@ and the GPU window released immediately afterward.
 The follow-up used the same compiled candidate and existing data, with one short
 CPU/GPU optimizer comparison and **one** controlled training comparison. No native
 code, labels, architecture, normalization, split or initialization changed.
-The [diagnosis receipt](evidence/physical-nopbc-diagnosis.json) records the plan
+The [diagnosis receipt](../evidence/physical-nopbc-diagnosis.json) records the plan
 saved before execution, actual request differences, full metrics, hashes and logs.
 
 The evidence supports a loss tradeoff in this small training setup. No inspected

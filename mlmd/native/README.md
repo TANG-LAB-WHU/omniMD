@@ -109,7 +109,7 @@ commands execute on visible device 0; use them only when GPU use is authorized.
 On Windows `CUDA_PATH` points to the installed official toolkit, or set the
 process-local `OMNIMD_NVRTC_LIBRARY` to its absolute NVRTC library path. See
 [CUDA.md](CUDA.md) for exact library names and the bounded
-[Linux x86_64/WSL2 acceptance](../LINUX_CUDA_VALIDATION.md). A CUDA
+[Linux x86_64/WSL2 acceptance](../validation/LINUX_CUDA_VALIDATION.md). A CUDA
 failure is an error and poisons the instance; CPU fallback is an explicit new
 CPU request. Small systems may be faster on CPU.
 

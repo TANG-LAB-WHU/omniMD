@@ -132,7 +132,7 @@ so an incompatible writer, truncation or path replacement fails at the OS bounda
 On other platforms, path replacement leaves the run bound to the original opened
 file; a new invocation opens the current path and must match the checkpoint hash.
 Linux/macOS execution was not exercised in this tranche. The later
-[Linux CUDA check](../LINUX_CUDA_VALIDATION.md) verifies a small indexed-to-memory
+[Linux CUDA check](../validation/LINUX_CUDA_VALIDATION.md) verifies a small indexed-to-memory
 training continuation under WSL2; it does not establish platform mutation-race
 coverage. macOS execution remains unvalidated.
 
