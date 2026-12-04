@@ -1,12 +1,12 @@
 name: Docs links
 
+# No paths filter: a link breaks as well when its target is renamed or
+# removed, and the target need not be Markdown.
 on:
   push:
     branches: ["shawn_dev"]
-    paths: ["**/*.md", ".github/workflows/docs-links.yml"]
   pull_request:
     branches: ["shawn_dev"]
-    paths: ["**/*.md", ".github/workflows/docs-links.yml"]
 
 jobs:
   links:
