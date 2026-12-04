@@ -1,8 +1,8 @@
 use omnimd_core::{consts::K_BOLTZMANN, units, DegreesOfFreedom};
 use omnimd_ml_contract::{Evaluation, Frame, ModelMetadata, Potential, Result, Units};
 use omnimd_mlmd::{
-    initialize_velocities, system_from_frame, Checkpoint, Ensemble, EnsembleState, MlipDynamics,
-    VelocityInitialization,
+    advance_replicas, initialize_velocities, prepare_velocities, system_from_frame, Checkpoint,
+    Ensemble, EnsembleState, MlipDynamics, MlipReplicas, VelocityInitialization,
 };
 use omnimd_sim::md::{CSVRThermostat, Thermostat};
 use rand::SeedableRng;
@@ -243,4 +243,285 @@ fn csvr_anisotropic_oscillator_has_thermal_energy_and_configurational_scale() {
         assert!((ratio - 1.).abs() < 0.2);
     }
     assert!(max_effective_drift < 0.001);
+}
+
+/// The oscillator, with forces of 1e300 eV/A from its `from`-th evaluation on.
+struct Blowup {
+    inner: Oscillator,
+    calls: usize,
+    from: usize,
+}
+impl Potential for Blowup {
+    fn metadata(&self) -> &ModelMetadata {
+        self.inner.metadata()
+    }
+    fn eval(&mut self, frame: &Frame) -> Result<Evaluation> {
+        self.calls += 1;
+        let mut evaluation = self.inner.eval(frame)?;
+        if self.calls >= self.from {
+            for force in &mut evaluation.forces {
+                *force = [1e300; 3];
+            }
+        }
+        Ok(evaluation)
+    }
+}
+
+#[test]
+fn a_kinetic_energy_that_overflows_fails_the_step_and_takes_it_back() {
+    let mut system = system_from_frame(&frame(2), &[1.; 2], &[[0.; 3]; 2]).unwrap();
+    initialize_velocities(&mut system, &init(17), false).unwrap();
+    let blowup = Blowup {
+        inner: Oscillator::new(),
+        calls: 0,
+        from: 2,
+    };
+    let mut md = MlipDynamics::new(system, blowup, 0.1).unwrap();
+    let mut state = EnsembleState::new(ensemble(), 0.1).unwrap();
+    let positions = md.frame().positions;
+    let velocities = md.system().particles().velocity.to_vec();
+    let (energy, forces) = (md.evaluation().energy, md.evaluation().forces.clone());
+    let kept = serde_json::to_string(&state).unwrap();
+    // The second kick by forces of 1e300 eV/A overflows the kinetic energy
+    // before the thermostat: an error, where it was a panic.
+    let error = state.advance(&mut md).unwrap_err().to_string();
+    assert!(error.contains("positive finite kinetic energy"), "{error}");
+    assert_eq!(md.frame().positions, positions);
+    assert_eq!(md.system().particles().velocity, &velocities[..]);
+    assert_eq!(md.system().step, 0);
+    assert_eq!(md.evaluation().energy.to_bits(), energy.to_bits());
+    assert_eq!(md.evaluation().forces, forces);
+    assert_eq!(serde_json::to_string(&state).unwrap(), kept);
+}
+
+#[test]
+fn velocities_whose_kinetic_energy_overflows_are_refused_not_a_panic() {
+    let velocities = [[1e200, 0., 0.], [0.; 3]];
+    let mut system = system_from_frame(&frame(2), &[1.; 2], &velocities).unwrap();
+    let error = prepare_velocities(&mut system, false)
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("nonfinite kinetic state"), "{error}");
+    let state = EnsembleState::new(ensemble(), 0.1).unwrap();
+    let error = state.validate_system(&system).unwrap_err().to_string();
+    assert!(error.contains("kinetic energy is not finite"), "{error}");
+}
+
+#[test]
+fn heat_that_overflows_its_sum_leaves_the_state_as_it_was() {
+    // Velocities of 1e150 A/fs: a finite kinetic energy of about 1e302 eV,
+    // about a fifth of which the thermostat takes out in one step: far more
+    // than half an ulp of f64::MAX.
+    let velocities = [[1e150, 0., 0.], [0., 1e150, 0.]];
+    let mut system = system_from_frame(&frame(2), &[1.; 2], &velocities).unwrap();
+    prepare_velocities(&mut system, false).unwrap();
+    let mut md = MlipDynamics::new(system, Oscillator::new(), 0.1).unwrap();
+    let mut state = EnsembleState::new(ensemble(), 0.1).unwrap();
+    state.heat_ev = -f64::MAX;
+    let kept = serde_json::to_string(&state).unwrap();
+    let error = state.advance(&mut md).unwrap_err().to_string();
+    assert!(
+        error.contains("accumulated thermostat heat overflow"),
+        "{error}"
+    );
+    // The state is as it was, random stream and all; the system has stepped,
+    // as EnsembleState::advance documents.
+    assert_eq!(serde_json::to_string(&state).unwrap(), kept);
+    assert_eq!(md.system().step, 1);
+}
+
+/// Changes the charge and the mass of the first particle and the step
+/// counter: more than velocities.
+struct Meddler;
+impl Thermostat for Meddler {
+    fn apply(&mut self, system: &mut omnimd_core::System) {
+        system.particles_mut().charge[0] += 1.;
+        system.particles_mut().mass[0] *= 2.;
+        system.step += 7;
+    }
+}
+
+/// Adds a particle.
+struct Adder;
+impl Thermostat for Adder {
+    fn apply(&mut self, system: &mut omnimd_core::System) {
+        system.add_molecule(omnimd_core::Molecule::new(omnimd_core::Particle::new("H")));
+    }
+}
+
+#[test]
+fn a_thermostat_is_held_to_the_velocities_and_taken_back() {
+    let mut md = dynamics(2);
+    let positions = md.frame().positions;
+    let velocities = md.system().particles().velocity.to_vec();
+    let masses = md.system().particles().mass.to_vec();
+    let charges = md.system().particles().charge.to_vec();
+    let error = md
+        .step_with_thermostat(&mut Meddler)
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("thermostat changed more"), "{error}");
+    assert_eq!(md.frame().positions, positions);
+    assert_eq!(md.system().particles().velocity, &velocities[..]);
+    assert_eq!(md.system().particles().mass, &masses[..]);
+    assert_eq!(md.system().particles().charge, &charges[..]);
+    assert_eq!(md.system().step, 0);
+    // The dynamics goes on as before.
+    md.step().unwrap();
+    assert_eq!(md.system().step, 1);
+}
+
+#[test]
+fn a_thermostat_that_adds_a_particle_fails_every_step_without_a_panic() {
+    let mut md = dynamics(2);
+    let error = md.step_with_thermostat(&mut Adder).unwrap_err().to_string();
+    assert!(error.contains("thermostat changed more"), "{error}");
+    assert_eq!(md.system().size(), 3, "undo cannot take a particle away");
+    let error = md.step().unwrap_err().to_string();
+    assert!(error.contains("number of particles changed"), "{error}");
+}
+
+/// Changes one thing besides the velocities.
+struct Meddle(fn(&mut omnimd_core::System));
+impl Thermostat for Meddle {
+    fn apply(&mut self, system: &mut omnimd_core::System) {
+        (self.0)(system)
+    }
+}
+
+#[test]
+fn each_thing_a_thermostat_must_leave_is_checked_and_put_back() {
+    let cases: [(&str, fn(&mut omnimd_core::System)); 6] = [
+        ("a name", |s| s.particles_mut().name[0] = "O".into()),
+        ("a kind", |s| {
+            s.particles_mut().kind[0] = omnimd_core::ParticleKind(99)
+        }),
+        ("a charge", |s| s.particles_mut().charge[1] = -0.5),
+        ("a mass", |s| s.particles_mut().mass[1] = 3.0),
+        ("the degrees of freedom", |s| {
+            s.simulated_degrees_of_freedom = DegreesOfFreedom::Frozen(3)
+        }),
+        ("the step", |s| s.step += 1),
+    ];
+    for (what, change) in cases {
+        let mut md = dynamics(2);
+        let before = md.system().clone();
+        let positions = md.frame().positions;
+        let error = md
+            .step_with_thermostat(&mut Meddle(change))
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("thermostat changed more"), "{what}: {error}");
+        let after = md.system();
+        let (p, q) = (before.particles(), after.particles());
+        assert_eq!(p.name, q.name, "{what}");
+        assert_eq!(p.kind, q.kind, "{what}");
+        assert_eq!(p.charge, q.charge, "{what}");
+        assert_eq!(p.mass, q.mass, "{what}");
+        assert_eq!(p.velocity, q.velocity, "{what}");
+        assert_eq!(
+            before.simulated_degrees_of_freedom, after.simulated_degrees_of_freedom,
+            "{what}"
+        );
+        assert_eq!(after.step, 0, "{what}");
+        assert_eq!(md.frame().positions, positions, "{what}");
+        md.step().unwrap();
+    }
+}
+
+#[test]
+fn a_thermostat_that_installs_an_interaction_is_refused_and_the_dynamics_stops() {
+    let mut md = dynamics(2);
+    let install = Meddle(|s| {
+        let lj = omnimd_core::LennardJones {
+            sigma: 1.0,
+            epsilon: 0.1,
+        };
+        s.set_pair_potential(
+            ("H", "H"),
+            omnimd_core::PairInteraction::new(Box::new(lj), 2.0),
+        );
+    });
+    let mut install = install;
+    let error = md
+        .step_with_thermostat(&mut install)
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("thermostat changed more"), "{error}");
+    // As documented: the interaction stays, and every later step fails.
+    let error = md.step().unwrap_err().to_string();
+    assert!(error.contains("classical/global potentials"), "{error}");
+}
+
+/// Scales the velocities by 1e200: a finite kinetic energy before, an
+/// infinite one after.
+struct Boost;
+impl Thermostat for Boost {
+    fn apply(&mut self, system: &mut omnimd_core::System) {
+        for velocity in system.particles_mut().velocity {
+            *velocity *= 1e200;
+        }
+    }
+}
+
+#[test]
+fn heat_that_overflows_after_the_thermostat_fails_the_step_and_takes_it_back() {
+    let mut md = dynamics(2);
+    let positions = md.frame().positions;
+    let velocities = md.system().particles().velocity.to_vec();
+    let error = md.step_with_thermostat(&mut Boost).unwrap_err().to_string();
+    assert!(error.contains("nonfinite heat"), "{error}");
+    assert_eq!(md.frame().positions, positions);
+    assert_eq!(md.system().particles().velocity, &velocities[..]);
+    assert_eq!(md.system().step, 0);
+}
+
+#[test]
+fn replicas_check_every_state_before_any_takes_its_step() {
+    let mut calm = system_from_frame(&frame(2), &[1.; 2], &[[0.; 3]; 2]).unwrap();
+    initialize_velocities(&mut calm, &init(17), false).unwrap();
+    let fast = [[1e150, 0., 0.], [0., 1e150, 0.]];
+    let mut hot = system_from_frame(&frame(2), &[1.; 2], &fast).unwrap();
+    prepare_velocities(&mut hot, false).unwrap();
+    let mut md = MlipReplicas::new(vec![calm, hot], Oscillator::new(), 0.1).unwrap();
+    let mut states = vec![
+        EnsembleState::new(ensemble(), 0.1).unwrap(),
+        EnsembleState::new(ensemble(), 0.1).unwrap(),
+    ];
+    states[1].heat_ev = -f64::MAX;
+    let kept: Vec<String> = states
+        .iter()
+        .map(|s| serde_json::to_string(s).unwrap())
+        .collect();
+    let error = advance_replicas(&mut states, &mut md)
+        .unwrap_err()
+        .to_string();
+    assert!(
+        error.contains("replica 1: accumulated thermostat heat overflow"),
+        "{error}"
+    );
+    // No state has taken the step, the first included; the systems have
+    // stepped, as advance_replicas documents.
+    for (state, kept) in states.iter().zip(&kept) {
+        assert_eq!(&serde_json::to_string(state).unwrap(), kept);
+    }
+    assert_eq!(md.view(0).system().step, 1);
+    assert_eq!(md.view(1).system().step, 1);
+}
+
+#[test]
+fn sampled_velocities_that_overflow_are_refused_before_the_rescaling() {
+    // A mass whose reciprocal is not finite: the sampled velocity is not
+    // either, and the rescaling would have summed it with an assertion.
+    for rescale in [true, false] {
+        let mut system = system_from_frame(&frame(2), &[1e-310, 1.], &[[0.; 3]; 2]).unwrap();
+        let settings = VelocityInitialization {
+            rescale_to_temperature: rescale,
+            ..init(17)
+        };
+        let error = initialize_velocities(&mut system, &settings, false)
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("nonfinite kinetic state"), "{error}");
+    }
 }

@@ -561,6 +561,30 @@ impl Potential for Backend {
             _ => frames.iter().map(|frame| self.eval(frame)).collect(),
         }
     }
+    fn truncated(&self) -> &[bool] {
+        match self {
+            Self::DeepMd(model) => model.truncated(),
+            Self::Conditioned(model) => model.truncated(),
+            Self::Native(model) => model.truncated(),
+            #[cfg(feature = "native-cuda")]
+            Self::NativeCuda(model) => model.truncated(),
+            #[cfg(feature = "native-gpu")]
+            Self::NativeGpu(model) => model.truncated(),
+            Self::Members(model) => model.truncated(),
+        }
+    }
+    fn reports_truncation(&self) -> bool {
+        match self {
+            Self::DeepMd(model) => model.reports_truncation(),
+            Self::Conditioned(model) => model.reports_truncation(),
+            Self::Native(model) => model.reports_truncation(),
+            #[cfg(feature = "native-cuda")]
+            Self::NativeCuda(model) => model.reports_truncation(),
+            #[cfg(feature = "native-gpu")]
+            Self::NativeGpu(model) => model.reports_truncation(),
+            Self::Members(model) => model.reports_truncation(),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Default, Deserialize, serde::Serialize)]
@@ -915,6 +939,12 @@ struct Recorder {
     /// The members' disagreement on the sampled frames, in a run with
     /// model deviation.
     deviation: Option<DeviationLog>,
+    /// The kept evaluations (the starting one and one per step) for which
+    /// the model dropped neighbors beyond its `sel`.
+    truncated: u64,
+    /// Whether the model can tell ([`Potential::reports_truncation`]); the
+    /// completed record gives no count when it cannot.
+    reports_truncation: bool,
 }
 
 impl Recorder {
@@ -922,12 +952,14 @@ impl Recorder {
     /// starting state follows with [`Self::sample`]. `input` is the request
     /// the system came from; `extra` are further header entries. `window`
     /// is given in a run with model deviation: its force window, if any.
+    /// `reports_truncation` is the model's [`Potential::reports_truncation`].
     #[allow(clippy::too_many_arguments)]
     fn create(
         output: &Path,
         schedule: &Schedule,
         input: &SystemInput<'_>,
         md: StateView<'_>,
+        reports_truncation: bool,
         state: &EnsembleState,
         hash: &str,
         fixed_parameters: Option<omnimd_mlmd::parameters::FixedParameters>,
@@ -966,7 +998,7 @@ impl Recorder {
         serde_json::to_writer(&mut writer, &header)?;
         writer.write_all(b"\n")?;
         let initial = md.total_energy_ev();
-        Ok(Self {
+        let mut recorder = Self {
             output: output.to_owned(),
             writer,
             hash: hash.to_owned(),
@@ -976,7 +1008,28 @@ impl Recorder {
             max_drift: 0.0,
             max_effective_drift: 0.0,
             deviation: window.map(DeviationLog::new),
-        })
+            truncated: 0,
+            reports_truncation,
+        };
+        recorder.note_truncation(md);
+        Ok(recorder)
+    }
+
+    /// Counts the current evaluation if the model dropped neighbors for it,
+    /// and says so on standard error the first time.
+    fn note_truncation(&mut self, md: StateView<'_>) {
+        if md.truncated() {
+            self.truncated += 1;
+            if self.truncated == 1 {
+                eprintln!(
+                    "omnimd-mlmd: warning: {}: at step {} the model dropped neighbors beyond its \
+                     sel (more neighbors than sel within the cutoff); the trajectory's completed \
+                     record counts such evaluations",
+                    self.output.display(),
+                    md.system().step
+                );
+            }
+        }
     }
 
     /// Writes the frame of the current state. In a run with model deviation
@@ -996,6 +1049,16 @@ impl Recorder {
             (None, None) => None,
             _ => return Err("a run with model deviation has it for every sampled frame".into()),
         };
+        // Only when it happened, so that the records of a run without it are
+        // as they were.
+        let extra = match (md.truncated(), extra) {
+            (false, extra) => extra,
+            (true, extra) => {
+                let mut entries = extra.unwrap_or_else(|| json!({}));
+                entries["neighbors_truncated"] = json!(true);
+                Some(entries)
+            }
+        };
         write_snapshot(&mut self.writer, md, state, extra)
     }
 
@@ -1010,6 +1073,7 @@ impl Recorder {
         state: &EnsembleState,
         deviation: Option<&ModelDeviation>,
     ) -> Result<(), Box<dyn Error>> {
+        self.note_truncation(md);
         let total_energy_ev = md.total_energy_ev();
         self.max_drift = self.max_drift.max((total_energy_ev - self.initial).abs());
         self.max_effective_drift = self.max_effective_drift.max(
@@ -1056,6 +1120,7 @@ impl Recorder {
             "max_absolute_effective_energy_drift_ev":self.max_effective_drift,
             "thermostat_heat_ev":state.heat_ev, "barostat_work_ev":state.barostat_work_ev,
             "barostat_moves":state.barostat_moves, "barostat_refused":state.barostat_refused,
+            "truncated_evaluations":self.reports_truncation.then_some(self.truncated),
             "checkpoint":restart_output
         });
         if let Some(log) = &self.deviation {
@@ -1101,11 +1166,13 @@ fn worker(input: &Path, output: Option<&Path>) -> Result<(), Box<dyn Error>> {
         let frame = md.frame();
         Ok(deviations(md.potential_mut(), &[&frame])?.map(|mut all| all.remove(0)))
     };
+    let reports_truncation = md.potential_mut().reports_truncation();
     let mut recorder = Recorder::create(
         output,
         &schedule,
         &request.system(),
         md.view(),
+        reports_truncation,
         &state,
         &hash,
         fixed_parameters,

@@ -23,7 +23,11 @@ Check off-diagonal strain derivatives when implementing the native backend.
 Backend validates frame, mapping and metadata before compute, checks runtime
 errors after compute, and validates every output shape and value.
 Use `Frame::validate`, `ModelMetadata::validate`, `Frame::type_ids`,
-`Evaluation::validate`. Errors are `Error(String)` with diagnostic context.
+`Evaluation::validate`. A backend that evaluates many frames may validate the
+metadata once with `ModelMetadata::type_keys` (which validates the whole
+metadata and returns its type map's keys) and map each frame with
+`Frame::type_ids_into`, which still validates the frame and gives
+`type_ids`'s result into a kept buffer. Errors are `Error(String)` with diagnostic context.
 The caller must not change a model's ordered type map to fit a frame.
 
 All storage and native math are float64. The FFI double API only guarantees

@@ -1118,12 +1118,27 @@ impl<T: Scalar> GradientNetwork<T> {
         self.tiled && self.tiling.is_some()
     }
 
+    /// Device bytes the kept row groupings hold for the tiles of the first
+    /// layer (partial sums and deltas): none while the tiles are off.
+    pub fn tile_buffer_bytes(&self) -> usize {
+        let len = |buffer: &Option<CudaSlice<T>>| buffer.as_ref().map_or(0, |b| b.len());
+        self.groupings
+            .iter()
+            .map(|g| (len(&g.partial) + len(&g.delta)) * std::mem::size_of::<T>())
+            .sum()
+    }
+
     /// Turns the tiled first layer on or off for
     /// [`Self::forward_gradient_grouped`] and returns whether it is on
     /// afterwards: a network whose first layer does not suit tiles stays
     /// without. It is on by default for float32 networks with a first layer
     /// of at least 65,536 weights.
     pub fn set_tiled(&mut self, on: bool) -> bool {
+        // The groupings hold the tables and buffers of one setting: those
+        // made with the tiles off have no buffers and would stay untiled.
+        if self.tiled != on {
+            self.groupings.clear();
+        }
         self.tiled = on;
         self.tiled()
     }
@@ -1198,12 +1213,14 @@ impl<T: Scalar> GradientNetwork<T> {
             let table = chunks(groups, rows_per_chunk);
             Ok((device.upload(&table)?, table.len() / 3))
         };
-        // Without tiles the chunk tables are not read: one chunk per group.
-        let (forward_rows, backward_rows) = self
-            .tiling
-            .as_ref()
-            .map_or((rows, rows), |t| (t.forward_rows, t.backward_rows));
-        let buffers = match &self.tiling {
+        // The tiling only when the tiles are on: without them the chunk
+        // tables are not read (one chunk per group) and the tile buffers are
+        // not allocated, so a network that could be tiled but is not (every
+        // float64 network, by default) holds no buffer no kernel reads.
+        let tiling = self.tiling.as_ref().filter(|_| self.tiled);
+        let (forward_rows, backward_rows) =
+            tiling.map_or((rows, rows), |t| (t.forward_rows, t.backward_rows));
+        let buffers = match tiling {
             Some(tiling) => {
                 let tiles = self.input.div_ceil(tiling.forward_inputs);
                 let partial = rows * tiles * tiling.width;
@@ -1226,11 +1243,7 @@ impl<T: Scalar> GradientNetwork<T> {
             None => None,
         };
         let (partial, delta) = buffers.map_or((None, None), |(p, d)| (Some(p), Some(d)));
-        let middle = match self
-            .tiling
-            .as_ref()
-            .and_then(|tiling| tiling.pairs.as_ref())
-        {
+        let middle = match tiling.and_then(|tiling| tiling.pairs.as_ref()) {
             Some(_) => Some(tables(2)?),
             None => None,
         };

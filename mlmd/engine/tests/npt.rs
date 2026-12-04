@@ -727,6 +727,9 @@ fn the_cli_runs_npt_writes_pressure_and_restarts_exactly() {
     assert_eq!(completed["kind"], "completed");
     assert_eq!(completed["barostat_moves"], 10);
     assert!(completed["barostat_refused"].as_u64().unwrap() <= 3);
+    // The native CPU model fails rather than drop neighbors, so it can tell:
+    // a count, not null.
+    assert_eq!(completed["truncated_evaluations"], 0);
     // The integrator alone moves the effective energy; over 40 steps of
     // this small model that stays far below the thermal energy.
     assert!(

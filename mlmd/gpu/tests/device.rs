@@ -1706,6 +1706,24 @@ fn grouped_rows_take_the_tiled_first_layer() {
         // Tiles are the default in float32 for first layers this large, and
         // on request in float64.
         assert!(network32.tiled() && !network.tiled(), "{label}");
+        // Without tiles a grouping holds no tile buffer; with them it does,
+        // and turning them off drops it.
+        let (mut v, mut g) = (
+            device.zeros::<f64>(rows).unwrap(),
+            device.zeros::<f64>(rows * input).unwrap(),
+        );
+        let groups = groupings[0];
+        network
+            .forward_gradient_grouped(device, &xd, groups, rows, &mut v, &mut g)
+            .unwrap();
+        assert_eq!(network.tile_buffer_bytes(), 0, "{label}: untiled");
+        assert!(network.set_tiled(true), "{label}");
+        network
+            .forward_gradient_grouped(device, &xd, groups, rows, &mut v, &mut g)
+            .unwrap();
+        assert!(network.tile_buffer_bytes() > 0, "{label}: tiled");
+        assert!(!network.set_tiled(false), "{label}");
+        assert_eq!(network.tile_buffer_bytes(), 0, "{label}: off again");
         assert!(network.set_tiled(true), "{label}");
         let widen = |v: Vec<f32>| v.into_iter().map(f64::from).collect::<Vec<f64>>();
         for groups in groupings {

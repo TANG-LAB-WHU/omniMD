@@ -351,6 +351,11 @@ impl Potential for NativePotential {
         &self.metadata
     }
 
+    /// It fails on a frame with more neighbors than `sel`.
+    fn reports_truncation(&self) -> bool {
+        true
+    }
+
     fn eval(&mut self, frame: &Frame) -> Result<Evaluation> {
         frame.validate()?;
         self.metadata.validate()?;

@@ -306,7 +306,13 @@ fn a_step_that_fails_for_one_system_moves_none() {
     // and the third not yet.
     fail_at.set(calls.get() + 2);
     let error = md.step(&mut plain()).unwrap_err();
-    assert!(error.to_string().contains("injected"), "{error}");
+    assert!(
+        error.to_string().contains("injected")
+            && error
+                .to_string()
+                .contains("the evaluation of replicas 0 to 2"),
+        "{error}"
+    );
     unchanged(&md, &reference, "after a model failure");
     // A thermostat that moves an atom of the third system: the others have
     // had their second kick by then.
@@ -346,6 +352,18 @@ fn a_step_that_fails_for_one_system_moves_none() {
     fail_at.set(calls.get() + 4);
     assert!(md.step(&mut controls).is_err());
     unchanged(&md, &reference, "after a failure on the moved cell");
+    // The model failing on the moved cell of replica 1, the only one moving:
+    // the error names replica 1, which is frame 0 of its batch.
+    let mut second = barostat(true);
+    let mut controls = plain();
+    controls[1].barostat = Some(&mut second);
+    fail_at.set(calls.get() + 4);
+    let error = md.step(&mut controls).unwrap_err().to_string();
+    assert!(
+        error.contains("the evaluation of replica 1 ") && error.contains("injected"),
+        "{error}"
+    );
+    unchanged(&md, &reference, "after a failure on replica 1's moved cell");
 
     // The same controls with nothing failing: what each system does alone.
     let (mut scale, mut accepted, mut refused) = (Scale(0.9), barostat(true), barostat(false));
@@ -740,4 +758,137 @@ fn the_cli_runs_replicas_as_it_runs_each_alone_and_restarts_them() {
     assert!(!again.status.success());
     assert!(String::from_utf8_lossy(&again.stderr).contains("already exists"));
     std::fs::remove_dir_all(directory).unwrap();
+}
+
+/// The native model, reporting the evaluations (counted from 1) it is told
+/// to as having dropped neighbors.
+struct Tagged {
+    model: omnimd_native::NativePotential,
+    calls: usize,
+    at: Vec<usize>,
+    last: Vec<bool>,
+}
+
+impl Potential for Tagged {
+    fn metadata(&self) -> &ModelMetadata {
+        self.model.metadata()
+    }
+    fn eval(&mut self, frame: &Frame) -> Result<Evaluation> {
+        let evaluation = self.model.eval(frame)?;
+        self.calls += 1;
+        self.last = vec![self.at.contains(&self.calls)];
+        Ok(evaluation)
+    }
+    fn eval_batch(&mut self, frames: &[&Frame]) -> Result<Vec<Evaluation>> {
+        let (mut all, mut flags) = (Vec::new(), Vec::new());
+        for frame in frames {
+            all.push(self.eval(frame)?);
+            flags.push(self.last[0]);
+        }
+        self.last = flags;
+        Ok(all)
+    }
+    fn truncated(&self) -> &[bool] {
+        &self.last
+    }
+}
+
+#[test]
+fn a_dropped_neighbor_is_reported_for_the_evaluation_a_step_keeps() {
+    // All periodic, so that any of them can take a cell move.
+    let frames = [water(4, false, 0), water(4, false, 1), water(4, false, 2)];
+    let systems: Vec<omnimd_core::System> = frames
+        .iter()
+        .enumerate()
+        .map(|(index, frame)| thermal_system(frame, 40 + index as u64))
+        .collect();
+    let tagged = |at: Vec<usize>| Tagged {
+        model: native(),
+        calls: 0,
+        at,
+        last: Vec::new(),
+    };
+    let flags = |md: &MlipReplicas<Tagged>| -> Vec<bool> {
+        (0..md.len())
+            .map(|index| md.view(index).truncated())
+            .collect()
+    };
+    let stretch = [[1.002, 0., 0.], [0., 1., 0.], [0., 0., 0.998]];
+    let fixed = |accept: bool| Fixed {
+        deformation: stretch,
+        accept,
+        asked: 0,
+    };
+    // Calls 1 to 3 start the replicas and 4 to 6 are the first step. Each
+    // later step takes five: the replicas' evaluations, then the cell moves
+    // of replicas 1 (refused) and 2 (accepted), which are frames 0 and 1 of
+    // their batch. Step 2: calls 7 to 9, moves 10 and 11; step 3: 12 to 14,
+    // 15 and 16; step 4: 17 to 19, 20 and 21; step 5: 22 to 24, 25 and 26.
+    let mut md = MlipReplicas::new(systems.clone(), tagged(vec![2, 6, 11, 15, 19]), 0.5).unwrap();
+    assert_eq!(flags(&md), [false, true, false], "the start");
+    let mut plain = [
+        Controls::default(),
+        Controls::default(),
+        Controls::default(),
+    ];
+    md.step(&mut plain).unwrap();
+    assert_eq!(flags(&md), [false, false, true], "a step");
+    let expected = [
+        // Only replica 2's accepted move dropped neighbors: it is kept.
+        [false, false, true],
+        // Only replica 1's refused move did: it is not kept.
+        [false, false, false],
+        // Replica 2's step did, its accepted move not: the step's forces
+        // were integrated, so its flag stays.
+        [false, false, true],
+        // Nothing did: the flag goes back.
+        [false, false, false],
+    ];
+    for (step, expected) in (2..).zip(expected) {
+        let (mut refused, mut accepted) = (fixed(false), fixed(true));
+        let mut controls = [
+            Controls::default(),
+            Controls::default(),
+            Controls::default(),
+        ];
+        controls[1].barostat = Some(&mut refused);
+        controls[2].barostat = Some(&mut accepted);
+        let exchanges = md.step(&mut controls).unwrap();
+        assert_eq!(exchanges[0].cell_move, None);
+        assert_eq!(exchanges[1].cell_move, Some(false));
+        assert_eq!(exchanges[2].cell_move, Some(true));
+        assert_eq!(flags(&md), expected, "step {step}");
+    }
+
+    // One system alone: the start is call 1, the steps 2 and 3.
+    let mut alone = MlipDynamics::new(systems[0].clone(), tagged(vec![2]), 0.5).unwrap();
+    assert!(!alone.truncated() && !alone.view().truncated());
+    alone.step().unwrap();
+    assert!(alone.truncated() && alone.view().truncated());
+    alone.step().unwrap();
+    assert!(!alone.truncated());
+    // With a barostat each step takes two calls, the step's and the move's.
+    // Calls 1 start; 2 and 3 are a step with a refused move, 4 and 5 one
+    // with an accepted move, 6 and 7 again, 8 and 9 again.
+    let mut moved = MlipDynamics::new(systems[0].clone(), tagged(vec![3, 5, 6]), 0.5).unwrap();
+    for (accept, expected, case) in [
+        (false, false, "a refused move that dropped neighbors"),
+        (true, true, "an accepted move that dropped neighbors"),
+        (
+            true,
+            true,
+            "a step that dropped neighbors before an accepted move",
+        ),
+        (true, false, "nothing dropped"),
+    ] {
+        let exchange = moved
+            .step_with_controls(None, Some(&mut fixed(accept)))
+            .unwrap();
+        assert_eq!(exchange.cell_move, Some(accept), "{case}");
+        assert_eq!(moved.truncated(), expected, "{case}");
+    }
+    // A backend that reports nothing never truncates.
+    let mut plain_md = MlipDynamics::new(systems[0].clone(), native(), 0.5).unwrap();
+    plain_md.step().unwrap();
+    assert!(!plain_md.truncated());
 }

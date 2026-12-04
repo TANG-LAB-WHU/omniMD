@@ -5,7 +5,7 @@
 use super::{
     Backend, BackendOptions, DeviationInput, DynamicsUnits, Recorder, Schedule, SystemInput,
 };
-use omnimd_ml_contract::Frame;
+use omnimd_ml_contract::{Frame, Potential};
 use omnimd_mlmd::{
     advance_replicas, dataset::FrameReference, Ensemble, MlipReplicas, VelocityInitialization,
 };
@@ -163,12 +163,14 @@ fn worker(input: &Path, directory: &Path) -> Result<()> {
     fs::create_dir(directory)?;
     let count = request.replicas.len();
     let mut recorders = Vec::with_capacity(count);
+    let reports_truncation = md.potential_mut().reports_truncation();
     for (index, replica) in request.replicas.iter().enumerate() {
         recorders.push(Recorder::create(
             &directory.join(format!("{}.jsonl", replica.name)),
             &schedule,
             &replica.system(),
             md.view(index),
+            reports_truncation,
             &states[index],
             &hash,
             None,

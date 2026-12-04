@@ -45,7 +45,13 @@
 //! Unlike the CPU `NativePotential`, which rejects frames with more
 //! neighbors than `sel`, this path selects neighbors like DeePMD-kit 3 (the
 //! nearest `sum(sel)` of any type, then at most `sel[t]` per type);
-//! [`GpuPotential::last_truncated`] reports when that dropped neighbors.
+//! [`GpuPotential::last_truncated`] and [`GpuPotential::truncated_frames`]
+//! report when that dropped neighbors. The search is given the atoms sorted
+//! by type, so candidates at exactly the same distance across the overall
+//! `sum(sel)` cut go to the lower type index, then the frame's order;
+//! `Geometry::selected_neighbors` (used by the environment statistics) takes
+//! the lower frame atom index. Only exact ties between types at that cut can
+//! tell the two apart; which order DeePMD-kit keeps there is not pinned.
 use crate::adaptive_table::{NetTable, TableOptions, TableSpan};
 use crate::{Activation, Descriptor, DescriptorKind, Model, Network, Residual, RADIAL_RESCALE};
 use omnimd_gpu::{
@@ -55,7 +61,7 @@ use omnimd_gpu::{
     ScalarNetwork, CELL_LOOKUP, GROUPED_MAX_GROUPS,
 };
 use omnimd_ml_contract::{
-    Committee, Error, Evaluation, Frame, ModelMetadata, Potential, Result, Units,
+    Committee, Error, Evaluation, Frame, ModelMetadata, Potential, Result, TypeKeys, Units,
 };
 use std::sync::{Arc, OnceLock};
 use std::time::Instant;
@@ -2331,6 +2337,9 @@ impl StageTimes {
 pub struct GpuPotential<P: Scalar> {
     device: Arc<Device>,
     metadata: ModelMetadata,
+    /// The keys of the type map, from the metadata validated once when the
+    /// potential was made (see [`Frame::type_ids_into`]).
+    type_keys: TypeKeys,
     /// Models evaluated together (a committee); one as a rule. The tables
     /// of a descriptor that go by center type hold model `m` at center type
     /// `m * ntypes + type`.
@@ -2408,19 +2417,33 @@ pub struct GpuPotential<P: Scalar> {
     /// Host memory of the sort of the atoms by type, kept between
     /// evaluations.
     sort_scratch: SortScratch,
-    last_truncated: bool,
+    /// For each frame of the last evaluation, whether it dropped neighbors.
+    truncated_frames: Vec<bool>,
     profile: Option<StageTimes>,
 }
 
 /// The atoms of a pass sorted by type (see `GpuPotential::run`): the frame
 /// and the index in it of every atom, its position, its type and, for a
-/// batch, its frame again as the search takes it.
+/// batch, its frame again as the search takes it. With them the vectors of
+/// plain numbers that every pass fills anew: the types of the atoms of each
+/// frame, the atoms of each center type in each frame (`counts`), the first
+/// atom of each center type (`block`), the next free place of each in the
+/// sort (`cursor`), the cell of each frame and the fitting's runs of a
+/// chunk.
 #[derive(Default)]
 struct SortScratch {
     source: Vec<(u32, u32)>,
     positions: Vec<[f64; 3]>,
     sorted_types: Vec<i32>,
     system: Vec<i32>,
+    frame_types: Vec<Vec<i32>>,
+    counts: Vec<usize>,
+    block: Vec<usize>,
+    cursor: Vec<usize>,
+    cells: Vec<Cell>,
+    /// The runs of one fitting net each of a chunk (`(net, first row,
+    /// rows)`), for the fused and grouped fitting paths.
+    groups: Vec<(usize, usize, usize)>,
 }
 
 /// One descriptor of the models on the device: its embedding nets and what
@@ -3462,6 +3485,8 @@ impl<P: Scalar> GpuPotential<P> {
             return Err(Error("a committee needs at least one model".into()));
         };
         let mut metadata = first.validate()?;
+        // Once here, so that no evaluation validates the type map again.
+        let type_keys = metadata.type_keys()?;
         let d = &first.descriptor;
         metadata.backend = match d.descriptor_kind() {
             Some(DescriptorKind::SeE2A) => "native-gpu-se-e2-a".into(),
@@ -3584,6 +3609,7 @@ impl<P: Scalar> GpuPotential<P> {
             .max(1);
         Ok(Self {
             metadata,
+            type_keys,
             models: models.len(),
             sel: d.sel.clone(),
             parts,
@@ -3619,7 +3645,7 @@ impl<P: Scalar> GpuPotential<P> {
             device_sums_centers: None,
             sums_on_device: false,
             sort_scratch: SortScratch::default(),
-            last_truncated: false,
+            truncated_frames: Vec::new(),
             profile: None,
             device,
         })
@@ -3635,11 +3661,19 @@ impl<P: Scalar> GpuPotential<P> {
         &self.device
     }
 
-    /// Whether the last frame had more neighbors than `sel` for some center:
-    /// in the neighbor list, or for a descriptor of a hybrid within its own
-    /// cutoff.
+    /// Whether any frame of the last evaluation (all frames of a batch) had
+    /// more neighbors than `sel` for some center: in the neighbor list, or
+    /// for a descriptor of a hybrid within its own cutoff.
     pub fn last_truncated(&self) -> bool {
-        self.last_truncated
+        self.truncated_frames.iter().any(|&truncated| truncated)
+    }
+
+    /// For each frame of the last evaluation, in its order, whether it had
+    /// more neighbors than `sel` for some center ([`Self::last_truncated`]).
+    /// A batch evaluated again frame by frame (a frame outside the embedding
+    /// tables) keeps every frame's.
+    pub fn truncated_frames(&self) -> &[bool] {
+        &self.truncated_frames
     }
 
     /// Center atoms evaluated per chunk; per-atom device memory (embedding
@@ -3801,6 +3835,35 @@ impl<P: Scalar> GpuPotential<P> {
     /// restores the default.
     pub fn set_device_sums_centers(&mut self, centers: Option<usize>) {
         self.device_sums_centers = centers;
+    }
+
+    /// The fewest atoms of a frame of one periodic system whose neighbor
+    /// search input the device packs, when a number was set (see
+    /// [`omnimd_gpu::NeighborSearch::device_pack_atoms`]). `None` is how a
+    /// potential starts: [`omnimd_gpu::DEVICE_PACK_ATOMS`], or what the
+    /// environment variable `OMNIMD_DEVICE_PACK_ATOMS` held when the
+    /// potential was made. The neighbor list is the same to the last bit
+    /// either way; forces and virials differ in the last bits, as runs do.
+    pub fn device_pack_atoms(&self) -> Option<usize> {
+        self.search.device_pack_atoms()
+    }
+
+    /// Override [`Self::device_pack_atoms`]; `Some(0)` has the device pack
+    /// the input of every frame of one periodic system, `Some(usize::MAX)`
+    /// of none, and `None` restores the default.
+    pub fn set_device_pack_atoms(&mut self, atoms: Option<usize>) {
+        self.search.set_device_pack_atoms(atoms);
+    }
+
+    /// Neighbor searches launched so far.
+    pub fn searches(&self) -> usize {
+        self.search.searches()
+    }
+
+    /// The searches among [`Self::searches`] whose input the device packed
+    /// (see [`Self::device_pack_atoms`]).
+    pub fn device_packs(&self) -> usize {
+        self.search.device_packs()
     }
 
     /// Whether the device formed the sums of the frames of the last pass
@@ -4053,6 +4116,8 @@ impl<P: Scalar> GpuPotential<P> {
             )));
         }
         if frames.is_empty() {
+            // No frame was evaluated, so none was truncated.
+            self.truncated_frames.clear();
             return Ok(Vec::new());
         }
         let device = Arc::clone(&self.device);
@@ -4070,14 +4135,18 @@ impl<P: Scalar> GpuPotential<P> {
         if matches!(result, Ok(None)) {
             if frames.len() > 1 {
                 // Each frame is an evaluation with times of its own: those
-                // of the last are kept.
+                // of the last are kept. Each also has its own truncation,
+                // which is kept for the batch.
                 let mut all = Vec::with_capacity(frames.len());
+                let mut truncated = Vec::with_capacity(frames.len());
                 for (index, frame) in frames.iter().enumerate() {
                     let one = self
                         .evaluate_frames(std::slice::from_ref(frame), members)
                         .map_err(|e| Error(format!("frame {index} of the batch: {e}")))?;
+                    truncated.extend_from_slice(&self.truncated_frames);
                     all.extend(one);
                 }
+                self.truncated_frames = truncated;
                 return Ok(all);
             }
             // Some input was outside the tables: use the exact networks.
@@ -4114,25 +4183,48 @@ impl<P: Scalar> GpuPotential<P> {
             true => Error(format!("frame {index} of the batch: {e}")),
             false => e,
         };
-        let mut frame_types = Vec::with_capacity(frames.len());
+        // Kept between evaluations: what is left in these buffers is
+        // overwritten below before it is read (`counts` is zeroed first), so
+        // they cost no allocation, zero fill or freeing per evaluation. An
+        // error drops them, and the next pass makes them again.
+        let mut scratch = std::mem::take(&mut self.sort_scratch);
+        let SortScratch {
+            source,
+            positions,
+            sorted_types,
+            system,
+            frame_types,
+            counts,
+            block,
+            cursor,
+            cells,
+            groups,
+        } = &mut scratch;
+        if frame_types.len() < frames.len() {
+            frame_types.resize_with(frames.len(), Vec::new);
+        }
+        let frame_types = &mut frame_types[..frames.len()];
         // Atoms of each center type in each frame.
-        let mut counts = vec![0usize; frames.len() * ntypes];
-        for (index, frame) in frames.iter().enumerate() {
-            let types = frame
-                .type_ids(&self.metadata)
+        counts.clear();
+        counts.resize(frames.len() * ntypes, 0);
+        for (index, (frame, types)) in frames.iter().zip(frame_types.iter_mut()).enumerate() {
+            frame
+                .type_ids_into(&self.type_keys, types)
                 .map_err(|e| in_batch(index, e))?;
             let of_frame = &mut counts[index * ntypes..(index + 1) * ntypes];
-            for &t in &types {
+            for &t in types.iter() {
                 of_frame[t as usize] += 1;
             }
-            frame_types.push(types);
         }
+        let counts = &counts[..];
         // First atom of each center type among all atoms of the batch.
-        let mut block = vec![0usize; ntypes + 1];
+        block.clear();
+        block.resize(ntypes + 1, 0);
         for t in 0..ntypes {
             let atoms: usize = counts.iter().skip(t).step_by(ntypes).sum();
             block[t + 1] = block[t] + atoms;
         }
+        let block = &block[..];
         let natoms = block[ntypes];
         if i32::try_from(natoms.saturating_mul(members)).is_err() {
             return Err(Error(format!(
@@ -4141,23 +4233,15 @@ impl<P: Scalar> GpuPotential<P> {
         }
         // All atoms in one list, sorted by type so that each center type is
         // a contiguous block; within a type the frames follow each other and
-        // the atoms of a frame keep their order.
-        let mut cursor = block.clone();
-        // The sort writes every entry (it is a permutation), so what the
-        // last evaluation left in these buffers does no harm; kept, they
-        // cost no allocation, zero fill or freeing per evaluation.
-        let mut scratch = std::mem::take(&mut self.sort_scratch);
-        let SortScratch {
-            source,
-            positions,
-            sorted_types,
-            system,
-        } = &mut scratch;
+        // the atoms of a frame keep their order. The sort writes every entry
+        // (it is a permutation).
+        cursor.clear();
+        cursor.extend_from_slice(block);
         source.resize(natoms, (0, 0));
         positions.resize(natoms, [0.0; 3]);
         sorted_types.resize(natoms, 0);
         system.resize(if batch { natoms } else { 0 }, 0);
-        for (index, (frame, types)) in frames.iter().zip(&frame_types).enumerate() {
+        for (index, (frame, types)) in frames.iter().zip(frame_types.iter()).enumerate() {
             for (atom, &t) in types.iter().enumerate() {
                 let k = cursor[t as usize];
                 cursor[t as usize] += 1;
@@ -4169,10 +4253,13 @@ impl<P: Scalar> GpuPotential<P> {
                 }
             }
         }
-        let cells: Vec<Cell> = frames
-            .iter()
-            .map(|frame| frame.cell.map_or(Cell::Open, Cell::Periodic))
-            .collect();
+        cells.clear();
+        cells.extend(
+            frames
+                .iter()
+                .map(|frame| frame.cell.map_or(Cell::Open, Cell::Periodic)),
+        );
+        let cells = &cells[..];
         let stream = device.stream();
         clock.begin()?;
 
@@ -4755,12 +4842,13 @@ impl<P: Scalar> GpuPotential<P> {
             ) {
                 (FittingPath::Fused, Some(fused), _) => {
                     let x = descriptor.slice(0..rows * features);
-                    let groups: Vec<(usize, usize, usize)> = runs.collect();
+                    groups.clear();
+                    groups.extend(runs);
                     let mut dx = d_descriptor.slice_mut(0..rows * features);
                     fused.forward_gradient_grouped(
                         device,
                         &x,
-                        &groups,
+                        groups,
                         rows,
                         &mut energies,
                         &mut dx,
@@ -4768,12 +4856,13 @@ impl<P: Scalar> GpuPotential<P> {
                 }
                 (FittingPath::Grouped, _, Some(grouped)) => {
                     let x = descriptor.slice(0..rows * features);
-                    let groups: Vec<(usize, usize, usize)> = runs.collect();
+                    groups.clear();
+                    groups.extend(runs);
                     let mut dx = d_descriptor.slice_mut(0..rows * features);
                     grouped.forward_gradient_grouped(
                         device,
                         &x,
-                        &groups,
+                        groups,
                         rows,
                         &mut energies,
                         &mut dx,
@@ -5090,10 +5179,11 @@ impl<P: Scalar> GpuPotential<P> {
             frame_sums_on_host::<P>(layout, shape, read, sum_part, frame_status_part);
         }
         let (cleared, sum_part, frame_status_part) = (&*cleared, &*sum_part, &*frame_status_part);
-        self.last_truncated = false;
+        self.truncated_frames.clear();
         for index in 0..frames.len() {
             let bits = int_at(frame_status_part, index);
-            self.last_truncated |= NeighborList::status(bits).map_err(|e| in_batch(index, e))?;
+            let truncated = NeighborList::status(bits).map_err(|e| in_batch(index, e))?;
+            self.truncated_frames.push(truncated);
         }
         if tabulated && int_at(&cleared[3 * centers..], 0) != 0 {
             self.sort_scratch = scratch;
@@ -5308,6 +5398,14 @@ impl<P: Scalar> Potential for GpuPotential<P> {
     fn eval_batch(&mut self, frames: &[&Frame]) -> Result<Vec<Evaluation>> {
         let all = self.evaluate_frames(frames, 1)?;
         Ok(all.into_iter().flatten().collect())
+    }
+
+    fn truncated(&self) -> &[bool] {
+        &self.truncated_frames
+    }
+
+    fn reports_truncation(&self) -> bool {
+        true
     }
 }
 

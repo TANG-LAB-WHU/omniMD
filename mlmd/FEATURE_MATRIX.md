@@ -127,6 +127,14 @@ an official `input.json` is not a native training request.
   the caller keeps: the GPU runtime writes the forces in place
   (`GpuPotential::evaluate_into`), and the MD loop of one system swaps a
   spare evaluation in ([summary](bench/results/SUMMARY.md)).
+  Later still (2026-12-04) `ModelMetadata::type_keys` and
+  `Frame::type_ids_into` were added: the keys of a type map validated once,
+  and a frame's names mapped into a kept buffer; `Frame::type_ids` keeps
+  its signature and its result. The GPU runtime packs the neighbor search's
+  input on the device when a search holds one periodic system of at least
+  3,072 atoms (a frame alone, or a batch of one frame); batches of two
+  frames or more and open cells keep the host's pack
+  (`OMNIMD_DEVICE_PACK_ATOMS` overrides the threshold).
   On the GPU runtime `batch-eval`, `model-deviation` and `run-replicas` evaluate
   frames in batches; the C API and CPU backends keep single-frame calls. Engine
   dataset v2 and fixed MD now

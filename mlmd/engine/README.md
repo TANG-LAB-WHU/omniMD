@@ -69,7 +69,17 @@ to a native model on `cuda:N`:
   `native-gpu-se-e2-r`, `native-gpu-se-e3` or `native-gpu-hybrid`, according
   to the model's descriptor, and the network precision. Unlike the CPU path, a
   center with more neighbors than `sel` is not an error: neighbors are selected
-  like DeepMD-kit 3.
+  like DeepMD-kit 3. A run reports it: the first time it warns on standard
+  error, each frame record of such an evaluation has `"neighbors_truncated":
+  true`, and the `completed` record counts in `truncated_evaluations` the
+  starting evaluation and the steps whose integrated forces came from such an
+  evaluation (a step with an accepted cell move counts if its own evaluation
+  or the move's dropped neighbors; a refused move's trial evaluation is not
+  counted). The count is 0 on the native CPU and `native-cuda` paths, which
+  fail on such a frame instead, and `null` with the DeePMD-kit C API
+  backends, which may drop neighbors but cannot tell. Only the evaluations
+  that drive the dynamics are checked: in a run with model deviation, the
+  other members' evaluations of the sampled frames are not.
 - `model-deviation` accepts the GPU runtime when every member uses the same
   `cuda:N` with `gpu_runtime`; mixed devices are rejected. Members of one
   architecture with the same options are evaluated together, all members and
