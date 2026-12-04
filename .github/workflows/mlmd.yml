@@ -2,14 +2,14 @@ name: mlmd CI
 
 on:
   push:
-    branches: ["main", "dev", "shawn_dev"]
+    branches: ["shawn_dev"]
     paths:
       - "mlmd/**"
       - "omnimd-core/**"
       - "omnimd-sim/**"
       - ".github/workflows/mlmd.yml"
   pull_request:
-    branches: ["main", "dev", "shawn_dev"]
+    branches: ["shawn_dev"]
     paths:
       - "mlmd/**"
       - "omnimd-core/**"
