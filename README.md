@@ -214,6 +214,23 @@ Desktop's Linux VM on the same card, with the atoms held in place; "tables" are
   rounds it tripped and was changed, and as run it did not trip
   ([summary](mlmd/bench/results/SUMMARY.md#forces-written-into-evaluations-the-caller-keeps-pr-d1-kept-2026-11-27),
   [record](mlmd/bench/results/eval-into-rtx4090-2026-11-27.json)).
+- On 2026-12-04 the second was kept, and PR D stops there, before the pool
+  of threads: when a search holds one periodic system of at least 3,072
+  atoms (not a batch of several frames, not an open cell), the neighbor
+  search's input is now packed on the device by three kernels, with the same neighbor list to
+  the last bit, and the type map is validated once instead of in every
+  evaluation. With tables in float32, the least of 12 rounds on the
+  performance cores, 98,304 water atoms take 17.09 ms against D1's build's
+  18.29 in the same session (6.54% faster, 1,195 µs, against 1,196
+  projected) and 12,288 atoms 2.19 ms against 2.33 (6.30%); no case of the
+  29 (27 on the performance cores, 2 unmasked) is slower beyond its bound.
+  Times of different sessions are not one measure (D1's build took 19.70
+  ms in its own session), so the two PRs' figures are not to be chained.
+  PR D's bars, judged once on the build of both PRs against PR D's base by
+  medians, are met: 1.56 ms less at 98,304 atoms (bar 0.8) and 6.69% less
+  at 12,288 (bar 4%)
+  ([summary](mlmd/bench/results/SUMMARY.md#the-neighbor-searchs-input-packed-on-the-device-pr-d2-kept-pr-ds-bars-met-2026-12-04),
+  [record](mlmd/bench/results/device-pack-rtx4090-2026-12-04.json)).
 - The three-body descriptor se_e3 with the same cutoff and `sel` and embedding
   [10, 20, 40] costs 1.93 ms at 192 atoms and 13.4 ms at 1,536 in float32
   (DeepMD-kit: 27.5 and 209 ms), 9.42 and 70.1 ms in float64, and 833 ms at

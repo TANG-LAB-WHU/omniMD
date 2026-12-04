@@ -212,26 +212,63 @@ impl Frame {
 
     pub fn type_ids(&self, model: &ModelMetadata) -> Result<Vec<i32>> {
         self.validate()?;
-        model.validate()?;
-        // The type map holds element symbols of one or two letters, so a
-        // name is matched by its length and bytes as one integer: no call
-        // to compare strings for every atom. Longer names match nothing.
-        let key = |name: &str| match *name.as_bytes() {
-            [a] => 1 << 16 | u32::from(a),
-            [a, b] => 2 << 16 | u32::from(b) << 8 | u32::from(a),
-            _ => u32::MAX,
-        };
-        let keys: Vec<u32> = model.type_map.iter().map(|s| key(s)).collect();
-        self.species
-            .iter()
-            .map(|name| {
-                let wanted = key(name);
-                keys.iter()
-                    .position(|&k| k == wanted && k != u32::MAX)
-                    .map(|i| i as i32)
-                    .ok_or_else(|| Error(format!("element {name:?} is not in model type map")))
-            })
-            .collect()
+        let keys = model.type_keys()?;
+        let mut types = Vec::with_capacity(self.species.len());
+        keys.map_species(&self.species, &mut types)?;
+        Ok(types)
+    }
+
+    /// What [`Self::type_ids`] returns, written into `types` (its old content
+    /// is replaced), with the keys of a type map validated once beforehand:
+    /// the frame is validated, the model is not. On an error `types` holds
+    /// no meaning.
+    pub fn type_ids_into(&self, keys: &TypeKeys, types: &mut Vec<i32>) -> Result<()> {
+        self.validate()?;
+        keys.map_species(&self.species, types)
+    }
+}
+
+/// The type map of a validated [`ModelMetadata`] in the form that
+/// [`Frame::type_ids_into`] matches species against
+/// ([`ModelMetadata::type_keys`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TypeKeys(Vec<u32>);
+
+/// The type map holds element symbols of one or two letters, so a name is
+/// matched by its length and bytes as one integer: no call to compare
+/// strings for every atom. Longer names match nothing.
+fn species_key(name: &str) -> u32 {
+    match *name.as_bytes() {
+        [a] => 1 << 16 | u32::from(a),
+        [a, b] => 2 << 16 | u32::from(b) << 8 | u32::from(a),
+        _ => u32::MAX,
+    }
+}
+
+impl TypeKeys {
+    fn map_species(&self, species: &[String], types: &mut Vec<i32>) -> Result<()> {
+        types.clear();
+        for name in species {
+            let wanted = species_key(name);
+            let index = self
+                .0
+                .iter()
+                .position(|&k| k == wanted && k != u32::MAX)
+                .ok_or_else(|| Error(format!("element {name:?} is not in model type map")))?;
+            types.push(index as i32);
+        }
+        Ok(())
+    }
+}
+
+impl ModelMetadata {
+    /// The metadata validated, and the keys of its type map for
+    /// [`Frame::type_ids_into`].
+    pub fn type_keys(&self) -> Result<TypeKeys> {
+        self.validate()?;
+        Ok(TypeKeys(
+            self.type_map.iter().map(|s| species_key(s)).collect(),
+        ))
     }
 }
 
@@ -303,6 +340,59 @@ mod tests {
                 assert!(f.validate().is_err(), "{at} {bad}");
             }
         }
+    }
+    #[test]
+    fn keys_validated_once_map_species_as_type_ids_does() {
+        let m = ModelMetadata {
+            type_map: vec!["Ca".into(), "C".into(), "Cl".into(), "O".into()],
+            cutoff: 6.0,
+            backend: "test".into(),
+            precision: "float64".into(),
+            units: Units::EvAngstrom,
+        };
+        let keys = m.type_keys().unwrap();
+        // Old content is replaced, whatever its length.
+        let mut types = vec![7; 9];
+        let message = |r: Result<Vec<i32>>| r.map_err(|e| e.0);
+        for species in [
+            vec!["O", "Cl"],
+            vec!["Ca", "C", "Cl", "O", "C"],
+            vec!["Cl"; 3],
+            vec!["Cal", "C"],
+            vec!["C", "X"],
+            vec!["", "O"],
+        ] {
+            let mut f = frame();
+            f.positions = vec![[0.0; 3]; species.len()];
+            f.species = species.iter().map(|s| s.to_string()).collect();
+            let into = f
+                .type_ids_into(&keys, &mut types)
+                .map(|()| types.clone())
+                .map_err(|e| e.0);
+            assert_eq!(into, message(f.type_ids(&m)), "{species:?}");
+        }
+        // The frame is validated by both, with the same error.
+        let mut f = frame();
+        f.positions[1][2] = f64::NAN;
+        let into = f.type_ids_into(&keys, &mut types).unwrap_err().0;
+        assert_eq!(Err(into), message(f.type_ids(&m)));
+        f.species.pop();
+        f.positions[1][2] = 0.0;
+        assert!(f.type_ids_into(&keys, &mut types).is_err());
+        // A type map that fails validation gives no keys.
+        for bad in [vec![], vec!["O".into(), "O".into()], vec!["Xx".into()]] {
+            let m = ModelMetadata {
+                type_map: bad,
+                ..m.clone()
+            };
+            assert!(m.type_keys().is_err());
+            assert!(frame().type_ids(&m).is_err());
+        }
+        let m = ModelMetadata {
+            cutoff: f64::NAN,
+            ..m.clone()
+        };
+        assert!(m.type_keys().is_err());
     }
     /// Energy = its offset plus the first coordinate; counts its calls.
     struct Shifted {
