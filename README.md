@@ -487,13 +487,14 @@ documented native tanh subset; it does not reproduce the full DeepMD training st
 
 ## Documentation, verification and licensing
 
+- [Documentation index](mlmd/README.md): every document of the MLIP workspace, by topic.
 - [Shared contract](mlmd/CONTRACT.md), [data formats](mlmd/engine/DATA.md),
   [minimization](mlmd/engine/MINIMIZATION.md), [MD runner](mlmd/engine/README.md).
 - [Native models](mlmd/native/README.md), [conversion](mlmd/native/CONVERSION.md),
   [frozen graph scope](mlmd/native/FROZEN.md), [readout training](mlmd/native/TRAINING.md),
   [full supported-network training](mlmd/native/FULL_TRAINING.md).
 - [Validation and its limits](mlmd/validation/VALIDATION.md), [roadmap](ROADMAP.md),
-  [publication scope and procedure](mlmd/archive/RELEASE.md).
+  [publication history to 2026-10-16](mlmd/archive/RELEASE.md).
 - [MIT license](LICENSE), [third-party notices](mlmd/THIRD_PARTY_NOTICES.md).
   DeepMD-derived topology profiles retain separate LGPL notices/licenses.
 
