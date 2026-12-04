@@ -3827,8 +3827,8 @@ impl<P: Scalar> GpuPotential<P> {
     /// [`omnimd_gpu::NeighborSearch::device_pack_atoms`]). `None` is how a
     /// potential starts: [`omnimd_gpu::DEVICE_PACK_ATOMS`], or what the
     /// environment variable `OMNIMD_DEVICE_PACK_ATOMS` held when the
-    /// potential was made. The results are the same to the last bit either
-    /// way.
+    /// potential was made. The neighbor list is the same to the last bit
+    /// either way; forces and virials differ in the last bits, as runs do.
     pub fn device_pack_atoms(&self) -> Option<usize> {
         self.search.device_pack_atoms()
     }
