@@ -72,7 +72,6 @@ use crate::{Matrix3, Vector3D};
 /// # Example
 ///
 /// ```
-/// # use std::f64;
 /// use omnimd_core::energy::Potential;
 ///
 /// /// An hard sphere potential
