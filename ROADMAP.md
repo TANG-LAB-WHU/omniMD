@@ -482,12 +482,23 @@ Tests and CI:
   runs ignored tests, among them the only NPT check of an interacting
   crystal.
 
+Found later, during PR D2 (2026-12-04): compute-sanitizer's initcheck on
+the bench at 12,288 water atoms in float64 reports 1,032 errors in total
+(uninitialized global reads in `se_e2_a_descriptor_f64` and one on a
+cudaMemcpy source), and the tool skipped 10,652,672 more when its error
+buffer overflowed, on D1's build (ec2f806) as on D2's. Small frames match
+the CPU in the parity tests, and at 12,288 and 98,304 atoms the base and
+D2's builds agree within 64 ulp; but both run the same descriptor kernel,
+and no check compares this case with the CPU. These may be reads of
+padding whose values are not used; that is not shown.
+
 Plan: the MD-path bugs, `settle`, the thermostat check and the comment at
 units.rs:16 in one PR; the truncation report, the batch flag and the float64
 tile buffers in another, after which a later A/B rebuilds its base build,
-since the evaluator changes; the int products and the tie rule with the PR
-that packs the search's input on the device; the tests and CI items in PRs
-of their own. The eV and Boltzmann constants wait for a reference comparison
+since the evaluator changes; the int products and the tie rule in a PR of
+their own after PR D2 (D2 packs the search's input on the device and did not
+take them); the descriptor's initcheck reads looked into apart; the tests and
+CI items in PRs of their own. The eV and Boltzmann constants wait for a reference comparison
 that needs them.
 
 ## Publication gate
