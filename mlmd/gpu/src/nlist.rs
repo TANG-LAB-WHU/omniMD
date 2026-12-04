@@ -1390,7 +1390,7 @@ const MAX_WARPS_PER_CENTER: usize = 16;
 
 /// The fewest atoms of one periodic system whose search input the device
 /// packs by default (see [`NeighborSearch::device_pack_atoms`]).
-pub const DEVICE_PACK_ATOMS: usize = usize::MAX;
+pub const DEVICE_PACK_ATOMS: usize = 3072;
 
 /// The environment variable that sets another default for the searches a
 /// process makes.
