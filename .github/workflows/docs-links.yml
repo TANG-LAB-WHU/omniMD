@@ -1,0 +1,46 @@
+name: Docs links
+
+on:
+  push:
+    branches: ["shawn_dev"]
+    paths: ["**/*.md", ".github/workflows/docs-links.yml"]
+  pull_request:
+    branches: ["shawn_dev"]
+    paths: ["**/*.md", ".github/workflows/docs-links.yml"]
+
+jobs:
+  links:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check relative Markdown links
+        run: |
+          python3 -I - . <<'EOF'
+          import os, re, subprocess, sys
+          root = sys.argv[1]
+          files = subprocess.run(["git", "-C", root, "ls-files"], capture_output=True, text=True, check=True).stdout.splitlines()
+          tracked = set(files); dirs = set()
+          for f in files:
+              p = os.path.dirname(f)
+              while p:
+                  dirs.add(p); p = os.path.dirname(p)
+          link = re.compile(r"\]\(([^)\s#]+)")
+          bad = n = 0
+          for f in files:
+              if not f.endswith(".md"):
+                  continue
+              with open(os.path.join(root, f), encoding="utf-8") as fh:
+                  for i, line in enumerate(fh, 1):
+                      for t in link.findall(line):
+                          if re.match(r"^[A-Za-z][A-Za-z0-9+.-]*:", t):
+                              continue
+                          n += 1
+                          p = os.path.normpath(os.path.join(os.path.dirname(f), t)).replace(os.sep, "/")
+                          if p in tracked or p in dirs:
+                              continue
+                          if "." not in t and "/" not in t:   # math such as ](D_i in mlmd/native/README.md
+                              continue
+                          print(f"{f}:{i}: broken link {t}"); bad += 1
+          print(f"{n} relative links checked, {bad} broken")
+          sys.exit(1 if bad else 0)
+          EOF

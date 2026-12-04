@@ -56,6 +56,13 @@ jobs:
           cargo build --locked --manifest-path $MLMD_MANIFEST
           -p omnimd-mlmd -p omnimd-native
           --features omnimd-mlmd/native-cuda,omnimd-native/cuda --bins
+      # The same features' tests, compiled only: the runner has no GPU.
+      - name: Compile CUDA-feature tests (no GPU)
+        shell: bash
+        run: >
+          cargo test --locked --no-run --manifest-path $MLMD_MANIFEST
+          -p omnimd-native -p omnimd-mlmd
+          --features omnimd-mlmd/native-cuda,omnimd-native/cuda
       # The omnimd-gpu path, including the engine built against it: device
       # tests skip without a driver, host-side tests (shapes, binning, cache
       # keys, request validation) still run.
