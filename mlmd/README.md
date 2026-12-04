@@ -2,7 +2,7 @@
 
 `mlmd/` is the MLIP workspace: the shared contract (`contract/`), the official
 DeepMD C API backend (`deepmd/`), the engine and its command line (`engine/`),
-the CUDA runtime (`gpu/`), native se_e2_a models and their trainers
+the CUDA runtime (`gpu/`), native models and their trainers
 (`native/`) and the throughput benchmark (`bench/`). The repository root holds
 the legacy classical engine; see [Outside mlmd](#outside-mlmd).
 
@@ -45,7 +45,7 @@ the legacy classical engine; see [Outside mlmd](#outside-mlmd).
 | | GPU runtime (`omnimd-native/gpu`; engine `native-gpu`) | Bounded CUDA path (`omnimd-native/cuda`; engine `native-cuda`) |
 | --- | --- | --- |
 | Documents | [gpu/README.md](gpu/README.md), [native/GPU_TRAINING.md](native/GPU_TRAINING.md) | [native/CUDA.md](native/CUDA.md), [native/CUDA_FULL_TRAINING.md](native/CUDA_FULL_TRAINING.md) and the specs below |
-| Getting started | step 28 | steps 7, 10, 13, 15 to 19 and 21 to 27 |
+| Getting started | step 28 | step 7 and the CUDA options among steps 10 to 27 |
 
 ## Bounded CUDA trainer specs
 

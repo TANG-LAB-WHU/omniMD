@@ -1478,7 +1478,7 @@ does not change that conclusion.
 ## 28. Run se_e2_a on the GPU runtime and compute dataset statistics
 
 This step uses the `omnimd-gpu` runtime, which is separate from the bounded
-`cuda` feature of steps 7, 10, 13, 15 to 19 and 21 to 27. It covers inference of a native se_e2_a
+`cuda` feature of steps 7 and 13 to 27. It covers inference of a native se_e2_a
 model with any network size, standalone or behind the engine's dynamics,
 minimization, batch evaluation and model deviation, and a trainer and a
 label test of their own (below). The `train-native` trainers do not use it.
