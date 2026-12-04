@@ -273,8 +273,8 @@
    "bytes": 5351
   },
   "run/prd/d2/docs-review/applied.txt": {
-   "sha256": "b84191033817e74649d4477a93827215456b92506a2125aced24aa15373bb255",
-   "bytes": 248
+   "sha256": "89a5e42021fb10ed6daa7eb35f6b0369a05635f7989476f26eecdc0fdf219c9c",
+   "bytes": 521
   },
   "run/prd/d2/docs-review/docs-check-result.json": {
    "sha256": "f0a9f9cfa15c23ab4d0f59501db713aa117489b53c822948db29256fcfdf463b",
@@ -283,6 +283,14 @@
   "run/prd/d2/docs-review/docs-check.js": {
    "sha256": "88154ba76aea540df7800b0e64b7be52963f9b0f98a3c4c0adc84bb00d8d9e25",
    "bytes": 4309
+  },
+  "run/prd/d2/docs-review/docs-fix-check-result.json": {
+   "sha256": "2b876c5a8797a3859edd16a9afc0b1045ad240e3e4fb16f4ff8d4ce19a1e99a1",
+   "bytes": 12640
+  },
+  "run/prd/d2/docs-review/docs-fix-check.js": {
+   "sha256": "c9964da7f0a0cac279ab97fb7b0b5d3bfbfe8b0ab5a6fe7d4d3ab8e789d6456c",
+   "bytes": 2757
   }
  },
  "files": {
@@ -991,7 +999,7 @@
   },
   "notes": {
    "file": "run/prd/d2/d2-notes.md",
-   "sha256": "2000a56b629dd2ef014f7f4a78e09dedcf99f28110730bd2ee9a5c6832e96394",
+   "sha256": "6a619049cbee4978a4c2a7e03bcb1bf789170e06f8ae97e83cdf195156fbe620",
    "lines": [
     "# D2 notes (PR D candidate (c) with (d)), 2026-12-04",
     "",
@@ -1008,7 +1016,7 @@
     "- (c): for a frame of one periodic system named by no list, of at least T atoms, the neighbor search's input (the",
     "  atoms' cells, the cells' starts and the packed words) is made on the device by three kernels in their own module,",
     "  `pack_place`, `pack_starts` and `pack_cells` (mlmd/gpu/src/nlist.rs), from the positions copied up once. Other",
-    "  frames (batches, open cells, named systems, fewer atoms) keep the host's pack. The neighbor list is the same to",
+    "  frames (batches of two frames or more, open cells, named systems, fewer atoms) keep the host's pack. The neighbor list is the same to",
     "  the last bit either way (items 10 to 16 of amendment 7).",
     "- T = 3,072 atoms (`DEVICE_PACK_ATOMS`, nlist.rs:1393), set by the threshold session as amendment 7 items 23 to 26",
     "  ask, recorded in amendment 8. `OMNIMD_DEVICE_PACK_ATOMS` overrides it when a potential is made; the bench takes",
@@ -1085,15 +1093,17 @@
     "The reading's drift lines divide each round's mean by the least run of the case over all three builds. B is faster",
     "at 24 of the 27 P-cores cases (by far the most at w3072 to w98304) and at both unmasked cases, so A's and C's lines",
     "include B's saving: they read about +2% on the P-cores and +7% unmasked (only the two large cases) against B's",
-    "+0.6% to +1.1% and +0.1% to +1.0%. Read within a build, no column trends: from the mean of the first six rounds to",
-    "that of the last six, A moves +2.14% to +2.28%, B +0.68% to +0.79% and C +2.18% to +2.25%; the P-cores session (about 51 minutes) shows no drift of the size D1's",
+    "+0.6% to +1.1% and +0.1% to +1.0%. Read within a build on the P-cores, no column trends: from the mean of the first six rounds to",
+    "that of the last six, A moves +2.14% to +2.28%, B +0.68% to +0.79% and C +2.18% to +2.25% (unmasked, two cases: A +7.34% to +7.84%,",
+    "B +0.33% to +0.49%, C +7.29% to +7.57%); the P-cores session (about 51 minutes) shows no drift of the size D1's",
     "showed. The table decides nothing.",
     "",
     "## Checks of the final build (amendment 7 item 26)",
     "",
     "- Suites: t1 250, t2 94, t3 219, t4 219, t5 94 passed, none failed; fmt clean; the GPU suite with",
-    "  `OMNIMD_DEVICE_PACK_ATOMS=0` (its default threshold of 0 has a search of one periodic system named by no list pack on",
-    "  the device; batches, named systems and tests that set their own threshold still pack on the host), 219 passed.",
+    "  `OMNIMD_DEVICE_PACK_ATOMS=0` (with the variable at 0 a search's default threshold is 0, so every search of one periodic",
+    "  system named by no list packs on the device; batches of two frames or more, open cells and named systems still",
+    "  pack on the host, and tests that set their own threshold follow it), 219 passed.",
     "- The planted errors of item 17 (m1, m2; and m3, recorded without a condition) were all caught.",
     "- PTX: the base's 76 kernels identical to run/prev-ec2f806's; only the three pack kernels are new.",
     "- Sanitizer: memcheck 0 errors (the tests, the bench with and without the device pack, the host's path); initcheck",
@@ -1115,11 +1125,11 @@
     "",
     "- One machine and one card (an i9-14900K, an RTX 4090), the host held to its performance cores but for the unmasked",
     "  session.",
-    "- The MD loop was not timed; the A/B times the bench's plain path (one frame by one model; the w*, hap0, h169 and",
-    "  h224 cases) and its `--bench-batches` path (the s-* cases).",
-    "- Batches of two frames or more, open cells and named systems keep the host's pack. No batch case in the A/B is",
-    "  slower beyond its bound; three read faster beyond it: s-hap88 x12 -1.67% (bound 1.00%), s-ser88 x4 -1.44% (1.00%)",
-    "  and s-w192 x4 -1.61% (1.19%). Why is not shown. Open cells and named systems were not timed as cases of their own.",
+    "- The MD loop was not timed; the A/B times the bench's plain path (one frame by one model; the w*, hap0, h169, h224",
+    "  and s-w1536 cases, the last without --profile) and its `--bench-batches` path (the other s-* cases).",
+    "- Batches of two frames or more, open cells and named systems keep the host's pack. No `--bench-batches` case is",
+    "  slower beyond its bound; four read faster beyond it: s-hap88 x1 -1.23% (bound 1.00%), s-hap88 x12 -1.67% (1.00%),",
+    "  s-ser88 x4 -1.44% (1.00%) and s-w192 x4 -1.61% (1.19%). Why is not shown. Open cells and named systems were not timed as cases of their own.",
     "- Times of different sessions are not one measure: D1's build took 18,285.74 µs at 98,304 atoms here and 19,697.18",
     "  µs in D1's session of 2026-11-27.",
     "- Builds here are not byte-reproducible: the same source rebuilt gives other bytes. The records name the files",

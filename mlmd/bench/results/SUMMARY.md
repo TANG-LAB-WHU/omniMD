@@ -82,16 +82,18 @@ folder's `run/prd/d2/rule3-review/`) found:
 - `issue.neighbors`, 0.5 to 1.3 µs more on frames of 88 to 224 atoms,
   which do not pack, and `device.neighbors` 0.45 µs more at hap0 (least
   19.46 to 19.91 µs). For these frames the search adds only a threshold
-  lookup and two counters on the host, and its kernel is unchanged; the
-  cause is not known. `host_prepare` falls by about
+  lookup, three matches (one on the cell, two on the plan) and two counter
+  increments on the host, with no copy, launch or allocation, and its
+  kernel is unchanged; the cause is not known. `host_prepare` falls by about
   0.8 to 1.1 µs on the same frames, as (d) no longer validates the
   metadata or allocates the sort's vectors in every evaluation; the timed
   evaluations of those cases are within their bounds.
 These decide nothing.
 
 **Checks of the final build.** The suites in both profiles passed, and so
-did the GPU suite with `OMNIMD_DEVICE_PACK_ATOMS=0`, which has every search
-of one periodic system named by no list pack on the device; the planted
+did the GPU suite with `OMNIMD_DEVICE_PACK_ATOMS=0`, under which every search
+of one periodic system named by no list packs on the device unless its test
+sets its own threshold; the planted
 errors of item 17 were caught; only the three pack kernels are new in the
 PTX; memcheck, initcheck and racecheck found nothing in D2's code, and the
 racecheck control was caught. initcheck on the bench (12,288 water atoms,

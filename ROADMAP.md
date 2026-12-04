@@ -423,7 +423,7 @@ does not hold, and a changed number of particles fails every later step
 instead of panicking; units.rs:16 gives the internal energy unit as 1e4
 kJ/mol.
 
-Fixed in the GPU evaluator (PR `fix/gpu-eval-audit`, stacked on #49): the
+Fixed in the GPU evaluator (#51): the
 `Potential` trait carries a per-frame flag for neighbors dropped beyond
 `sel`, which the GPU runtime sets for every frame of a batch, the fallback
 from the embedding tables included, and says whether a backend can tell
@@ -471,18 +471,17 @@ Tests and CI:
 
 Found later, during PR D2 (2026-12-04): compute-sanitizer's initcheck on
 the bench at 12,288 water atoms in float64 reports 1,032 errors in total
-(uninitialized global reads in `se_e2_a_descriptor_f64` and one on a
-cudaMemcpy source), and the tool skipped 10,652,672 more when its error
+(the printed ones are uninitialized global reads in `se_e2_a_descriptor_f64`
+and one on a cudaMemcpy source), and the tool skipped 10,652,672 more when its error
 buffer overflowed, on D1's build (ec2f806) as on D2's. Small frames match
 the CPU in the parity tests, and at 12,288 and 98,304 atoms the base and
 D2's builds agree within 64 ulp; but both run the same descriptor kernel,
 and no check compares this case with the CPU. These may be reads of
 padding whose values are not used; that is not shown.
 
-Plan: the MD-path fixes (#49) and the evaluator's (`fix/gpu-eval-audit`)
-merge after D2, which packs the search's input on the device (merged on
-2026-12-04 as #52); a later A/B rebuilds its base build, since the
-evaluator changes. The int products follow in a PR of their own, since
+Plan: the MD-path fixes (#49) and the evaluator's (#51) merged on
+2026-12-04, after D2, which packs the search's input on the device (#52); a
+later A/B rebuilds its base build, since the evaluator changed. The int products follow in a PR of their own, since
 they touch the search D2 changed. The descriptor's
 initcheck reads are looked into apart. The tests and CI items go in PRs of
 their own; the CI for omnimd-sim and omnimd-core on shawn_dev comes with
