@@ -253,10 +253,13 @@ __device__ void descriptor_impl(const E* env, const P* g, const int* slot_type,
     long long center = (long long)model * count + i;
     const E inv_slots = (E)(1.0 / slots);
     if (!rows) {
+        // Only the rows of neighbors: the environment kernel writes none for
+        // an empty slot, and the sums below read `near` for neighbors only.
         const E* stored = env + (long long)i * slots * 4;
-        for (int e = threadIdx.x; e < 4 * slots; e += blockDim.x) near[e] = stored[e];
-        count_neighbors(index + (long long)(first + i) * slots, slot_type, slot_local, sel,
-                        slots, ntypes, filled);
+        const int* own = index + (long long)(first + i) * slots;
+        for (int e = threadIdx.x; e < 4 * slots; e += blockDim.x)
+            if (own[e >> 2] >= 0) near[e] = stored[e];
+        count_neighbors(own, slot_type, slot_local, sel, slots, ntypes, filled);
         if (TABLES) {
             // An empty slot has no row: its net is -1, and nothing reads
             // its piece.
@@ -4290,8 +4293,20 @@ impl<P: Scalar> GpuPotential<P> {
                 returned + partial_words + 9 * centers + status_words + energy_words,
             )?
         };
+        // Every word that is copied back starts cleared: the forces and the
+        // flags have to, and the rest then holds no stale bytes where no
+        // kernel writes (the pad after an odd count of ints or float32s, and
+        // with the sums on the host the device's sums and partial sums,
+        // which nothing writes there).
+        let sums_on_device = centers >= self.device_sums_centers.unwrap_or(DEVICE_SUMS_CENTERS);
+        let copied = match sums_on_device {
+            true => returned,
+            false => results.len(),
+        };
+        stream
+            .memset_zeros(&mut results.slice_mut(..copied))
+            .map_err(copy_error)?;
         let (mut cleared, mut rest) = results.split_at_mut(cleared_words);
-        stream.memset_zeros(&mut cleared).map_err(copy_error)?;
         let (mut force_words, mut flag_words) = cleared.split_at_mut(3 * centers);
         let (mut sum_part, mut rest) = rest.split_at_mut(sum_words);
         let (mut frame_status_part, mut rest) = rest.split_at_mut(frame_status_words);
@@ -4472,7 +4487,9 @@ impl<P: Scalar> GpuPotential<P> {
                 false => all_rows * part.width,
             };
             // SAFETY: each element a chunk reads was written earlier in the
-            // same chunk.
+            // same chunk. (`env` holds no rows of empty slots in an
+            // evaluation, and the descriptor and backward kernels read the
+            // rows of neighbors only.)
             works.push(unsafe {
                 Work {
                     env: match angular {
@@ -5121,7 +5138,7 @@ impl<P: Scalar> GpuPotential<P> {
             chunks.len(),
             natoms,
         ];
-        self.sums_on_device = centers >= self.device_sums_centers.unwrap_or(DEVICE_SUMS_CENTERS);
+        self.sums_on_device = sums_on_device;
         let on_host = match self.sums_on_device {
             false => Some(layout),
             true => {
@@ -5163,10 +5180,6 @@ impl<P: Scalar> GpuPotential<P> {
                 .map_err(launch_error("frame sums"))?;
         }
 
-        let copied = match on_host {
-            Some(_) => results.len(),
-            None => returned,
-        };
         let words = device.download_into(&results.slice(..copied), &mut self.results_host)?;
         clock.lap(|t| &mut t.download)?;
         let (words, kept) = words.split_at_mut(returned);

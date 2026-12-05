@@ -457,33 +457,36 @@ Tests and CI:
   device test returns on cuBLAS older than 12.5
   (mlmd/gpu/tests/device.rs:1177), and four grouped checks of gpu_parity.rs
   compare the same path twice when the grouped products are missing.
-- omnimd-sim's and omnimd-core's own tests run in no job on shawn_dev:
-  rust.yml and rust-ubuntu-24.yml trigger on main and dev only. By
-  rustfmt's defaults their format check would also fail on code changed
-  since (inferred, not run).
-- No job compiles the 39 tests behind the cuda features or the kernels'
-  CUDA sources. No test runs `omnimd-native-gpu-eval` or pins the merged
+- omnimd-core's, omnimd-sim's, omnimd-input's and the root crate's tests
+  run on shawn_dev in root-tests.yml (#56); no job checks their format.
+- The tests behind the cuda features are compiled, not run, in mlmd.yml
+  (#55); no job compiles the kernels' CUDA sources. No test runs `omnimd-native-gpu-eval` or pins the merged
   choices (576 centers for the device sums, the lanes of #45 and #46).
   `download_into`'s arm for a buffer of another context runs in no test.
   The mlmd clippy job is advisory and lints default features only. No job
   runs ignored tests, among them the only NPT check of an interacting
   crystal.
 
-Found later, during PR D2 (2026-12-04): compute-sanitizer's initcheck on
-the bench at 12,288 water atoms in float64 reports 1,032 errors in total
-(the printed ones are uninitialized global reads in `se_e2_a_descriptor_f64`
-and one on a cudaMemcpy source), and the tool skipped 10,652,672 more when its error
-buffer overflowed, on D1's build (ec2f806) as on D2's. Small frames match
-the CPU in the parity tests, and at 12,288 and 98,304 atoms the base and
-D2's builds agree within 64 ulp; but both run the same descriptor kernel,
-and no check compares this case with the CPU. These may be reads of
-padding whose values are not used; that is not shown.
+Found during PR D2 (2026-12-04) and fixed after it: compute-sanitizer's
+initcheck on the evaluator reported uninitialized reads in every se_e2_a
+descriptor kernel and on the copy of the results back to the host. Traced,
+none reached an output: the descriptor copied the environment rows of
+empty slots, which the environment kernel does not write, into shared
+memory and read only the neighbors' rows; the copy back took the pad after
+an odd count of ints or float32s and, with the sums on the host, the device's
+unwritten sums. The descriptor now copies the rows of neighbors only, and
+every word copied back is cleared first. An unfiltered initcheck over
+twelve cases (float32 and float64, tables stored and looked up, the exact
+nets, a four-model committee, both sums paths, an odd atom count, a hybrid
+and a batch of three frames) reports none; energies and virials are those
+of the build before to the bit wherever that build repeats its own, and
+forces stay within its own run-to-run spread (their sums are atomic).
 
 Plan: the MD-path fixes (#49) and the evaluator's (#51) merged on
 2026-12-04, after D2, which packs the search's input on the device (#52); a
 later A/B rebuilds its base build, since the evaluator changed. The int products follow in a PR of their own, since
 they touch the search D2 changed. The descriptor's
-initcheck reads are looked into apart. The tests and CI items go in PRs of
+initcheck reads are fixed (see above). The tests and CI items go in PRs of
 their own; the CI for omnimd-sim and omnimd-core on shawn_dev comes with
 the repository's reorganization. The eV and Boltzmann constants wait for a
 reference comparison
