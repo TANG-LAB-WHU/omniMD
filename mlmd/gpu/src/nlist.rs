@@ -1406,8 +1406,9 @@ fn check_atoms(natoms: usize) -> Result<()> {
 }
 
 /// Whether the cell grids of a search fit the kernels' 32-bit indices: the
-/// cells of a system start at `natoms` plus the cells of the systems before
-/// it in one int array, which ends one entry after the last cell.
+/// kernels take the cells of all grids, and the cells of the systems before
+/// each, as ints, and index one entry past a grid's last cell. Counting the
+/// atoms in as well makes the bound conservative, by at most `natoms`.
 fn check_cells(natoms: usize, cells: usize) -> Result<()> {
     if natoms
         .checked_add(cells)
