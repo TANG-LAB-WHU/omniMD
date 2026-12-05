@@ -436,8 +436,18 @@ gpu_model.rs. Still open there: the other members' evaluations in a run with
 model deviation are not checked for dropped neighbors.
 
 Risks:
-- The kernels' int products `3*i` (gpu_model.rs:376, and the search's cell
-  lookup) overflow past 715,827,882 atoms.
+- The evaluation kernels index with 32-bit ints. The search and every
+  pass of an evaluation take at most `MAX_ATOMS` = 715,827,882 atoms
+  (`3 * i` must fit), atoms times models within i32::MAX, atoms plus cells
+  of all grids within i32::MAX (conservative: the cells alone must fit),
+  and a frame-sums layout within i32::MAX entries. Larger batches fail
+  with an error instead of overflowing; cuBLAS's dimensions and batch
+  counts were checked already. Only the bounds' functions are tested, not
+  that each entry calls them. Not audited or not bounded: the trainer's
+  kernels (among them the int rows table that `slot_row` reads in
+  training), and se_e3's `f * n` past 46,341 neighbors of one atom (a
+  model-shape limit). Widening the kernels' products to 64 bits waits for
+  a kernel change that is timed anyway.
 - Exact ties across types at the search's overall `sum(sel)` cut go to the
   lower type index on the GPU (gpu_model.rs:4196) and to the lower atom
   index of the frame in `Geometry::selected_neighbors`. The CPU potential
@@ -475,17 +485,18 @@ empty slots, which the environment kernel does not write, into shared
 memory and read only the neighbors' rows; the copy back took the pad after
 an odd count of ints or float32s and, with the sums on the host, the device's
 unwritten sums. The descriptor now copies the rows of neighbors only, and
-every word copied back is cleared first. An unfiltered initcheck over
-twelve cases (float32 and float64, tables stored and looked up, the exact
-nets, a four-model committee, both sums paths, an odd atom count, a hybrid
-and a batch of three frames) reports none; energies and virials are those
+every word copied back is cleared first (#57). An unfiltered initcheck over
+nineteen cases (se_e2_a, se_e2_r, se_e3 and both hybrids; float32 and
+float64, tables stored and looked up, the exact nets, a four-model
+committee, both sums paths, an odd atom count and a batch of three frames)
+reports none; energies and virials are those
 of the build before to the bit wherever that build repeats its own, and
 forces stay within its own run-to-run spread (their sums are atomic).
 
 Plan: the MD-path fixes (#49) and the evaluator's (#51) merged on
 2026-12-04, after D2, which packs the search's input on the device (#52); a
-later A/B rebuilds its base build, since the evaluator changed. The int products follow in a PR of their own, since
-they touch the search D2 changed. The descriptor's
+later A/B rebuilds its base build, since the evaluator changed. The int products are bounded on the host (see
+Risks). The descriptor's
 initcheck reads are fixed (see above). The tests and CI items go in PRs of
 their own; the CI for omnimd-sim and omnimd-core on shawn_dev comes with
 the repository's reorganization. The eV and Boltzmann constants wait for a
