@@ -58,7 +58,7 @@ use omnimd_gpu::{
     Activation as DeviceActivation, Cell, CellSegments, CellTable, CudaFunction, CudaSlice,
     CudaViewMut, DenseLayer, DenseNetwork, Device, GradientNetwork, GroupedNetwork, HostBuffer,
     LaunchConfig, LayerParameters, Mark, NeighborList, NeighborSearch, PushKernelArg, Scalar,
-    ScalarNetwork, CELL_LOOKUP, GROUPED_MAX_GROUPS,
+    ScalarNetwork, CELL_LOOKUP, GROUPED_MAX_GROUPS, MAX_ATOMS,
 };
 use omnimd_ml_contract::{
     Committee, Error, Evaluation, Frame, ModelMetadata, Potential, Result, TypeKeys, Units,
@@ -2597,6 +2597,30 @@ const FRAME_SUMS_SEGMENT: usize = 2 * FRAME_SUMS_THREADS as usize;
 pub const DEVICE_SUMS_CENTERS: usize = 576;
 
 /// Segments of the frame sums: those of every frame's atoms of each type.
+/// Whether a pass of `natoms` atoms for `members` models fits the kernels'
+/// 32-bit indices: the atoms of all models are counted in an int, and the
+/// three coordinates of an atom are addressed as `3 * i + axis` (see
+/// [`MAX_ATOMS`]).
+fn check_pass(natoms: usize, members: usize) -> Result<()> {
+    if natoms > MAX_ATOMS || i32::try_from(natoms.saturating_mul(members)).is_err() {
+        return Err(Error(format!(
+            "a batch of {natoms} atoms for {members} models is too large for one pass              (at most {MAX_ATOMS} atoms, and atoms times models within i32::MAX)"
+        )));
+    }
+    Ok(())
+}
+
+/// Whether the layout of the frame sums fits the kernel's 32-bit indices
+/// into it (`4 * segment`, `4 * segments + 2 * frame`, ...).
+fn check_layout(len: usize) -> Result<()> {
+    if i32::try_from(len).is_err() {
+        return Err(Error(format!(
+            "the frame sums' layout of {len} entries exceeds the kernel's 32-bit indices"
+        )));
+    }
+    Ok(())
+}
+
 fn sums_segments(counts: &[usize]) -> usize {
     counts
         .iter()
@@ -4229,11 +4253,7 @@ impl<P: Scalar> GpuPotential<P> {
         }
         let block = &block[..];
         let natoms = block[ntypes];
-        if i32::try_from(natoms.saturating_mul(members)).is_err() {
-            return Err(Error(format!(
-                "a batch of {natoms} atoms for {members} models is too large for one pass"
-            )));
-        }
+        check_pass(natoms, members)?;
         // All atoms in one list, sorted by type so that each center type is
         // a contiguous block; within a type the frames follow each other and
         // the atoms of a frame keep their order. The sort writes every entry
@@ -5130,6 +5150,7 @@ impl<P: Scalar> GpuPotential<P> {
         // `frame_sums_impl`), or for a pass of few centers by the host from
         // the whole buffer, in the same order (see `frame_sums_on_host`).
         let layout = sums_layout(&counts, &block, ntypes, &chunks);
+        check_layout(layout.len())?;
         let shape = [
             segments,
             frames.len(),
@@ -5435,12 +5456,26 @@ impl<P: Scalar> Committee for GpuPotential<P> {
 #[cfg(test)]
 mod tests {
     use super::{
-        angular_descriptor_shared, angular_table_shared, force_way, frame_sums_on_host,
-        in_parallel, int_at, pair_chunks, pair_starts, set_int_at, sums_layout, sums_segments,
-        FittingPath, FittingRule, Scalar, BLOCK, FORCE_WAYS, FRAME_SUMS_THREADS,
-        GROUPED_MAX_GROUPS, WIDE_BLOCK,
+        angular_descriptor_shared, angular_table_shared, check_layout, check_pass, force_way,
+        frame_sums_on_host, in_parallel, int_at, pair_chunks, pair_starts, set_int_at, sums_layout,
+        sums_segments, FittingPath, FittingRule, Scalar, BLOCK, FORCE_WAYS, FRAME_SUMS_THREADS,
+        GROUPED_MAX_GROUPS, MAX_ATOMS, WIDE_BLOCK,
     };
     use FittingPath::{Fused, Grouped, NetByNet};
+
+    #[test]
+    fn a_pass_stays_within_32_bit_indices() {
+        let max = i32::MAX as usize;
+        assert!(check_pass(MAX_ATOMS, 1).is_ok());
+        assert!(check_pass(MAX_ATOMS + 1, 1).is_err());
+        assert!(check_pass(MAX_ATOMS, 3).is_ok());
+        assert!(check_pass(MAX_ATOMS, 4).is_err());
+        assert!(check_pass(max / 7, 7).is_ok());
+        assert!(check_pass(max / 7 + 1, 7).is_err());
+        assert!(check_pass(usize::MAX, usize::MAX).is_err());
+        assert!(check_layout(max).is_ok());
+        assert!(check_layout(max + 1).is_err());
+    }
 
     /// Atoms of each type in three frames of two types: the first type of
     /// the first frame in two segments, a frame without the first type, one

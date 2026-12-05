@@ -930,6 +930,7 @@ fn plan(
         total += shape.cells.iter().product::<usize>();
         shapes.push(shape);
     }
+    check_cells(natoms, total)?;
     Ok((total, packed_words(natoms, total, systems)))
 }
 
@@ -1117,6 +1118,7 @@ fn plan_on_device(lattice: &[[f64; 3]; 3], rcut: f64, atoms: usize) -> Result<De
     // Packed images need |q| < 512; past that the centers go serial.
     header[18] = u32::from(shape.reach.iter().all(|&r| r < 500));
     let total: usize = shape.cells.iter().product();
+    check_cells(atoms, total)?;
     Ok(DevicePlan {
         lattice: flat,
         inverse: flat_inverse,
@@ -1388,6 +1390,37 @@ const WARPS_PER_CENTER: usize = 4;
 /// 128 a thread (the kernel takes 80).
 const MAX_WARPS_PER_CENTER: usize = 16;
 
+/// The most atoms one search (and one pass of an evaluation) takes: the
+/// kernels address the three coordinates of an atom with 32-bit ints
+/// (`3 * i + axis`), so `3 * MAX_ATOMS` must fit in an `i32`.
+pub const MAX_ATOMS: usize = i32::MAX as usize / 3;
+
+/// Whether a search of `natoms` atoms fits the kernels' 32-bit indices.
+fn check_atoms(natoms: usize) -> Result<()> {
+    if natoms == 0 || natoms > MAX_ATOMS {
+        return Err(Error(format!(
+            "neighbor search needs 1..={MAX_ATOMS} atoms; got {natoms}"
+        )));
+    }
+    Ok(())
+}
+
+/// Whether the cell grids of a search fit the kernels' 32-bit indices: the
+/// cells of a system start at `natoms` plus the cells of the systems before
+/// it in one int array, which ends one entry after the last cell.
+fn check_cells(natoms: usize, cells: usize) -> Result<()> {
+    if natoms
+        .checked_add(cells)
+        .and_then(|n| n.checked_add(1))
+        .is_none_or(|n| i32::try_from(n).is_err())
+    {
+        return Err(Error(format!(
+            "neighbor search over {natoms} atoms in {cells} cells exceeds the kernels' 32-bit indices"
+        )));
+    }
+    Ok(())
+}
+
 /// The fewest atoms of one periodic system whose search input the device
 /// packs by default (see [`NeighborSearch::device_pack_atoms`]).
 pub const DEVICE_PACK_ATOMS: usize = 3072;
@@ -1599,9 +1632,10 @@ impl NeighborSearch {
         let ntypes = self.sel.len();
         let systems = cells.len();
         let (rcut, slots) = (self.rcut, self.slots);
-        if natoms == 0 || types.len() != natoms || i32::try_from(natoms).is_err() {
+        check_atoms(natoms)?;
+        if types.len() != natoms {
             return Err(Error(format!(
-                "neighbor search needs 1..=i32::MAX atoms with one type each; got {natoms} positions and {} types",
+                "neighbor search needs one type for each atom; got {natoms} positions and {} types",
                 types.len()
             )));
         }
@@ -1829,6 +1863,22 @@ impl NeighborList {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn atoms_and_cells_stay_within_32_bit_indices() {
+        assert_eq!(MAX_ATOMS, 715_827_882);
+        assert!(3 * MAX_ATOMS <= i32::MAX as usize && 3 * (MAX_ATOMS + 1) > i32::MAX as usize);
+        assert!(check_atoms(1).is_ok());
+        assert!(check_atoms(MAX_ATOMS).is_ok());
+        assert!(check_atoms(0).is_err());
+        assert!(check_atoms(MAX_ATOMS + 1).is_err());
+        let max = i32::MAX as usize;
+        assert!(check_cells(1, max - 2).is_ok());
+        assert!(check_cells(1, max - 1).is_err());
+        assert!(check_cells(MAX_ATOMS, max - 1 - MAX_ATOMS).is_ok());
+        assert!(check_cells(MAX_ATOMS, max - MAX_ATOMS).is_err());
+        assert!(check_cells(usize::MAX, 1).is_err());
+    }
 
     #[test]
     fn stencil_reaches_cutoff_on_small_and_large_axes() {
