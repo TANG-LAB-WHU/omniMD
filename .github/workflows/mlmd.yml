@@ -16,6 +16,9 @@ on:
       - "omnimd-sim/**"
       - ".github/workflows/mlmd.yml"
 
+permissions:
+  contents: read
+
 env:
   CARGO_TERM_COLOR: always
   MLMD_MANIFEST: mlmd/Cargo.toml
@@ -78,6 +81,41 @@ jobs:
           echo "::warning title=No GPU on ${{ matrix.os }}::$skipped device tests were skipped; cargo counts them as passed"
           echo "${{ matrix.os }}: **$skipped device tests skipped** (no GPU); cargo counts them as passed." >> "$GITHUB_STEP_SUMMARY"
           test "$skipped" -gt 0
+
+  # The programs hand their kernels to NVRTC at run time, so no build sees
+  # them. NVRTC compiles them without a device or a driver, for the compute
+  # capabilities the tests name.
+  kernels:
+    name: Compile the CUDA kernels (no GPU)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: mlmd
+      # NVIDIA's wheel of this one library instead of the toolkit: 88 MB, its
+      # own (proprietary) license, by its hash. 12.8 is the CUDA version of
+      # the bindings (cudarc's feature cuda-12080 in mlmd/gpu/Cargo.toml).
+      - name: Install NVRTC 12.8
+        run: |
+          echo "nvidia-cuda-nvrtc-cu12==12.8.93 --hash=sha256:a7756528852ef889772a84c6cd89d41dfa74667e24cca16bb31f8f061e3e9994" > nvrtc.txt
+          python3 -m venv nvrtc
+          nvrtc/bin/pip install --no-deps --only-binary :all: --require-hashes -r nvrtc.txt
+          library=$(find "$PWD/nvrtc" -name libnvrtc.so.12)
+          test -f "$library"
+          echo "OMNIMD_NVRTC_LIBRARY=$library" >> "$GITHUB_ENV"
+          echo "LD_LIBRARY_PATH=$(dirname "$library")" >> "$GITHUB_ENV"
+      # Three tests: omnimd-gpu's modules, those of omnimd-native's gpu and of
+      # its cuda feature. A filter that finds none of them passes, so they are
+      # counted.
+      - name: Compile every kernel module
+        shell: bash
+        run: |
+          cargo test --locked --manifest-path $MLMD_MANIFEST --lib \
+            -p omnimd-gpu -p omnimd-native --features omnimd-native/gpu,omnimd-native/cuda \
+            kernels_compile_without_a_device -- --ignored --nocapture 2>&1 | tee kernels.log
+          awk '/^test result: ok/ {n += $4} END {print n + 0, "of 3 kernel tests passed"; exit n != 3}' kernels.log
 
   clippy:
     name: Clippy (advisory)

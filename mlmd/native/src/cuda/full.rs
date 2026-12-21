@@ -72,6 +72,19 @@ pub(super) fn packed(model: &Model) -> Result<(PackedModel, ParameterLayout, Str
     );
     Ok((packed, layout, source))
 }
+/// The module of a tiled trainer that forms its loss on the device, from
+/// that of one that does not.
+fn device_loss_source(tiled: &str, large_frame: bool) -> String {
+    format!(
+        "{tiled}\n{}{}",
+        include_str!("device_loss_kernels.cu"),
+        if large_frame {
+            include_str!("large_frame_kernels.cu")
+        } else {
+            ""
+        }
+    )
+}
 /// Validates model-only resource bounds without touching CUDA or NVRTC.
 pub fn validate_full_model(model: &Model) -> Result<()> {
     packed(model).map(|_| ())
@@ -300,15 +313,7 @@ impl CudaFullTrainer {
         let tiled_source = if tiled.is_some() {
             let source = reverse.as_ref().unwrap().tiled_source()?;
             Some(if loss == CudaLoss::Gpu {
-                format!(
-                    "{source}\n{}{}",
-                    include_str!("device_loss_kernels.cu"),
-                    if large_frame {
-                        include_str!("large_frame_kernels.cu")
-                    } else {
-                        ""
-                    }
-                )
+                device_loss_source(&source, large_frame)
             } else {
                 source
             })
@@ -717,6 +722,51 @@ mod tests {
         let extra = model.fitting[1].layers[1].clone();
         model.fitting[1].layers.insert(1, extra);
         assert_eq!(center_terms(&model), 259);
+    }
+    /// Every module the evaluator and the trainers of this directory load,
+    /// for the compute capabilities of `check_kernel_sources` (omnimd-gpu).
+    /// Set OMNIMD_NVRTC_LIBRARY or CUDA_PATH as for running them.
+    #[test]
+    #[ignore = "needs the NVRTC library (no device)"]
+    fn kernels_compile_without_a_device() {
+        let model: Model =
+            serde_json::from_str(include_str!("../../fixtures/full-tanh-v1.json")).unwrap();
+        let (packed, _, full) = packed(&model).unwrap();
+        let reverse = ReversePlan::new(&model, &packed, &full).unwrap();
+        let tiled = reverse.tiled_source().unwrap();
+        let sources = [
+            ("evaluator", packed.source),
+            ("full", full),
+            ("reverse", reverse.source),
+            ("device loss", device_loss_source(&tiled, false)),
+            (
+                "device loss, large frames",
+                device_loss_source(&tiled, true),
+            ),
+            ("tiled", tiled),
+        ];
+        let directory = concat!(env!("CARGO_MANIFEST_DIR"), "/src/cuda");
+        for entry in std::fs::read_dir(directory).unwrap() {
+            let path = entry.unwrap().path();
+            if path.extension().is_some_and(|extension| extension == "cu") {
+                let kernels = std::fs::read_to_string(&path).unwrap();
+                assert!(
+                    sources.iter().any(|(_, source)| source.contains(&kernels)),
+                    "{} is in none of the sources to compile",
+                    path.display()
+                );
+            }
+        }
+        let mut failures = Vec::new();
+        for (name, source) in &sources {
+            for compute in [75, 89, 120] {
+                match super::super::runtime::compile(source, compute) {
+                    Ok(ptx) => println!("{name}, compute_{compute}: {} bytes of PTX", ptx.len()),
+                    Err(error) => failures.push(format!("{name}, compute_{compute}: {error}")),
+                }
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
     }
     #[test]
     fn packed_full_layout_bounds_and_source_without_driver() {

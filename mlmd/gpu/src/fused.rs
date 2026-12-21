@@ -609,6 +609,16 @@ PAIRS(float, f32)
 PAIRS(double, f64)
 "#;
 
+/// The module of [`ScalarNetwork`].
+pub(crate) fn scalar_source() -> String {
+    format!("{ACTIVATE}{SCALAR_SOURCE}")
+}
+
+/// The module of [`GradientNetwork`], tiled or not.
+pub(crate) fn gradient_source() -> String {
+    format!("{ACTIVATE}{GRADIENT_SOURCE}")
+}
+
 /// Shared memory one block may use without opting in to more.
 const SHARED_LIMIT: usize = 48 * 1024;
 const MAX_WARPS: usize = 8;
@@ -773,10 +783,9 @@ impl<T: Scalar> ScalarNetwork<T> {
             warps: (SHARED_LIMIT / warp_bytes).clamp(1, MAX_WARPS),
             table: device.upload(&table)?,
             params: device.upload(&params)?,
-            function: device.kernels().function(
-                &format!("{ACTIVATE}{SCALAR_SOURCE}"),
-                &format!("scalar_network_{}", T::SUFFIX),
-            )?,
+            function: device
+                .kernels()
+                .function(&scalar_source(), &format!("scalar_network_{}", T::SUFFIX))?,
         })
     }
 
@@ -933,7 +942,7 @@ impl Tiling {
         if forward_rows < 2 || backward_rows < 1 {
             return Ok(None);
         }
-        let source = format!("{ACTIVATE}{GRADIENT_SOURCE}");
+        let source = gradient_source();
         let function = |name: &str| {
             device
                 .kernels()
@@ -1099,7 +1108,7 @@ impl<T: Scalar> GradientNetwork<T> {
             table: device.upload(&table)?,
             params: device.upload(&params)?,
             function: device.kernels().function(
-                &format!("{ACTIVATE}{GRADIENT_SOURCE}"),
+                &gradient_source(),
                 &format!("gradient_network_{}", T::SUFFIX),
             )?,
         })

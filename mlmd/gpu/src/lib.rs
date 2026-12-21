@@ -23,6 +23,8 @@ pub use cudarc::driver::{
 pub use dense::{Activation, DenseLayer, DenseNetwork, DenseTape};
 pub use fused::{GradientNetwork, LayerParameters, ScalarNetwork};
 pub use grouped::{GroupedNetwork, GROUPED_MAX_GROUPS};
+#[doc(hidden)]
+pub use kernels::check_kernel_sources;
 pub use kernels::{CacheStats, KernelCache};
 pub use nlist::{
     Cell, NeighborList, NeighborSearch, NeighborStats, COINCIDENT, DEVICE_PACK_ATOMS, MAX_ATOMS,

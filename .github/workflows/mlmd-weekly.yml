@@ -1,0 +1,43 @@
+name: mlmd weekly
+
+# What mlmd.yml leaves out for its time: the release build, its tests, and the
+# ignored tests that need no GPU. Every week, because Rust and the runner's
+# image move without a push. GitHub runs schedules from the default branch
+# only, which is shawn_dev.
+on:
+  schedule:
+    - cron: "23 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  MLMD_MANIFEST: mlmd/Cargo.toml
+
+jobs:
+  release:
+    name: Release build and slow CPU tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: mlmd
+      - name: Build (release)
+        run: cargo build --release --locked --manifest-path $MLMD_MANIFEST --workspace
+      - name: Test (release, CPU)
+        run: cargo test --release --locked --manifest-path $MLMD_MANIFEST --workspace
+      # The balance of pressures of an interacting crystal (engine/tests/npt.rs,
+      # minutes) and the probe of the host's cost per step (step_cost.rs), whose
+      # times on a shared runner mean nothing: it is run so that it keeps running.
+      # Two tests; none found would pass, so they are counted.
+      - name: Ignored CPU tests
+        shell: bash
+        run: |
+          cargo test --release --locked --manifest-path $MLMD_MANIFEST \
+            -p omnimd-mlmd --test npt --test step_cost -- --ignored --nocapture 2>&1 | tee ignored.log
+          awk '/^test result: ok/ {n += $4} END {print n + 0, "of 2 ignored tests passed"; exit n != 2}' ignored.log

@@ -50,6 +50,11 @@ __device__ void activate2(int act, T z, T* v, T* d1, T* d2) {
 }
 "#;
 
+/// The module of [`TrainNetwork`].
+pub(crate) fn source() -> String {
+    format!("{ACTIVATE2}{SOURCE}")
+}
+
 const SOURCE: &str = r#"
 // On entry y = x·W and zdot = ẋ·W. Writes y, ẏ and the records the reverse
 // pass needs: φ', φ'' and, for a trainable timestep, φ.
@@ -214,7 +219,7 @@ impl<T: Scalar> TrainNetwork<T> {
                 )));
             }
         }
-        let source = format!("{ACTIVATE2}{SOURCE}");
+        let source = source();
         let function = |name: &str| {
             device
                 .kernels()

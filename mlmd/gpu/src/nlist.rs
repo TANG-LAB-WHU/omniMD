@@ -21,7 +21,7 @@ use cudarc::driver::{
 use omnimd_ml_contract::{Error, Result};
 use std::sync::Arc;
 
-const SOURCE: &str = r#"
+pub(crate) const SOURCE: &str = r#"
 #define FULL_MASK 0xffffffffu
 // Status bits of a center.
 #define COINCIDENT 1
@@ -463,7 +463,7 @@ extern "C" __global__ void neighbor_search(
 /// them as the threads arrive, where `fill` places them in ascending order.
 /// The search ranks its candidates by (distance, atom, delta) and fills its
 /// slots from those ranks alone, so its list is the same to the bit.
-const PACK_SOURCE: &str = r#"
+pub(crate) const PACK_SOURCE: &str = r#"
 #define FULL_MASK 0xffffffffu
 #define HEADER 20
 // Arguments by value: the nine entries of a matrix by rows, the cells of the

@@ -31,6 +31,11 @@ use cudarc::driver::{
 };
 use omnimd_ml_contract::{Error, Result};
 
+/// The module of [`TrainSet`].
+pub(crate) fn source() -> String {
+    format!("{ACTIVATE2}{SOURCE}")
+}
+
 const SOURCE: &str = r#"
 // shape: 4 ints per layer {in, out, activation, residual}. cols: 3 ints per
 // layer {input column and output column in the value strip, column in the
@@ -473,7 +478,7 @@ impl<T: Scalar> TrainSet<T> {
                 }
             }
         }
-        let source = format!("{ACTIVATE2}{SOURCE}");
+        let source = source();
         let function = |name: &str| {
             device
                 .kernels()

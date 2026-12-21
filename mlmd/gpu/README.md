@@ -555,3 +555,12 @@ the tests skip: cargo counts them as passed, but each writes a line
 (`src/testing.rs`). `OMNIMD_REQUIRE_GPU=1` turns a missing device into a
 failure; with a device, anything else that goes wrong (no NVRTC, a kernel that
 does not compile) always is one.
+
+That the kernels compile needs no device, only the NVRTC library on the
+library path. The tests that check it, for every module of this crate and of
+`omnimd-native`, are ignored by default and run in CI:
+
+```sh
+cargo test --lib -p omnimd-gpu -p omnimd-native --features omnimd-native/gpu,omnimd-native/cuda \
+  kernels_compile_without_a_device -- --ignored
+```
