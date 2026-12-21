@@ -76,6 +76,15 @@ def array(obj, shape, where):
     return check(obj['value'], shape)
 
 
+def shortest_distance(data):
+    """The shortest distance of the training data (`min_nbor_dist`), if the file states it.
+    The native model has no field for it; DeepMD-kit takes its compression tables from it.
+    A .dp file has it as an array; in .yaml the PyTorch backend writes a plain number."""
+    value = fields(data.get('@variables', {}), '', 'envelope.variables', ('min_nbor_dist',)).get('min_nbor_dist')
+    if value is None: return None
+    return array(value, [], 'min_nbor_dist') if isinstance(value, dict) else number(value, 'min_nbor_dist')
+
+
 def load_data(path):
     path = Path(path)
     need(path.stat().st_size <= 256 * 1024 * 1024, 'input exceeds 256 MiB limit')
@@ -298,10 +307,7 @@ def convert(data, geometry):
            ('model_def_script','backend','tf_version','pt_version','@variables'))
     need(data['software'] == 'deepmd-kit' and data['version'] == '3.1.3',
          'only producer deepmd-kit 3.1.3 is supported')
-    if '@variables' in data:
-        fields(data['@variables'], '', 'envelope.variables', ('min_nbor_dist',))
-        if 'min_nbor_dist' in data['@variables']:
-            array(data['@variables']['min_nbor_dist'], [], 'min_nbor_dist')
+    shortest_distance(data)
     m = data['model']
     schema(m,'Model',2,'type type_map atom_exclude_types pair_exclude_types rcond preset_out_bias @variables descriptor fitting','model')
     need(m['type'] == 'standard', 'only the standard model is supported')
@@ -359,12 +365,14 @@ def main():
                         help='dpmodel preserves saved radii; tensorflow matches the f32 op attributes used by a frozen TF model')
     args = parser.parse_args()
     try:
-        result = convert(load_data(args.input), args.geometry)
+        data = load_data(args.input)
+        result = convert(data, args.geometry)
         encoded = json.dumps(result,indent=2,allow_nan=False)+'\n'
         with Path(args.output).open('x',encoding='utf-8',newline='\n') as out: out.write(encoded)
         print(json.dumps({'input_sha256':hashlib.sha256(Path(args.input).read_bytes()).hexdigest(),
                           'output_sha256':hashlib.sha256(encoded.encode()).hexdigest(),
-                          'geometry':args.geometry,'producer':'deepmd-kit 3.1.3','format':result['format'],'type_map':result['type_map']}))
+                          'geometry':args.geometry,'producer':'deepmd-kit 3.1.3','format':result['format'],'type_map':result['type_map'],
+                          'min_nbor_dist':shortest_distance(data)}))
     except (ConversionError, ValueError, TypeError, KeyError, OSError, ImportError, RecursionError, OverflowError) as exc:
         print(f'conversion failed: {exc}',file=sys.stderr)
         return 1

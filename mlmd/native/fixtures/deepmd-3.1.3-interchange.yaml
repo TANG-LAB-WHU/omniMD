@@ -1,0 +1,1799 @@
+'@variables':
+  min_nbor_dist: 0.9
+backend: PyTorch
+model:
+  '@class': Model
+  '@variables':
+    out_bias:
+      '@class': np.ndarray
+      '@is_variable': true
+      '@version': 1
+      dtype: float64
+      value:
+      - - - -3.335319298633792
+        - - -2.948612195242852
+    out_std:
+      '@class': np.ndarray
+      '@is_variable': true
+      '@version': 1
+      dtype: float64
+      value:
+      - - - 1.0
+        - - 1.0
+  '@version': 2
+  atom_exclude_types: &id003 []
+  descriptor:
+    '@class': Descriptor
+    '@version': 1
+    list:
+    - '@class': Descriptor
+      '@variables':
+        davg:
+          '@class': np.ndarray
+          '@is_variable': true
+          '@version': 1
+          dtype: float64
+          value:
+          - - - 0.17596199817046526
+              - 0.0
+              - 0.0
+              - 0.0
+            - - 0.17596199817046526
+              - 0.0
+              - 0.0
+              - 0.0
+            - - 0.17596199817046526
+              - 0.0
+              - 0.0
+              - 0.0
+          - - - 0.08047097859425516
+              - 0.0
+              - 0.0
+              - 0.0
+            - - 0.08047097859425516
+              - 0.0
+              - 0.0
+              - 0.0
+            - - 0.08047097859425516
+              - 0.0
+              - 0.0
+              - 0.0
+        dstd:
+          '@class': np.ndarray
+          '@is_variable': true
+          '@version': 1
+          dtype: float64
+          value:
+          - - - 0.2505175149634571
+              - 0.25483157163844705
+              - 0.25483157163844705
+              - 0.25483157163844705
+            - - 0.2505175149634571
+              - 0.25483157163844705
+              - 0.25483157163844705
+              - 0.25483157163844705
+            - - 0.2505175149634571
+              - 0.25483157163844705
+              - 0.25483157163844705
+              - 0.25483157163844705
+          - - - 0.21917536808203156
+              - 0.24961993079999123
+              - 0.24961993079999123
+              - 0.24961993079999123
+            - - 0.21917536808203156
+              - 0.24961993079999123
+              - 0.24961993079999123
+              - 0.24961993079999123
+            - - 0.21917536808203156
+              - 0.24961993079999123
+              - 0.24961993079999123
+              - 0.24961993079999123
+      '@version': 2
+      activation_function: tanh
+      axis_neuron: 2
+      embeddings:
+        '@class': NetworkCollection
+        '@version': 1
+        ndim: 2
+        network_type: embedding_network
+        networks:
+        - '@class': EmbeddingNetwork
+          '@version': 2
+          activation_function: tanh
+          bias: true
+          in_dim: 1
+          layers:
+          - '@class': Layer
+            '@variables':
+              b:
+                '@class': np.ndarray
+                '@is_variable': true
+                '@version': 1
+                dtype: float64
+                value:
+                - 0.4957372734050458
+                - 0.02106117276487489
+              idt:
+                '@class': np.ndarray
+                '@is_variable': true
+                '@version': 1
+                dtype: float64
+                value:
+                - 0.10041851387931743
+                - 0.09918229145001167
+              w:
+                '@class': np.ndarray
+                '@is_variable': true
+                '@version': 1
+                dtype: float64
+                value:
+                - - -0.0759962840017916
+                  - -0.28060548918952455
+            '@version': 2
+            activation_function: tanh
+            bias: true
+            precision: float64
+            resnet: true
+            trainable: true
+            use_timestep: true
+          - '@class': Layer
+            '@variables':
+              b:
+                '@class': np.ndarray
+                '@is_variable': true
+                '@version': 1
+                dtype: float64
+                value:
+                - -0.7013204755739907
+                - 0.2192965972923525
+                - -0.6588278715765326
+                - 0.7676204046570851
+              idt:
+                '@class': np.ndarray
+                '@is_variable': true
+                '@version': 1
+                dtype: float64
+                value:
+                - 0.09888136197988755
+                - 0.09905966213191791
+                - 0.09748130375695478
+                - 0.10097958907833929
+              w:
+                '@class': np.ndarray
+                '@is_variable': true
+                '@version': 1
+                dtype: float64
+                value:
+                - - -0.025997272689572755
+                  - -0.6406524360276997
+                  - 0.3656240056876571
+                  - 0.1413281460982216
+                - - -0.016842018935206225
+                  - 1.0938825299065282
+                  - 0.5819675269286979
+                  - 0.2758309440440062
+            '@version': 2
+            activation_function: tanh
+            bias: true
+            precision: float64
+            resnet: true
+            trainable: true
+            use_timestep: true
+          neuron:
+          - 2
+          - 4
+          precision: float64
+          resnet_dt: true
+        - '@class': EmbeddingNetwork
+          '@version': 2
+          activation_function: tanh
+          bias: true
+          in_dim: 1
+          layers:
+          - '@class': Layer
+            '@variables':
+              b:
+                '@class': np.ndarray
+                '@is_variable': true
+                '@version': 1
+                dtype: float64
+                value:
+                - 0.8838006388078098
+                - -0.7821482522187713
+              idt:
+                '@class': np.ndarray
+                '@is_variable': true
+                '@version': 1
+                dtype: float64
+                value:
+                - 0.09863223904852793
+                - 0.098903583770996
+              w:
+                '@class': np.ndarray
+                '@is_variable': true
+                '@version': 1
+                dtype: float64
+                value:
+                - - 0.09638900827647291
+                  - 0.1775897907102361
+            '@version': 2
+            activation_function: tanh
+            bias: true
+            precision: float64
+            resnet: true
+            trainable: true
+            use_timestep: true
+          - '@class': Layer
+            '@variables':
+              b:
+                '@class': np.ndarray
+                '@is_variable': true
+                '@version': 1
+                dtype: float64
+                value:
+                - 0.8986416417031653
+                - 1.316573700652585
+                - 0.4360157197198585
+                - -0.47826843029716826
+              idt:
+                '@class': np.ndarray
+                '@is_variable': true
+                '@version': 1
+                dtype: float64
+                value:
+                - 0.10070324419339986
+                - 0.09939102422027182
+                - 0.09942198548521784
+                - 0.09964696021359462
+              w:
+                '@class': np.ndarray
+                '@is_variable': true
+                '@version': 1
+                dtype: float64
+                value:
+                - - 0.6971584509172831
+                  - 0.1332501674720904
+                  - -0.13732914773986063
+                  - -0.11774348859487428
+                - - -0.2214286017337039
+                  - 0.3833956141070441
+                  - 0.16121138754042405
+                  - -0.48482860995416677
+            '@version': 2
+            activation_function: tanh
+            bias: true
+            precision: float64
+            resnet: true
+            trainable: true
+            use_timestep: true
+          neuron:
+          - 2
+          - 4
+          precision: float64
+          resnet_dt: true
+        - '@class': EmbeddingNetwork
+          '@version': 2
+          activation_function: tanh
+          bias: true
+          in_dim: 1
+          layers:
+          - '@class': Layer
+            '@variables':
+              b:
+                '@class': np.ndarray
+                '@is_variable': true
+                '@version': 1
+                dtype: float64
+                value:
+                - -1.4028414577403359
+                - -1.3767657649362803
+              idt:
+                '@class': np.ndarray
+                '@is_variable': true
+                '@version': 1
+                dtype: float64
+                value:
+                - 0.1009731418317054
+                - 0.09914809503911501
+              w:
+                '@class': np.ndarray
+                '@is_variable': true
+                '@version': 1
+                dtype: float64
+                value:
+                - - 0.3234118822029136
+                  - -0.1864529271492261
+            '@version': 2
+            activation_function: tanh
+            bias: true
+            precision: float64
+            resnet: true
+            trainable: true
+            use_timestep: true
+          - '@class': Layer
+            '@variables':
+              b:
+                '@class': np.ndarray
+                '@is_variable': true
+                '@version': 1
+                dtype: float64
+                value:
+                - -0.12842778110191608
+                - 0.8724408859768288
+                - 0.5179019005942763
+                - -1.704079508128724
+              idt:
+                '@class': np.ndarray
+                '@is_variable': true
+                '@version': 1
+                dtype: float64
+                value:
+                - 0.09967278258545632
+                - 0.10122053676319388
+                - 0.0995212854846874
+                - 0.09933902494079354
+              w:
+                '@class': np.ndarray
+                '@is_variable': true
+                '@version': 1
+                dtype: float64
+                value:
+                - - 0.038432831050300105
+                  - 0.35778174022756154
+                  - -0.19185934405447486
+                  - -0.33171661388470036
+                - - -0.6679776816337971
+                  - 0.13876647721686042
+                  - 0.4147362252106027
+                  - -0.7998192181320319
+            '@version': 2
+            activation_function: tanh
+            bias: true
+            precision: float64
+            resnet: true
+            trainable: true
+            use_timestep: true
+          neuron:
+          - 2
+          - 4
+          precision: float64
+          resnet_dt: true
+        - '@class': EmbeddingNetwork
+          '@version': 2
+          activation_function: tanh
+          bias: true
+          in_dim: 1
+          layers:
+          - '@class': Layer
+            '@variables':
+              b:
+                '@class': np.ndarray
+                '@is_variable': true
+                '@version': 1
+                dtype: float64
+                value:
+                - -0.10186243177771494
+                - 0.821005294839336
+              idt:
+                '@class': np.ndarray
+                '@is_variable': true
+                '@version': 1
+                dtype: float64
+                value:
+                - 0.10039170252661271
+                - 0.09907653352919166
+              w:
+                '@class': np.ndarray
+                '@is_variable': true
+                '@version': 1
+                dtype: float64
+                value:
+                - - -0.07863484978929883
+                  - -0.6386212217085879
+            '@version': 2
+            activation_function: tanh
+            bias: true
+            precision: float64
+            resnet: true
+            trainable: true
+            use_timestep: true
+          - '@class': Layer
+            '@variables':
+              b:
+                '@class': np.ndarray
+                '@is_variable': true
+                '@version': 1
+                dtype: float64
+                value:
+                - 0.47548312906778006
+                - -1.5492996671316277
+                - 0.777278155205157
+                - 1.5780246676390892
+              idt:
+                '@class': np.ndarray
+                '@is_variable': true
+                '@version': 1
+                dtype: float64
+                value:
+                - 0.10110510561567046
+                - 0.09943016912758083
+                - 0.10106116873103037
+                - 0.09968740990238029
+              w:
+                '@class': np.ndarray
+                '@is_variable': true
+                '@version': 1
+                dtype: float64
+                value:
+                - - 0.4133047071299793
+                  - -1.3153445821141203
+                  - 0.39016682812133274
+                  - 0.23186928840211507
+                - - 0.5294126816560862
+                  - -0.260912316593222
+                  - 0.6346211664104083
+                  - 0.08967556866085674
+            '@version': 2
+            activation_function: tanh
+            bias: true
+            precision: float64
+            resnet: true
+            trainable: true
+            use_timestep: true
+          neuron:
+          - 2
+          - 4
+          precision: float64
+          resnet_dt: true
+        ntypes: 2
+      env_mat:
+        protection: 0.0
+        rcut: 4.0
+        rcut_smth: 0.5
+        use_exp_switch: false
+      env_protection: 0.0
+      exclude_types: &id001 []
+      neuron:
+      - 2
+      - 4
+      precision: float64
+      rcut: 4.0
+      rcut_smth: 0.5
+      resnet_dt: true
+      sel:
+      - 2
+      - 1
+      set_davg_zero: false
+      spin: null
+      trainable: true
+      type: se_e2_a
+      type_map: &id002
+      - O
+      - H
+      type_one_side: false
+    - '@class': Descriptor
+      '@variables':
+        davg:
+          '@class': np.ndarray
+          '@is_variable': true
+          '@version': 1
+          dtype: float64
+          value:
+          - - - 0.17154583344400587
+              - 0.0
+              - 0.0
+              - 0.0
+            - - 0.17154583344400587
+              - 0.0
+              - 0.0
+              - 0.0
+            - - 0.17154583344400587
+              - 0.0
+              - 0.0
+              - 0.0
+          - - - 0.07943092233303374
+              - 0.0
+              - 0.0
+              - 0.0
+            - - 0.07943092233303374
+              - 0.0
+              - 0.0
+              - 0.0
+            - - 0.07943092233303374
+              - 0.0
+              - 0.0
+              - 0.0
+        dstd:
+          '@class': np.ndarray
+          '@is_variable': true
+          '@version': 1
+          dtype: float64
+          value:
+          - - - 0.30102354684595256
+              - 0.2799738693007705
+              - 0.2799738693007705
+              - 0.2799738693007705
+            - - 0.30102354684595256
+              - 0.2799738693007705
+              - 0.2799738693007705
+              - 0.2799738693007705
+            - - 0.30102354684595256
+              - 0.2799738693007705
+              - 0.2799738693007705
+              - 0.2799738693007705
+          - - - 0.3394102893129317
+              - 0.1732328015637447
+              - 0.1732328015637447
+              - 0.1732328015637447
+            - - 0.3394102893129317
+              - 0.1732328015637447
+              - 0.1732328015637447
+              - 0.1732328015637447
+            - - 0.3394102893129317
+              - 0.1732328015637447
+              - 0.1732328015637447
+              - 0.1732328015637447
+      '@version': 2
+      activation_function: softplus
+      axis_neuron: 1
+      embeddings:
+        '@class': NetworkCollection
+        '@version': 1
+        ndim: 1
+        network_type: embedding_network
+        networks:
+        - '@class': EmbeddingNetwork
+          '@version': 2
+          activation_function: softplus
+          bias: true
+          in_dim: 1
+          layers:
+          - '@class': Layer
+            '@variables':
+              b:
+                '@class': np.ndarray
+                '@is_variable': true
+                '@version': 1
+                dtype: float64
+                value:
+                - 0.2089264238936391
+                - 0.18393385145712743
+                - -1.1032576170179305
+              idt: null
+              w:
+                '@class': np.ndarray
+                '@is_variable': true
+                '@version': 1
+                dtype: float64
+                value:
+                - - -0.4008792036867218
+                  - 0.1685820536100595
+                  - 0.11364525823916516
+            '@version': 2
+            activation_function: softplus
+            bias: true
+            precision: float64
+            resnet: true
+            trainable: true
+            use_timestep: false
+          - '@class': Layer
+            '@variables':
+              b:
+                '@class': np.ndarray
+                '@is_variable': true
+                '@version': 1
+                dtype: float64
+                value:
+                - 0.0675957617851405
+                - 0.0248094461827864
+                - 1.1495163571706146
+              idt: null
+              w:
+                '@class': np.ndarray
+                '@is_variable': true
+                '@version': 1
+                dtype: float64
+                value:
+                - - -0.7467582845426002
+                  - -0.3368320415830043
+                  - -0.365421692348925
+                - - 0.2255793776618122
+                  - 0.05065023856266736
+                  - -0.5595387642602558
+                - - -0.05113302604177354
+                  - 0.1738099000490268
+                  - -0.17115911360178235
+            '@version': 2
+            activation_function: softplus
+            bias: true
+            precision: float64
+            resnet: true
+            trainable: true
+            use_timestep: false
+          neuron:
+          - 3
+          - 3
+          precision: float64
+          resnet_dt: false
+        - '@class': EmbeddingNetwork
+          '@version': 2
+          activation_function: softplus
+          bias: true
+          in_dim: 1
+          layers:
+          - '@class': Layer
+            '@variables':
+              b:
+                '@class': np.ndarray
+                '@is_variable': true
+                '@version': 1
+                dtype: float64
+                value:
+                - 0.49556257119550684
+                - -0.16123567538025063
+                - 0.401735216299694
+              idt: null
+              w:
+                '@class': np.ndarray
+                '@is_variable': true
+                '@version': 1
+                dtype: float64
+                value:
+                - - -0.2227185270069111
+                  - -0.6371145225702555
+                  - 0.10912213843133206
+            '@version': 2
+            activation_function: softplus
+            bias: true
+            precision: float64
+            resnet: true
+            trainable: true
+            use_timestep: false
+          - '@class': Layer
+            '@variables':
+              b:
+                '@class': np.ndarray
+                '@is_variable': true
+                '@version': 1
+                dtype: float64
+                value:
+                - -0.14359696214555595
+                - -1.9439982784126808
+                - -0.7129849238535866
+              idt: null
+              w:
+                '@class': np.ndarray
+                '@is_variable': true
+                '@version': 1
+                dtype: float64
+                value:
+                - - -0.42101007175758415
+                  - 0.7514780300301624
+                  - -0.47310691350137585
+                - - 0.17257197171343536
+                  - 0.05956171323280287
+                  - -0.19496299993350305
+                - - -0.0676408222811745
+                  - -0.16964324617259474
+                  - -0.03880426936272684
+            '@version': 2
+            activation_function: softplus
+            bias: true
+            precision: float64
+            resnet: true
+            trainable: true
+            use_timestep: false
+          neuron:
+          - 3
+          - 3
+          precision: float64
+          resnet_dt: false
+        ntypes: 2
+      env_mat:
+        protection: 0.0
+        rcut: 3.5
+        rcut_smth: 1.0
+        use_exp_switch: false
+      env_protection: 0.0
+      exclude_types: *id001
+      neuron:
+      - 3
+      - 3
+      precision: float64
+      rcut: 3.5
+      rcut_smth: 1.0
+      resnet_dt: false
+      sel:
+      - 1
+      - 2
+      set_davg_zero: false
+      spin: null
+      trainable: true
+      type: se_e2_a
+      type_map: *id002
+      type_one_side: true
+    - '@class': Descriptor
+      '@variables':
+        davg:
+          '@class': np.ndarray
+          '@is_variable': true
+          '@version': 1
+          dtype: float64
+          value:
+          - - - 0.09971731211003823
+            - - 0.09971731211003823
+            - - 0.09971731211003823
+          - - - 0.060113005660023776
+            - - 0.060113005660023776
+            - - 0.060113005660023776
+        dstd:
+          '@class': np.ndarray
+          '@is_variable': true
+          '@version': 1
+          dtype: float64
+          value:
+          - - - 0.3510208621327592
+            - - 0.3510208621327592
+            - - 0.3510208621327592
+          - - - 0.46366886399657103
+            - - 0.46366886399657103
+            - - 0.46366886399657103
+      '@version': 2
+      activation_function: tanh
+      embeddings:
+        '@class': NetworkCollection
+        '@version': 1
+        ndim: 1
+        network_type: embedding_network
+        networks:
+        - '@class': EmbeddingNetwork
+          '@version': 2
+          activation_function: tanh
+          bias: true
+          in_dim: 1
+          layers:
+          - '@class': Layer
+            '@variables':
+              b:
+                '@class': np.ndarray
+                '@is_variable': true
+                '@version': 1
+                dtype: float64
+                value:
+                - -0.44947341387535866
+                - -0.7080859749988573
+              idt: null
+              w:
+                '@class': np.ndarray
+                '@is_variable': true
+                '@version': 1
+                dtype: float64
+                value:
+                - - 0.5441983798007984
+                  - 0.39493250041205225
+            '@version': 2
+            activation_function: tanh
+            bias: true
+            precision: float64
+            resnet: true
+            trainable: true
+            use_timestep: false
+          - '@class': Layer
+            '@variables':
+              b:
+                '@class': np.ndarray
+                '@is_variable': true
+                '@version': 1
+                dtype: float64
+                value:
+                - 1.5783439262669527
+                - -0.02439108487626847
+                - -0.7687903935141213
+                - -1.3355927858532943
+              idt: null
+              w:
+                '@class': np.ndarray
+                '@is_variable': true
+                '@version': 1
+                dtype: float64
+                value:
+                - - -0.048437666710674676
+                  - -0.1750231742248012
+                  - -0.13748635681146143
+                  - 0.7124537544242162
+                - - -0.5664831013856138
+                  - -0.6264492809876243
+                  - 0.10084461698762516
+                  - 0.47176522881159605
+            '@version': 2
+            activation_function: tanh
+            bias: true
+            precision: float64
+            resnet: true
+            trainable: true
+            use_timestep: false
+          neuron:
+          - 2
+          - 4
+          precision: float64
+          resnet_dt: false
+        - '@class': EmbeddingNetwork
+          '@version': 2
+          activation_function: tanh
+          bias: true
+          in_dim: 1
+          layers:
+          - '@class': Layer
+            '@variables':
+              b:
+                '@class': np.ndarray
+                '@is_variable': true
+                '@version': 1
+                dtype: float64
+                value:
+                - -0.5166101341589006
+                - -0.7755070139521492
+              idt: null
+              w:
+                '@class': np.ndarray
+                '@is_variable': true
+                '@version': 1
+                dtype: float64
+                value:
+                - - -0.2885097102424023
+                  - -0.5259186977738285
+            '@version': 2
+            activation_function: tanh
+            bias: true
+            precision: float64
+            resnet: true
+            trainable: true
+            use_timestep: false
+          - '@class': Layer
+            '@variables':
+              b:
+                '@class': np.ndarray
+                '@is_variable': true
+                '@version': 1
+                dtype: float64
+                value:
+                - 0.8753164861857838
+                - 0.5493637864280198
+                - -0.8367186983095958
+                - 0.977705308451229
+              idt: null
+              w:
+                '@class': np.ndarray
+                '@is_variable': true
+                '@version': 1
+                dtype: float64
+                value:
+                - - -0.7032877423597488
+                  - -0.42236249965704203
+                  - -0.22963669231466444
+                  - -0.19997774058986484
+                - - -0.12821858110015513
+                  - -0.45730923630569587
+                  - 0.1981292067186802
+                  - 0.5474306319122617
+            '@version': 2
+            activation_function: tanh
+            bias: true
+            precision: float64
+            resnet: true
+            trainable: true
+            use_timestep: false
+          neuron:
+          - 2
+          - 4
+          precision: float64
+          resnet_dt: false
+        ntypes: 2
+      env_mat:
+        protection: 0.0
+        rcut: 4.0
+        rcut_smth: 0.8
+        use_exp_switch: false
+      env_protection: 0.0
+      exclude_types: []
+      neuron:
+      - 2
+      - 4
+      precision: float64
+      rcut: 4.0
+      rcut_smth: 0.8
+      resnet_dt: false
+      sel:
+      - 2
+      - 1
+      set_davg_zero: false
+      spin: null
+      trainable: true
+      type: se_r
+      type_map: *id002
+      type_one_side: true
+    - '@class': Descriptor
+      '@variables':
+        davg:
+          '@class': np.ndarray
+          '@is_variable': true
+          '@version': 1
+          dtype: float64
+          value:
+          - - - 0.0795595213471483
+              - 0.0
+              - 0.0
+              - 0.0
+            - - 0.0795595213471483
+              - 0.0
+              - 0.0
+              - 0.0
+          - - - 0.08887103382374853
+              - 0.0
+              - 0.0
+              - 0.0
+            - - 0.08887103382374853
+              - 0.0
+              - 0.0
+              - 0.0
+        dstd:
+          '@class': np.ndarray
+          '@is_variable': true
+          '@version': 1
+          dtype: float64
+          value:
+          - - - 0.3404791996617502
+              - 0.20630043787341779
+              - 0.20630043787341779
+              - 0.20630043787341779
+            - - 0.3404791996617502
+              - 0.20630043787341779
+              - 0.20630043787341779
+              - 0.20630043787341779
+          - - - 0.44164138615712695
+              - 0.2688785424017712
+              - 0.2688785424017712
+              - 0.2688785424017712
+            - - 0.44164138615712695
+              - 0.2688785424017712
+              - 0.2688785424017712
+              - 0.2688785424017712
+      '@version': 2
+      activation_function: tanh
+      embeddings:
+        '@class': NetworkCollection
+        '@version': 1
+        ndim: 2
+        network_type: embedding_network
+        networks:
+        - '@class': EmbeddingNetwork
+          '@version': 2
+          activation_function: tanh
+          bias: true
+          in_dim: 1
+          layers:
+          - '@class': Layer
+            '@variables':
+              b:
+                '@class': np.ndarray
+                '@is_variable': true
+                '@version': 1
+                dtype: float64
+                value:
+                - 1.726889228163122
+                - -0.016266829986738035
+              idt:
+                '@class': np.ndarray
+                '@is_variable': true
+                '@version': 1
+                dtype: float64
+                value:
+                - 0.10098451180430637
+                - 0.09838310681450392
+              w:
+                '@class': np.ndarray
+                '@is_variable': true
+                '@version': 1
+                dtype: float64
+                value:
+                - - 0.9336068111626802
+                  - 0.5045895984834607
+            '@version': 2
+            activation_function: tanh
+            bias: true
+            precision: float64
+            resnet: true
+            trainable: true
+            use_timestep: true
+          - '@class': Layer
+            '@variables':
+              b:
+                '@class': np.ndarray
+                '@is_variable': true
+                '@version': 1
+                dtype: float64
+                value:
+                - -1.294359466275903
+                - 0.4007464142162554
+                - -0.07669423758108541
+                - -0.6247601232134782
+              idt:
+                '@class': np.ndarray
+                '@is_variable': true
+                '@version': 1
+                dtype: float64
+                value:
+                - 0.09835728291882764
+                - 0.0998492363948969
+                - 0.09857957046539992
+                - 0.10183053526377824
+              w:
+                '@class': np.ndarray
+                '@is_variable': true
+                '@version': 1
+                dtype: float64
+                value:
+                - - -0.27412567189922654
+                  - 0.03719687514744757
+                  - 0.24950054267181196
+                  - 0.390982348737316
+                - - 0.548761172741149
+                  - -0.043247241131832044
+                  - 0.2345027267757029
+                  - 0.7578248818049723
+            '@version': 2
+            activation_function: tanh
+            bias: true
+            precision: float64
+            resnet: true
+            trainable: true
+            use_timestep: true
+          neuron:
+          - 2
+          - 4
+          precision: float64
+          resnet_dt: true
+        - '@class': EmbeddingNetwork
+          '@version': 2
+          activation_function: tanh
+          bias: true
+          in_dim: 1
+          layers:
+          - '@class': Layer
+            '@variables':
+              b:
+                '@class': np.ndarray
+                '@is_variable': true
+                '@version': 1
+                dtype: float64
+                value:
+                - -1.0411204947553154
+                - 0.4271459827884876
+              idt:
+                '@class': np.ndarray
+                '@is_variable': true
+                '@version': 1
+                dtype: float64
+                value:
+                - 0.10055976902754837
+                - 0.10044352787546101
+              w:
+                '@class': np.ndarray
+                '@is_variable': true
+                '@version': 1
+                dtype: float64
+                value:
+                - - 0.46424630915678317
+                  - -1.0468601189745836
+            '@version': 2
+            activation_function: tanh
+            bias: true
+            precision: float64
+            resnet: true
+            trainable: true
+            use_timestep: true
+          - '@class': Layer
+            '@variables':
+              b:
+                '@class': np.ndarray
+                '@is_variable': true
+                '@version': 1
+                dtype: float64
+                value:
+                - 1.0687946932678511
+                - 0.16025651746502803
+                - 1.1350362947153474
+                - -0.03420245190879175
+              idt:
+                '@class': np.ndarray
+                '@is_variable': true
+                '@version': 1
+                dtype: float64
+                value:
+                - 0.09868193048439058
+                - 0.0995249528539135
+                - 0.09967783242457058
+                - 0.09948092917068135
+              w:
+                '@class': np.ndarray
+                '@is_variable': true
+                '@version': 1
+                dtype: float64
+                value:
+                - - 0.14161029898141514
+                  - -0.03736694692324608
+                  - 0.3797117333945671
+                  - 0.5650849063842701
+                - - -0.3684826152599526
+                  - -0.1529850998501551
+                  - 0.0692709647433221
+                  - -0.18905961048637865
+            '@version': 2
+            activation_function: tanh
+            bias: true
+            precision: float64
+            resnet: true
+            trainable: true
+            use_timestep: true
+          neuron:
+          - 2
+          - 4
+          precision: float64
+          resnet_dt: true
+        - '@class': EmbeddingNetwork
+          '@version': 2
+          activation_function: tanh
+          bias: true
+          in_dim: 1
+          layers:
+          - '@class': Layer
+            '@variables':
+              b:
+                '@class': np.ndarray
+                '@is_variable': true
+                '@version': 1
+                dtype: float64
+                value:
+                - -1.0192754043349928
+                - -1.4282276060691896
+              idt:
+                '@class': np.ndarray
+                '@is_variable': true
+                '@version': 1
+                dtype: float64
+                value:
+                - 0.0988261364465463
+                - 0.09898775407151032
+              w:
+                '@class': np.ndarray
+                '@is_variable': true
+                '@version': 1
+                dtype: float64
+                value:
+                - - 0.7287632548120251
+                  - 0.2191169196608045
+            '@version': 2
+            activation_function: tanh
+            bias: true
+            precision: float64
+            resnet: true
+            trainable: true
+            use_timestep: true
+          - '@class': Layer
+            '@variables':
+              b:
+                '@class': np.ndarray
+                '@is_variable': true
+                '@version': 1
+                dtype: float64
+                value:
+                - -1.9445986501350612
+                - -0.4334679267919067
+                - -0.25856726881163383
+                - 0.5741752962469706
+              idt:
+                '@class': np.ndarray
+                '@is_variable': true
+                '@version': 1
+                dtype: float64
+                value:
+                - 0.10104313765323403
+                - 0.09935338429223145
+                - 0.09855954118421109
+                - 0.0995628016099295
+              w:
+                '@class': np.ndarray
+                '@is_variable': true
+                '@version': 1
+                dtype: float64
+                value:
+                - - -0.07850944667965624
+                  - -0.28565891281997513
+                  - 0.12001846422515003
+                  - 0.6610151627388089
+                - - 0.33841529979905643
+                  - -0.055753081564245265
+                  - 0.07947184017159832
+                  - 0.33059067206655884
+            '@version': 2
+            activation_function: tanh
+            bias: true
+            precision: float64
+            resnet: true
+            trainable: true
+            use_timestep: true
+          neuron:
+          - 2
+          - 4
+          precision: float64
+          resnet_dt: true
+        - '@class': EmbeddingNetwork
+          '@version': 2
+          activation_function: tanh
+          bias: true
+          in_dim: 1
+          layers:
+          - '@class': Layer
+            '@variables':
+              b:
+                '@class': np.ndarray
+                '@is_variable': true
+                '@version': 1
+                dtype: float64
+                value:
+                - 0.8831267590201104
+                - -0.18186155726975028
+              idt:
+                '@class': np.ndarray
+                '@is_variable': true
+                '@version': 1
+                dtype: float64
+                value:
+                - 0.09932986496235088
+                - 0.1014509724773668
+              w:
+                '@class': np.ndarray
+                '@is_variable': true
+                '@version': 1
+                dtype: float64
+                value:
+                - - 0.6589421496822557
+                  - -0.04847280588106822
+            '@version': 2
+            activation_function: tanh
+            bias: true
+            precision: float64
+            resnet: true
+            trainable: true
+            use_timestep: true
+          - '@class': Layer
+            '@variables':
+              b:
+                '@class': np.ndarray
+                '@is_variable': true
+                '@version': 1
+                dtype: float64
+                value:
+                - 0.7032235070716821
+                - -2.051807603110261
+                - -1.8967937353333224
+                - -1.1918610415976165
+              idt:
+                '@class': np.ndarray
+                '@is_variable': true
+                '@version': 1
+                dtype: float64
+                value:
+                - 0.10124927285496031
+                - 0.09976865802688771
+                - 0.10085240638322712
+                - 0.10105704644561808
+              w:
+                '@class': np.ndarray
+                '@is_variable': true
+                '@version': 1
+                dtype: float64
+                value:
+                - - 0.7326359380230713
+                  - 0.29491178091479486
+                  - -0.4647707775785329
+                  - -0.08374669005628882
+                - - -0.034173751397959064
+                  - 0.1119001540153848
+                  - -0.31444603801927423
+                  - 0.23124850158873136
+            '@version': 2
+            activation_function: tanh
+            bias: true
+            precision: float64
+            resnet: true
+            trainable: true
+            use_timestep: true
+          neuron:
+          - 2
+          - 4
+          precision: float64
+          resnet_dt: true
+        ntypes: 2
+      env_mat:
+        protection: 0.0
+        rcut: 3.0
+        rcut_smth: 0.6
+        use_exp_switch: false
+      env_protection: 0.0
+      exclude_types: []
+      neuron:
+      - 2
+      - 4
+      precision: float64
+      rcut: 3.0
+      rcut_smth: 0.6
+      resnet_dt: true
+      sel:
+      - 1
+      - 1
+      set_davg_zero: false
+      trainable: true
+      type: se_e3
+      type_map: *id002
+    type: hybrid
+  fitting:
+    '@class': Fitting
+    '@variables':
+      aparam_avg: null
+      aparam_inv_std: null
+      bias_atom_e:
+        '@class': np.ndarray
+        '@is_variable': true
+        '@version': 1
+        dtype: float64
+        value:
+        - - 0.0
+        - - 0.0
+      case_embd: null
+      fparam_avg: null
+      fparam_inv_std: null
+    '@version': 4
+    activation_function: tanh
+    atom_ener: null
+    default_fparam: null
+    dim_case_embd: 0
+    dim_descrpt: 19
+    dim_out: 1
+    exclude_types: *id003
+    layer_name: null
+    mixed_types: false
+    nets:
+      '@class': NetworkCollection
+      '@version': 1
+      ndim: 1
+      network_type: fitting_network
+      networks:
+      - '@class': FittingNetwork
+        '@version': 1
+        activation_function: tanh
+        bias_out: true
+        in_dim: 19
+        layers:
+        - '@class': Layer
+          '@variables':
+            b:
+              '@class': np.ndarray
+              '@is_variable': true
+              '@version': 1
+              dtype: float64
+              value:
+              - 0.46469821291307895
+              - -0.0034437476107742455
+              - 0.9767334083863085
+            idt: null
+            w:
+              '@class': np.ndarray
+              '@is_variable': true
+              '@version': 1
+              dtype: float64
+              value:
+              - - 0.076990887168865
+                - 0.06405803506825254
+                - -0.0670821032888213
+              - - -0.1951346035006975
+                - -0.05223805075932317
+                - 0.4619698375278816
+              - - -0.19757102065692267
+                - -0.23548074128494131
+                - 0.06901418711575118
+              - - -0.0748568005743806
+                - -0.02845237924342507
+                - 0.22277876601907523
+              - - 0.25130303987967567
+                - 0.13585245996195974
+                - 0.22732892519985703
+              - - 0.23808400547410713
+                - 0.0707816660681179
+                - -0.43208211071099856
+              - - 0.1266871492175856
+                - 0.3244261560697577
+                - -0.22711945405409187
+              - - 0.1907643729367312
+                - 0.31636853937384923
+                - -0.08454353078783262
+              - - 0.460791951109617
+                - -0.17933955825233452
+                - -0.05786697073279693
+              - - 0.6007177012526922
+                - -0.0571611115917934
+                - -0.08414808443906904
+              - - -0.13634221122259343
+                - -0.2877890602661791
+                - -0.04146686605815331
+              - - -0.1775520173892127
+                - 0.2835273162986199
+                - -0.3027341865309008
+              - - 0.004351138778102856
+                - 0.17521348034536569
+                - 0.00897274170574226
+              - - 0.40533231537989034
+                - 0.122760853518859
+                - 0.4669927487066492
+              - - -0.25825841796539806
+                - -0.05338356785888931
+                - 0.033450052299809636
+              - - -0.4229339717811769
+                - -0.18822034986800423
+                - -0.10074257589296227
+              - - 0.4679183480477685
+                - -0.2000377699204876
+                - 0.16350677723760548
+              - - 0.014905247004266016
+                - -0.04878301796517281
+                - 0.22308108344498018
+              - - -0.15570768515651648
+                - 0.22235739965354567
+                - 0.13915431760677385
+          '@version': 2
+          activation_function: tanh
+          bias: true
+          precision: float64
+          resnet: true
+          trainable: true
+          use_timestep: false
+        - '@class': Layer
+          '@variables':
+            b:
+              '@class': np.ndarray
+              '@is_variable': true
+              '@version': 1
+              dtype: float64
+              value:
+              - 2.3102210248030035
+              - -0.4849555936672026
+              - 1.970814632315846
+            idt:
+              '@class': np.ndarray
+              '@is_variable': true
+              '@version': 1
+              dtype: float64
+              value:
+              - 0.10017118751459948
+              - 0.10071473295535224
+              - 0.09899632438866493
+            w:
+              '@class': np.ndarray
+              '@is_variable': true
+              '@version': 1
+              dtype: float64
+              value:
+              - - 0.0887483238308622
+                - 0.6512380032971007
+                - 0.5701568043011416
+              - - 0.7060572695344629
+                - -0.5221167987373577
+                - -0.3069203803973487
+              - - 0.5024036286143473
+                - -0.6383397509048692
+                - -0.3207743392333003
+          '@version': 2
+          activation_function: tanh
+          bias: true
+          precision: float64
+          resnet: true
+          trainable: true
+          use_timestep: true
+        - '@class': Layer
+          '@variables':
+            b:
+              '@class': np.ndarray
+              '@is_variable': true
+              '@version': 1
+              dtype: float64
+              value:
+              - -0.2562558152633635
+            idt: null
+            w:
+              '@class': np.ndarray
+              '@is_variable': true
+              '@version': 1
+              dtype: float64
+              value:
+              - - 0.5418727559222765
+              - - 0.24359666300693444
+              - - -0.014105570715419844
+          '@version': 2
+          activation_function: none
+          bias: true
+          precision: float64
+          resnet: false
+          trainable: true
+          use_timestep: false
+        neuron:
+        - 3
+        - 3
+        out_dim: 1
+        precision: float64
+        resnet_dt: true
+      - '@class': FittingNetwork
+        '@version': 1
+        activation_function: tanh
+        bias_out: true
+        in_dim: 19
+        layers:
+        - '@class': Layer
+          '@variables':
+            b:
+              '@class': np.ndarray
+              '@is_variable': true
+              '@version': 1
+              dtype: float64
+              value:
+              - -0.7707098660546696
+              - -0.4436881982511634
+              - -0.3226245173768257
+            idt: null
+            w:
+              '@class': np.ndarray
+              '@is_variable': true
+              '@version': 1
+              dtype: float64
+              value:
+              - - -0.08273536436671175
+                - -0.17922310212928177
+                - -0.12333370647787278
+              - - 0.017337089699695163
+                - -0.0319655191453775
+                - -0.15688440405406476
+              - - -0.0351277016926591
+                - 0.10848810351145209
+                - 0.42317833588104375
+              - - 0.0900942739921959
+                - 0.19993293662484335
+                - 0.08862310869711337
+              - - 0.06787066255976687
+                - 0.0011127597479345828
+                - 0.5491952001701929
+              - - 0.2566086663682166
+                - 0.06950126734002698
+                - -0.1438474115672916
+              - - -0.26293558273304635
+                - -0.21637232554795374
+                - 0.0968714987236524
+              - - -0.23558568673469577
+                - 0.19610147481686713
+                - 0.09046352644317994
+              - - 0.17120651433122028
+                - -0.04443281906233314
+                - -0.09713141710010023
+              - - -0.2316557635070997
+                - -0.1589683380039108
+                - -0.09621527759174497
+              - - 0.3067934459787317
+                - 0.4378047779805174
+                - 0.35835626778528684
+              - - -0.1875540522421438
+                - -0.028206259927150805
+                - -0.09021305219354545
+              - - 0.052611619993645053
+                - 0.01206458231681013
+                - 0.2068597305172235
+              - - 0.32389605881333167
+                - -0.14395423932047394
+                - 0.41093025275746475
+              - - -0.13937406767019425
+                - 0.11075906979186936
+                - -0.07785295688626688
+              - - 0.004756842911157084
+                - -0.2679280551681082
+                - 0.03760292247734524
+              - - -0.20157671362991242
+                - -0.0017319706008741206
+                - 0.30257085438863857
+              - - -0.16630781253836263
+                - -0.29613337249680705
+                - -0.12053879032691525
+              - - 0.03954910714564601
+                - -0.11321360928225113
+                - 0.003470844869121413
+          '@version': 2
+          activation_function: tanh
+          bias: true
+          precision: float64
+          resnet: true
+          trainable: true
+          use_timestep: false
+        - '@class': Layer
+          '@variables':
+            b:
+              '@class': np.ndarray
+              '@is_variable': true
+              '@version': 1
+              dtype: float64
+              value:
+              - -0.011853724992113394
+              - 2.4079816129057128
+              - -1.2208595184808808
+            idt:
+              '@class': np.ndarray
+              '@is_variable': true
+              '@version': 1
+              dtype: float64
+              value:
+              - 0.09802611163961064
+              - 0.0996635956546488
+              - 0.1011284133904695
+            w:
+              '@class': np.ndarray
+              '@is_variable': true
+              '@version': 1
+              dtype: float64
+              value:
+              - - -0.18992115886342442
+                - -0.4610998113887189
+                - 0.3512644449117842
+              - - 0.5988812489877526
+                - -0.14919861205850415
+                - 0.9389692406463416
+              - - -0.16118187840650905
+                - 0.04623954454930411
+                - -0.7397968955749984
+          '@version': 2
+          activation_function: tanh
+          bias: true
+          precision: float64
+          resnet: true
+          trainable: true
+          use_timestep: true
+        - '@class': Layer
+          '@variables':
+            b:
+              '@class': np.ndarray
+              '@is_variable': true
+              '@version': 1
+              dtype: float64
+              value:
+              - -0.5594461166090179
+            idt: null
+            w:
+              '@class': np.ndarray
+              '@is_variable': true
+              '@version': 1
+              dtype: float64
+              value:
+              - - 0.18189906038756012
+              - - -0.5768614270296422
+              - - -0.1496670644976914
+          '@version': 2
+          activation_function: none
+          bias: true
+          precision: float64
+          resnet: false
+          trainable: true
+          use_timestep: false
+        neuron:
+        - 3
+        - 3
+        out_dim: 1
+        precision: float64
+        resnet_dt: true
+      ntypes: 2
+    neuron:
+    - 3
+    - 3
+    ntypes: 2
+    numb_aparam: 0
+    numb_fparam: 0
+    precision: float64
+    rcond: null
+    resnet_dt: true
+    spin: null
+    tot_ener_zero: false
+    trainable:
+    - true
+    - true
+    - true
+    type: ener
+    type_map:
+    - O
+    - H
+    use_aparam_as_mask: false
+    var_name: energy
+  pair_exclude_types: []
+  preset_out_bias: null
+  rcond: null
+  type: standard
+  type_map:
+  - O
+  - H
+model_def_script:
+  descriptor:
+    list:
+    - activation_function: tanh
+      axis_neuron: 2
+      neuron:
+      - 2
+      - 4
+      precision: float64
+      rcut: 4.0
+      rcut_smth: 0.5
+      resnet_dt: true
+      seed: 20261221
+      sel:
+      - 2
+      - 1
+      type: se_e2_a
+      type_one_side: false
+    - activation_function: softplus
+      axis_neuron: 1
+      neuron:
+      - 3
+      - 3
+      precision: float64
+      rcut: 3.5
+      rcut_smth: 1.0
+      resnet_dt: false
+      seed: 20261222
+      sel:
+      - 1
+      - 2
+      type: se_e2_a
+      type_one_side: true
+    - activation_function: tanh
+      neuron:
+      - 2
+      - 4
+      precision: float64
+      rcut: 4.0
+      rcut_smth: 0.8
+      resnet_dt: false
+      seed: 20261223
+      sel:
+      - 2
+      - 1
+      type: se_e2_r
+    - activation_function: tanh
+      neuron:
+      - 2
+      - 4
+      precision: float64
+      rcut: 3.0
+      rcut_smth: 0.6
+      resnet_dt: true
+      seed: 20261224
+      sel:
+      - 1
+      - 1
+      type: se_e3
+    type: hybrid
+  fitting_net:
+    activation_function: tanh
+    neuron:
+    - 3
+    - 3
+    precision: float64
+    resnet_dt: true
+    seed: 20261225
+  type_map:
+  - O
+  - H
+pt_version: 2.10.0
+software: deepmd-kit
+time: '2026-12-21 22:47:09.856067+00:00'
+version: 3.1.3
