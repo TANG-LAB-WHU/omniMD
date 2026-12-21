@@ -22,7 +22,8 @@ jobs:
         with:
           python-version: "3.11"
       - name: Install PyTorch (CPU)
-        run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+        # The version the pinned tch revision (omnimd-core/Cargo.toml) accepts
+        run: pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu
       - name: Configure LD_LIBRARY_PATH
         run: |
           LIBTORCH_PATH=$(python -c "import torch, os; print(os.path.join(os.path.dirname(torch.__file__), 'lib'))")
