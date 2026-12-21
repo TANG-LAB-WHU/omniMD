@@ -491,8 +491,8 @@ float64, tables stored and looked up, the exact nets, a four-model
 committee, both sums paths, an odd atom count and a batch of three frames)
 reports none. The outputs were compared with the build before on twelve
 of these cases: energies and virials are the same to the bit wherever that
-build repeats its own, and forces stay within its own run-to-run spread
-(their sums are atomic).
+build repeats its own, and forces differ by at most 1.33 times what its own
+runs differ by (their sums are atomic; the bar was twice).
 
 Plan: the MD-path fixes (#49) and the evaluator's (#51) merged on
 2026-12-04, after D2, which packs the search's input on the device (#52); a
