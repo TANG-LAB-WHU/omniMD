@@ -1,0 +1,757 @@
+{
+ "date": "2026-12-05",
+ "recorded": "2026-12-21, from the raw records of 2026-12-05; nothing was run again",
+ "device": "NVIDIA GeForce RTX 4090",
+ "host": "i9-14900K, Windows 11; the timed sessions held to the performance cores (affinity mask 0xfffc), the card checked free before every round of the evaluator's session",
+ "what": "TANG-LAB-WHU/omniMD#57 (f288a76): the se_e2_a descriptor kernels copy the environment rows of neighbors only, and every word of the results that is copied back to the host is cleared first, so that an unfiltered compute-sanitizer initcheck of omnimd-native-gpu-eval reports nothing. Judged under run/initcheck-1205/rule.txt with its two amendments against the evaluator of fa728a8.",
+ "decision": [
+  "Criterion 1 (initcheck, no kernel filter, 0 errors) holds on 19 cases: the 12 of the rule and 7 added later (se_e2_r, se_e3, hybrid_e3). The build before reports errors in every one of the 19.",
+  "Criterion 2 (outputs), as amendment 1 rewrote it, holds on 12 cases: 'same-numbers.txt' ends '12 cases, 0 failing'. The 7 added initcheck cases were NOT compared between the two builds here. Each build ran 3 times a case. In the 7 cases where the build before repeats its energies and virials, all six runs agree to the bit; in the other 5 the difference between the builds is at most twice the build's own. The rule's bar for forces is twice the largest difference among the build before's own runs, not once: in 7 of the 12 cases the difference between the builds is larger than that build's own, by a factor of at most 1.32 (hap88-f64t-lookup).",
+  "Criterion 3 (suites) holds: 261 + 106 + 219 + 219 + 106 = 911 tests passed in t1 to t5, with OMNIMD_REQUIRE_GPU=1 (tools/suites.ps1), and the format check is clean.",
+  "Criterion 4 (PTX) holds: 6 of 49 kernels differ, the six instantiations of descriptor_impl.",
+  "Criterion 5 (timing) holds: no regression among 12 cases in 5 alternated rounds; after/before 0.993 to 1.014, the build before against itself 0.998 to 1.012.",
+  "Amendment 2's bar for the trainer holds: 3 alternated rounds, time after/before 0.997 in float64 and 1.003 in float32."
+ ],
+ "order_of_events": {
+  "source": "Times are UTC-6, 2026-12-05. They come from the files' creation and last write times and, where a file was appended to, from the timestamps of the session log that ran the commands; replaying that log's writes gives the kept rule.txt to the byte. A copy of the files need not keep their creation times.",
+  "events": [
+   [
+    "05:15:34 to 05:16:20",
+    "initcheck of the build before, 12 cases (base/)"
+   ],
+   [
+    "05:16:47",
+    "rule.txt written (the file's creation time), before the first edit of the source (05:16:53) and before the build (started 05:17:31). The time written in it, 05:20, is wrong."
+   ],
+   [
+    "05:17:56",
+    "the fixed evaluator copied to run/fix-initcheck, and fix.diff written"
+   ],
+   [
+    "05:18:12 to 05:19:02",
+    "initcheck of the fixed evaluator, the rule's 12 cases (after/); then the build before again on the batch case, now fed three frames"
+   ],
+   [
+    "05:19:26 to 05:20:08",
+    "first comparison of the outputs byte by byte (same-outputs.txt), then of the build before with itself: 12 of 12 cases differ in both"
+   ],
+   [
+    "05:20:45",
+    "amendment 1 appended (criterion 2 judged against the scatter of the build before), before the comparison it governs and before any timing. The time written in it, 05:40, is wrong."
+   ],
+   [
+    "05:20:45 to 05:22:07",
+    "the comparison of 3 runs a build, 12 cases (same-numbers.txt); its script was corrected once, at 05:21:10"
+   ],
+   [
+    "05:22:14 to 05:28:30",
+    "suites t1 to t5 and the format check; the PTX comparison at 05:22:25"
+   ],
+   [
+    "05:28:52 to 05:34:01",
+    "the evaluator's timing (ab-1). A start at 05:28:42 stopped at its first case, unable to find the executable by a relative path, with no time taken."
+   ],
+   [
+    "05:34:15",
+    "commit f288a76; the pull request opened at 05:34:19"
+   ],
+   [
+    "05:39:22 to 05:40:14",
+    "7 more initcheck cases, the build before (base2/) and the fixed one (after2/)"
+   ],
+   [
+    "05:40:35",
+    "register counts of both programs (registers.txt)"
+   ],
+   [
+    "05:41:17",
+    "the trainer's timing starts (ab-train.txt)"
+   ],
+   [
+    "05:41:22",
+    "amendment 2 appended: the bar for the trainer, 5 seconds after its first run started and before any run had ended. The 7 added initcheck cases, which the same amendment names, had run already: for them it records a result. The time written in it, 05:47, is wrong."
+   ],
+   [
+    "05:50:51",
+    "the trainer's timing ends; its result appended to rule.txt at 05:51:00"
+   ],
+   [
+    "05:51:16",
+    "the pull request merged"
+   ]
+  ],
+  "reading": "The times written inside rule.txt are estimates that ran ahead of the clock (by 3, 19 and 6 minutes). Read against the file times they would put the rule after the build and amendment 1 after the timing; the file's creation time and the session log show the order above. The pull request's text names one amendment, made before timing; there is a second, made after the evaluator's timing."
+ },
+ "builds": {
+  "before": {
+   "file": "run/prev-fa728a8/omnimd-native-gpu-eval.exe",
+   "sha256": "f657cc005790edcaf12d6d829c92cd45e1626f51855ad02b4df950eca032b0a6",
+   "what": "The evaluator of fa728a8. The Rust sources of mlmd/native, mlmd/gpu and mlmd/contract are the same at 8ec4183, the commit #57 was cut from."
+  },
+  "after": {
+   "file": "run/fix-initcheck/omnimd-native-gpu-eval.exe",
+   "sha256": "c671f813d6b32734a3e45dd63e340205f01682ee243e6f49d06e9bfb50c41aed",
+   "what": "Built from 8ec4183 with fix.diff, before the commit. fix.diff takes gpu_model.rs from blob 23cd728 to 2cf0bb0, which are its blobs at 8ec4183 and f288a76, so the source built is the source merged. Builds are not byte-reproducible here, so the file itself cannot be derived from the commit. Kept also as run/prev-f288a76."
+  },
+  "trainer_before": {
+   "file": "run/prev-fa728a8/omnimd-native-gpu-train.exe",
+   "sha256": "fae9280a43241875d0f52a3f314bf50f3e9cf0881bafa0a3fbec91b92684182c",
+   "what": "The trainer with gpu_model.rs of 8ec4183."
+  },
+  "trainer_after": {
+   "file": "run/fix-initcheck/omnimd-native-gpu-train.exe",
+   "sha256": "977ad406e9b2d393d0f3a823dfae87e4e4c6952b84c77108b44010cb879f8ff7",
+   "what": "The trainer with gpu_model.rs of f288a76."
+  }
+ },
+ "tools": {
+  "tools/initcheck_cases.py": {
+   "sha256": "2cb1d2ace2d850ec8341ee84bdeb2072c8a54e1e845644e320c1ec5a12f3c761"
+  },
+  "tools/same_outputs.py": {
+   "sha256": "37fa66ccf91e38af9739c98b9e890132d777a2161ca4a60f6a506ee3ed88e29a"
+  },
+  "tools/same_numbers.py": {
+   "sha256": "9a3c1cf707d035278f4c8dec4d2325f99cb1c0dc3c20e2265be2cedaaf419aa0"
+  },
+  "tools/ic/ab.py": {
+   "sha256": "b2612751e077519e3af1ba2662bd1d28c86ddfc671baf16e8456e63c449191c4"
+  },
+  "tools/ic/ab_train.py": {
+   "sha256": "2fa5cbaea8cb783a31d7ad58873e54ed911648aaf93860ffe2896c8af52ea3ec"
+  },
+  "tools/ht/ht_train_speed.py": {
+   "sha256": "7db19828df2aed955f019d9b62d383f9fea4945716a0bb08f0b2ae6fd074d01f"
+  },
+  "tools/ht/gpu_busy.ps1": {
+   "sha256": "5c8f210383eeeae66d82950a3a517fad1fc553bb46b30cdbc1d70545984ab3cd"
+  },
+  "tools/pk/affine.py": {
+   "sha256": "d1b9f962db9ca553323bc5b89a0218a5cb33a52000ad6ebdd126fd31fe2ef5ed"
+  },
+  "tools/suites.ps1": {
+   "sha256": "4f070c9fae672e83c6a1b5858bf4cf7ad70969cb1dba1e586cdeb0cf57d6786b"
+  }
+ },
+ "tools_note": "As kept on 2026-12-21. initcheck_cases.py last changed at 05:39:21, when the 7 cases were added.",
+ "not_recorded": [
+  "the driver version and the versions of the CUDA libraries (initcheck_cases.py calls the compute-sanitizer of the CUDA 12.8 toolkit)",
+  "the rustc version",
+  "the script that wrote ptx-diff.txt and registers.txt (typed in the session, kept in no file)"
+ ],
+ "raw_records_kept_outside": {
+  "run/initcheck-1205/ab-1.json": {
+   "sha256": "9ce1bbd6571298e8c8847e6488a78afa0ca15ede42fbe2724b8bbfeb1d7c6f51",
+   "bytes": 9425
+  },
+  "run/initcheck-1205/b1.json": {
+   "sha256": "f213fcded45c31693603b52747b631e33512dcb631d4112366f2c93f0f7a83f5",
+   "bytes": 13349
+  },
+  "run/initcheck-1205/b2.json": {
+   "sha256": "c39582c43b3ad59692742a6bd0155678583d9c5e2cb04e90a143a8b2e7acaa50",
+   "bytes": 13333
+  },
+  "run/initcheck-1205/ptxas-2931b6.txt": {
+   "sha256": "11504cb7d25b398f1e5b02f0c4694ca349baedef6a849343e922298ef6ad639f",
+   "bytes": 16074
+  },
+  "run/initcheck-1205/ptxas-a9073a.txt": {
+   "sha256": "5872e93b3df828d2ea0a9b0f253d645c90abcb5fa939bec80282108df8946423",
+   "bytes": 16074
+  },
+  "run/initcheck-1205/water-192x3.jsonl": {
+   "sha256": "a6ecce4e59acd674bd624a6326d6a0b212b1f34062d77e4413a39bf911383a02",
+   "bytes": 38049
+  },
+  "run/initcheck-1205/after/hap169-f32t.log": {
+   "sha256": "1a7c49767217b84d08ed876a9ef7cc456cfa800f180d445073d52e00efe4bda8",
+   "bytes": 11484
+  },
+  "run/initcheck-1205/after/hap169-f64.log": {
+   "sha256": "a8d270b97013ba505152849107ab4704ce634fc155a004dc716adb7989483570",
+   "bytes": 11396
+  },
+  "run/initcheck-1205/after/hap704-ens4-f32t.log": {
+   "sha256": "c06d8b6c391a27c15e1cf720ea3950eb847e5a5b7e251ef30fcde55439bebef6",
+   "bytes": 175638
+  },
+  "run/initcheck-1205/after/hap704-ens4-f64t-stored.log": {
+   "sha256": "d91539741f43664f453de69900a7d20dad86ee0e9164ba6f24e96fccb33ddd70",
+   "bytes": 175594
+  },
+  "run/initcheck-1205/after/hap88-ens4-f32t.log": {
+   "sha256": "16ad55c285e104820b2ee790ca9f3b553b9bb2410f06e6c664d9b9dfef63fba7",
+   "bytes": 23420
+  },
+  "run/initcheck-1205/after/hap88-f64t-lookup.log": {
+   "sha256": "04a7ab8e75ef2626ff842374a4db261130af985bafdae82f424f06baaab2e1fc",
+   "bytes": 6470
+  },
+  "run/initcheck-1205/after/hap_x2.jsonl": {
+   "sha256": "9aa9217e13f2b7c6d6dd727705b2b7e7dde750b7e0ab86546dec58a1be0bbeb2",
+   "bytes": 38829
+  },
+  "run/initcheck-1205/after/hybrid1536-f64.log": {
+   "sha256": "1d348f5cb3f6cd47dadc03b6ce5eb17b0a733429afdfeb57b855c5468b92189e",
+   "bytes": 102685
+  },
+  "run/initcheck-1205/after/w12288-f64.log": {
+   "sha256": "65e40ba0d890511a2b4bcf4096d58490e6d94362d9ca42f66e87adf051d4ad6c",
+   "bytes": 838362
+  },
+  "run/initcheck-1205/after/w1536-f32t.log": {
+   "sha256": "55d914d3cce33e05a0323e6e0a68aee49cf6fb83902fc2334df0970126a60dd0",
+   "bytes": 105725
+  },
+  "run/initcheck-1205/after/w192-f32t.log": {
+   "sha256": "bf207671a575dd2a7f7c9ff801dacfdae90adb5f24b4596214d907f5b9c721b2",
+   "bytes": 14126
+  },
+  "run/initcheck-1205/after/w192-f64-batch3.log": {
+   "sha256": "4f0200e6b34b21a1b71e05910741596e507336f90bcb79e90c3b67d2d573aa3a",
+   "bytes": 855
+  },
+  "run/initcheck-1205/after/w192-f64.log": {
+   "sha256": "dfc7dd52c3d4f26f0b10ac34a04fa875f860aed9126b25af0ef541f08dc4c934",
+   "bytes": 14040
+  },
+  "run/initcheck-1205/after2/hap_x2.jsonl": {
+   "sha256": "9aa9217e13f2b7c6d6dd727705b2b7e7dde750b7e0ab86546dec58a1be0bbeb2",
+   "bytes": 38829
+  },
+  "run/initcheck-1205/after2/hye3-1536-f64.log": {
+   "sha256": "53bce97ddc362fda88df8a4796c7b367bc206014ddb4f9a9e8afbea29dcce862",
+   "bytes": 99879
+  },
+  "run/initcheck-1205/after2/hye3-192-f32t.log": {
+   "sha256": "3a0d95e24922b90c6ea06658b80f4760c5b49584fdd1e53364ba543b5a1f67de",
+   "bytes": 13400
+  },
+  "run/initcheck-1205/after2/see3-1536-f64.log": {
+   "sha256": "5215d82ee6c822d098fbff91d97986caf2922386fad8887fd90c50c611f2569b",
+   "bytes": 102713
+  },
+  "run/initcheck-1205/after2/see3-1536-f64t.log": {
+   "sha256": "485f07d2fd82e95730624954421609d5e215e6bab73b392455e2617dbe883e74",
+   "bytes": 102850
+  },
+  "run/initcheck-1205/after2/see3-192-f32t.log": {
+   "sha256": "a344faa37e1033591e695e59e150c65151dc146342bf46571251428b60fdc293",
+   "bytes": 13634
+  },
+  "run/initcheck-1205/after2/ser1536-f64.log": {
+   "sha256": "9b73c06526b49ed20080f385f4bf0c50803de67347835360218c505f805adcd5",
+   "bytes": 111674
+  },
+  "run/initcheck-1205/after2/ser192-f32t.log": {
+   "sha256": "319704488937f6eb1d27f84319fe143a21735d1670f2ac3615787f0e7f524cc3",
+   "bytes": 14887
+  },
+  "run/initcheck-1205/base/hap169-f32t.log": {
+   "sha256": "efde62d96634248c88e10de5c2d4bf4c2f16685799bf886c030edb6e8a781cfa",
+   "bytes": 249291
+  },
+  "run/initcheck-1205/base/hap169-f64.log": {
+   "sha256": "17fa6a7039dcbc55a2a44ac9056e4d63d5ac9f95984e558f5fcc4fd2bcc3bd53",
+   "bytes": 242261
+  },
+  "run/initcheck-1205/base/hap704-ens4-f32t.log": {
+   "sha256": "4eb31e087f36c945dbe33bca034185b1509172a02535944ea3355193e3e7e1e2",
+   "bytes": 344023
+  },
+  "run/initcheck-1205/base/hap704-ens4-f64t-stored.log": {
+   "sha256": "7883a912aa697bb66ba7362ac30ea672fbc8d0696e9fa8bd4ac50b8a86a2991f",
+   "bytes": 339556
+  },
+  "run/initcheck-1205/base/hap88-ens4-f32t.log": {
+   "sha256": "f01f75040b58155512c06627e1563663fcb56b23be5a29be2b02503f11705a52",
+   "bytes": 222269
+  },
+  "run/initcheck-1205/base/hap88-f64t-lookup.log": {
+   "sha256": "95f2da2978df9d4e898cdcf82c3ed24e066fd6e03afb1e845f21924597c2ad96",
+   "bytes": 240770
+  },
+  "run/initcheck-1205/base/hap_x2.jsonl": {
+   "sha256": "9aa9217e13f2b7c6d6dd727705b2b7e7dde750b7e0ab86546dec58a1be0bbeb2",
+   "bytes": 38829
+  },
+  "run/initcheck-1205/base/hybrid1536-f64.log": {
+   "sha256": "029ff05f49fe7bad44b21af5e01218666482a13144efd5431193701894bf7d53",
+   "bytes": 320876
+  },
+  "run/initcheck-1205/base/w12288-f64.log": {
+   "sha256": "e5feaff54844dad1ae59b0118acfd4744514878b959390a37343a2da4ff68b7f",
+   "bytes": 1057572
+  },
+  "run/initcheck-1205/base/w1536-f32t.log": {
+   "sha256": "769f4752fe3b17873261a0e09711ba9b22de942cd6f611478335f19c4ba748ee",
+   "bytes": 330905
+  },
+  "run/initcheck-1205/base/w192-f32t.log": {
+   "sha256": "26b79853e556148115f2aa9d0c76c7bf02abf537420f4592e09d1b6461b19bb3",
+   "bytes": 245044
+  },
+  "run/initcheck-1205/base/w192-f64-batch3.log": {
+   "sha256": "d9ef1a030ae9c5606a96063af0f2310d8b88ce33a3c1cf70d2c9c5ec0c39b581",
+   "bytes": 637783
+  },
+  "run/initcheck-1205/base/w192-f64.log": {
+   "sha256": "d1cf47e3af4468d9c4db6f2d7edc754cbb02f37308e21b8c74e4d2135401a255",
+   "bytes": 238672
+  },
+  "run/initcheck-1205/base2/hap_x2.jsonl": {
+   "sha256": "9aa9217e13f2b7c6d6dd727705b2b7e7dde750b7e0ab86546dec58a1be0bbeb2",
+   "bytes": 38829
+  },
+  "run/initcheck-1205/base2/hye3-1536-f64.log": {
+   "sha256": "300cb45c5f591da3106fd65f9599fef2c3fe5875544ffe446fd7375eb74a9f83",
+   "bytes": 319146
+  },
+  "run/initcheck-1205/base2/hye3-192-f32t.log": {
+   "sha256": "bcd7e0dcf74c583d22258bdae9dbce7f4ca9ae531e7fe7f2f30d993f0f570a6c",
+   "bytes": 244383
+  },
+  "run/initcheck-1205/base2/see3-1536-f64.log": {
+   "sha256": "fe4245198659dbc7013dea2003b5c786c203047a64e3e7001ddf8b7c4a07bfe4",
+   "bytes": 103396
+  },
+  "run/initcheck-1205/base2/see3-1536-f64t.log": {
+   "sha256": "a9a541b059464a32da9b8f749d164b6678f527f47a7b1b786d6b63bca5b4da98",
+   "bytes": 103522
+  },
+  "run/initcheck-1205/base2/see3-192-f32t.log": {
+   "sha256": "4cf3836abb9072a75b0a00f92f140c6ab58ab1dab6d7bf25ae401f25d51085a9",
+   "bytes": 20369
+  },
+  "run/initcheck-1205/base2/ser1536-f64.log": {
+   "sha256": "9147acdac4f4553366798006a679daec20bbab7179e8163b501152a6df3a8100",
+   "bytes": 112439
+  },
+  "run/initcheck-1205/base2/ser192-f32t.log": {
+   "sha256": "cb12b182f3fb25d60cfef5226112a7a2d66d4a56b92c8c1609439e730ed93bbc",
+   "bytes": 21601
+  },
+  "run/initcheck-1205/same/hap_x2.jsonl": {
+   "sha256": "9aa9217e13f2b7c6d6dd727705b2b7e7dde750b7e0ab86546dec58a1be0bbeb2",
+   "bytes": 38829
+  }
+ },
+ "files": {
+  "rule_with_both_amendments": {
+   "file": "run/initcheck-1205/rule.txt",
+   "sha256": "3112577a7430f50bc47fc54fe1e2b5b27f579a547e501691b31ce8f2aaf264d9",
+   "lines": [
+    "Rule for the initcheck fix (written 2026-12-05 05:20 -0600, before any build of the change and before any timing)",
+    "",
+    "Change (one PR, branch fix/initcheck-env-copy from shawn_dev 8ec4183):",
+    "  (a) descriptor_impl, without `rows`: copy into shared `near` only the env entries of live slots",
+    "      (index >= 0), the slot of entry e being e >> 2. Nothing else in the kernel changes.",
+    "  (b) the results buffer: clear every word that is downloaded (`..returned` when the device forms the sums,",
+    "      the whole buffer when the host does), in the one memset that already clears forces and flags.",
+    "  (c) the SAFETY comment on Work's allocations made true.",
+    "",
+    "Baseline: run/prev-fa728a8/omnimd-native-gpu-eval.exe, sha256 f657cc00...0a6. mlmd source of fa728a8 equals",
+    "shawn_dev 8ec4183 (git diff fa728a8 8ec4183 -- mlmd/native/src mlmd/gpu/src mlmd/contract/src is empty; the",
+    "other differences are documents and one bench result JSON).",
+    "",
+    "Acceptance, all required:",
+    "  1. Unfiltered initcheck (tools/initcheck_cases.py, every case, the batch case fed three frames): 0 errors on",
+    "     the build after. The base shows reports only in se_e2_a_descriptor_f64, se_e2_a_table_descriptor_f32,",
+    "     se_e2_a_table_descriptor_f64 and host cudaMemcpy of the results buffer (run/initcheck-1205/base).",
+    "  2. Outputs bit-identical before and after (energies, forces, virials, atomic energies as printed by the",
+    "     evaluator) on: water 192 / 12,288 f64 exact; water 192 / 1,536 f32 tables; HAP 88 and 704 ens4 f32 tables;",
+    "     HAP 704 ens4 f64 tables stored; HAP 88 f64 tables looked up; HAP 169 f64 and f32 tables; hybrid 1,536 f64.",
+    "  3. All five suites pass (t1-t5, release and debug) and fmt check is clean.",
+    "  4. PTX: only the descriptor kernels' bodies differ (all instantiations of descriptor_impl); every other",
+    "     kernel's PTX text identical.",
+    "  5. Timing, alternated in one session on the P-cores, GPU checked free before and after, 5 rounds, builds",
+    "     alternated and order reversed every other round, `before again` as the noise measure, best of each kept:",
+    "     cases HAP 88 / 704 / 5,632 f32 tables, HAP 88 / 704 ens4 f32 tables, water 192 / 1,536 / 12,288 f32 tables,",
+    "     water 1,536 / 12,288 f64 exact, HAP 5,632 f64 tables stored, HAP 88 f64 tables looked up.",
+    "     A case regresses when after/before > 1.01 and after/before - 1 > 2 * |again/before - 1|.",
+    "     No case may regress. If any does, the session is repeated once with 5 more rounds under another name",
+    "     (both records kept); a case regressing in both sessions fails the rule.",
+    "  If 5 fails: the kernel part (a) is withdrawn, not re-tuned against these times; the PR ships (b) and (c), the",
+    "  SAFETY comment then states the empty-slot exception, and ROADMAP keeps the descriptor read as an open,",
+    "  harmless finding. A different kernel variant would need a new rule written before its timing.",
+    "",
+    "Amendment 1 (2026-12-05 05:40 -0600, after the first output comparison, before any timing)",
+    "  Criterion 2 as written cannot hold: the base build does not reproduce its own stdout from run to run",
+    "  (same_outputs.py base vs base: 12 of 12 cases differ). Only `forces` vary; `energy` and `virial` came out",
+    "  identical in a base-vs-base check at water 192. The forces are summed with atomicAdd (gpu_model.rs:385, 565,",
+    "  674, 1208), whose order the hardware picks. Criterion 2 becomes, with each build run 3 times per case:",
+    "    2a. energy and virial (every model, every frame) identical to the bit across all six runs;",
+    "    2b. forces: max |fix - base| over all pairs no larger than max |base - base| over its own pairs, times 2,",
+    "        per case (the order of atomic sums is the only source of difference allowed).",
+    "  If 2a fails in base-vs-base for some case, that case is judged by 2b-style spread on all three quantities.",
+    "",
+    "Amendment 2 (2026-12-05 05:47 -0600, written while the training A/B runs, before reading any of its output)",
+    "  ptxas -v: se_e2_a_descriptor_rows_f64 (the trainer's kernel, which never takes the changed branch) went from",
+    "  40 to 48 registers, se_e2_a_table_descriptor_f64 from 56 to 58; the other four descriptor kernels unchanged.",
+    "  The trainer was not in criterion 5. Added: tools/ic/ab_train.py, 3 rounds alternated on the P-cores,",
+    "  float64 a2 (uses descriptor_rows_f64) and float32 a2 as control, steps per second, best of each. Same bar as 5,",
+    "  on time per step. Initcheck extended to se_e2_r, se_e3 and hybrid_e3 (7 more cases): base reports in all,",
+    "  after 0 in all.",
+    "  Result (05:51): best steps/s float64 before 307.3, after 308.3, again 308.5 (time after/before 0.997);",
+    "  float32 before 668.5, after 666.3, again 667.3 (time after/before 1.003). No regression. Final rmse_f varies",
+    "  run to run in both builds (training's sums are atomic as well)."
+   ]
+  },
+  "initcheck_base": {
+   "file": "run/initcheck-1205/base/progress.txt",
+   "sha256": "dc1f874d22ebbcf5ff767f377b597f7767880e5e4db38e04d993773bfc2393cf",
+   "lines": [
+    "initcheck_cases 2026-12-05 05:15:34 exe run/prev-fa728a8/omnimd-native-gpu-eval.exe sha256 f657cc005790edcaf12d6d829c92cd45e1626f51855ad02b4df950eca032b0a6",
+    "w12288-f64: exit 9, 11 s; ERROR SUMMARY: 1032 errors | 10652672 errors were skipped (error buffer overflow).",
+    "    out: {\"count_downloads\":0,\"device_packs\":3,\"evaluations\":1,\"force_sums\":false,\"force_threads\":128,\"frame\":1,\"ms_per_eval\":2118.6020000000003,\"natoms\":12288,\"precisio",
+    "    1024 device at se_e2_a_descriptor_f64",
+    "       4 host Host API memory access error at host access to ADDR of size 295,016 bytes / cudaMemcpy source",
+    "w192-f64: exit 9, 3 s; ERROR SUMMARY: 1064 errors | 165440 errors were skipped (error buffer overflow).",
+    "    out: {\"count_downloads\":0,\"device_packs\":0,\"evaluations\":1,\"force_sums\":true,\"force_threads\":256,\"frame\":1,\"ms_per_eval\":69.5661,\"natoms\":192,\"precision\":\"f64\",\"sear",
+    "    1024 device at se_e2_a_descriptor_f64",
+    "      36 host Host API memory access error at host access to ADDR of size 21,008 bytes / cudaMemcpy source",
+    "w1536-f32t: exit 9, 3 s; ERROR SUMMARY: 1032 errors | 1330688 errors were skipped (error buffer overflow).",
+    "    out: {\"count_downloads\":0,\"device_packs\":0,\"evaluations\":1,\"force_sums\":false,\"force_threads\":128,\"frame\":1,\"ms_per_eval\":73.3056,\"natoms\":1536,\"precision\":\"f32\",\"se",
+    "    1024 device at se_e2_a_table_descriptor_f32",
+    "       4 host Host API memory access error at host access to ADDR of size 36,968 bytes / cudaMemcpy source",
+    "w192-f32t: exit 9, 3 s; ERROR SUMMARY: 1064 errors | 165440 errors were skipped (error buffer overflow).",
+    "    out: {\"count_downloads\":0,\"device_packs\":0,\"evaluations\":1,\"force_sums\":true,\"force_threads\":256,\"frame\":1,\"ms_per_eval\":42.3859,\"natoms\":192,\"precision\":\"f32\",\"sear",
+    "    1024 device at se_e2_a_table_descriptor_f32",
+    "      36 host Host API memory access error at host access to ADDR of size 20,240 bytes / cudaMemcpy source",
+    "hap88-ens4-f32t: exit 9, 3 s; ERROR SUMMARY: 939 errors | 581184 errors were skipped (error buffer overflow).",
+    "    out: {\"count_downloads\":0,\"device_packs\":0,\"evaluations\":1,\"force_sums\":true,\"force_threads\":128,\"frame\":1,\"frames\":1,\"models\":4,\"ms_per_eval\":52.2124,\"ms_per_frame_",
+    "     768 device at se_e2_a_table_descriptor_f32",
+    "     168 host Host API memory access error at host access to ADDR of size 37,328 bytes / cudaMemcpy source",
+    "hap704-ens4-f32t: exit 9, 3 s; ERROR SUMMARY: 774 errors | 4654848 errors were skipped (error buffer overflow).",
+    "    out: {\"count_downloads\":0,\"device_packs\":0,\"evaluations\":1,\"force_sums\":false,\"force_threads\":128,\"frame\":1,\"frames\":1,\"models\":4,\"ms_per_eval\":94.066,\"ms_per_frame_",
+    "     768 device at se_e2_a_table_descriptor_f32",
+    "       3 host Host API memory access error at host access to ADDR of size 68,064 bytes / cudaMemcpy source",
+    "hap704-ens4-f64t-stored: exit 9, 5 s; ERROR SUMMARY: 774 errors | 4654848 errors were skipped (error buffer overflow).",
+    "    out: {\"count_downloads\":0,\"device_packs\":0,\"evaluations\":1,\"force_sums\":false,\"force_threads\":128,\"frame\":1,\"frames\":1,\"models\":4,\"ms_per_eval\":374.8734,\"ms_per_fram",
+    "     768 device at se_e2_a_descriptor_f64",
+    "       3 host Host API memory access error at host access to ADDR of size 68,064 bytes / cudaMemcpy source",
+    "hap88-f64t-lookup: exit 9, 3 s; ERROR SUMMARY: 1088 errors | 192960 errors were skipped (error buffer overflow).",
+    "    out: {\"count_downloads\":0,\"device_packs\":0,\"evaluations\":1,\"force_sums\":true,\"force_threads\":256,\"frame\":1,\"ms_per_eval\":49.5127,\"natoms\":88,\"precision\":\"f64\",\"searc",
+    "    1024 device at se_e2_a_table_descriptor_f64",
+    "      60 host Host API memory access error at host access to ADDR of size 9,968 bytes / cudaMemcpy source",
+    "hap169-f64: exit 9, 3 s; ERROR SUMMARY: 1100 errors | 380768 errors were skipped (error buffer overflow).",
+    "    out: {\"count_downloads\":0,\"device_packs\":0,\"evaluations\":1,\"force_sums\":true,\"force_threads\":256,\"frame\":1,\"ms_per_eval\":66.1476,\"natoms\":169,\"precision\":\"f64\",\"sear",
+    "    1024 device at se_e2_a_descriptor_f64",
+    "      72 host Host API memory access error at host access to ADDR of size 18,808 bytes / cudaMemcpy source",
+    "hap169-f32t: exit 9, 3 s; ERROR SUMMARY: 1104 errors | 380768 errors were skipped (error buffer overflow).",
+    "    out: {\"count_downloads\":0,\"device_packs\":0,\"evaluations\":1,\"force_sums\":true,\"force_threads\":256,\"frame\":1,\"ms_per_eval\":39.2065,\"natoms\":169,\"precision\":\"f32\",\"sear",
+    "    1024 device at se_e2_a_table_descriptor_f32",
+    "      76 host Host API memory access error at host access to ADDR of size 18,136 bytes / cudaMemcpy source",
+    "hybrid1536-f64: exit 9, 4 s; ERROR SUMMARY: 1032 errors | 524544 errors were skipped (error buffer overflow).",
+    "    out: {\"count_downloads\":0,\"device_packs\":0,\"evaluations\":1,\"force_sums\":true,\"force_threads\":128,\"frame\":1,\"ms_per_eval\":339.9416,\"natoms\":1536,\"precision\":\"f64\",\"se",
+    "    1024 device at se_e2_a_descriptor_f64",
+    "       4 host Host API memory access error at host access to ADDR of size 36,968 bytes / cudaMemcpy source",
+    "w192-f64-batch3: exit 9, 4 s; ERROR SUMMARY: 5852 errors | ERROR SUMMARY: 2841 errors were not printed. Use --print-limit option to adjust the number of printed errors | 909920 errors were skipped (error buffer overflow).",
+    "    out: {\"count_downloads\":0,\"device_packs\":0,\"evaluations\":20,\"force_sums\":true,\"force_threads\":256,\"frames\":1,\"models\":1,\"ms_per_eval\":63.216975000000005,\"ms_per_fram",
+    "    out: GPU evaluation stopped: a batch of 3 needs as many frames",
+    "    2881 device at se_e2_a_descriptor_f64",
+    "     108 host Host API memory access error at host access to ADDR of size 21,008 bytes / cudaMemcpy source",
+    "initcheck_cases 2026-12-05 05:19:08 exe D:/project/omniMD-w1-target/run/prev-fa728a8/omnimd-native-gpu-eval.exe sha256 f657cc005790edcaf12d6d829c92cd45e1626f51855ad02b4df950eca032b0a6",
+    "w192-f64-batch3: exit 9, 7 s; ERROR SUMMARY: 11528 errors | ERROR SUMMARY: 8495 errors were not printed. Use --print-limit option to adjust the number of printed errors | 3650944 errors were skipped (error buffer overflow).",
+    "    out: {\"count_downloads\":0,\"device_packs\":0,\"evaluations\":20,\"force_sums\":true,\"force_threads\":256,\"frames\":1,\"models\":1,\"ms_per_eval\":66.17092,\"ms_per_frame_and_mode",
+    "    out: {\"count_downloads\":0,\"device_packs\":0,\"evaluations\":20,\"force_sums\":false,\"force_threads\":128,\"frames\":3,\"models\":1,\"ms_per_eval\":132.401725,\"ms_per_frame_and_m",
+    "    2881 device at se_e2_a_descriptor_f64",
+    "     108 host Host API memory access error at host access to ADDR of size 21,008 bytes / cudaMemcpy source"
+   ]
+  },
+  "initcheck_fix": {
+   "file": "run/initcheck-1205/after/progress.txt",
+   "sha256": "398451c6d58d3e348d09fd4f22398cd30adc5dbabc7d83f687d38501b2f8e692",
+   "lines": [
+    "initcheck_cases 2026-12-05 05:18:12 exe D:/project/omniMD-w1-target/run/fix-initcheck/omnimd-native-gpu-eval.exe sha256 c671f813d6b32734a3e45dd63e340205f01682ee243e6f49d06e9bfb50c41aed",
+    "w12288-f64: exit 0, 14 s; ERROR SUMMARY: 0 errors",
+    "    out: {\"count_downloads\":0,\"device_packs\":3,\"evaluations\":1,\"force_sums\":false,\"force_threads\":128,\"frame\":1,\"ms_per_eval\":2071.4574,\"natoms\":12288,\"precision\":\"f64\",",
+    "w192-f64: exit 0, 3 s; ERROR SUMMARY: 0 errors",
+    "    out: {\"count_downloads\":0,\"device_packs\":0,\"evaluations\":1,\"force_sums\":true,\"force_threads\":256,\"frame\":1,\"ms_per_eval\":39.380199999999995,\"natoms\":192,\"precision\":",
+    "w1536-f32t: exit 0, 3 s; ERROR SUMMARY: 0 errors",
+    "    out: {\"count_downloads\":0,\"device_packs\":0,\"evaluations\":1,\"force_sums\":false,\"force_threads\":128,\"frame\":1,\"ms_per_eval\":39.6097,\"natoms\":1536,\"precision\":\"f32\",\"se",
+    "w192-f32t: exit 0, 2 s; ERROR SUMMARY: 0 errors",
+    "    out: {\"count_downloads\":0,\"device_packs\":0,\"evaluations\":1,\"force_sums\":true,\"force_threads\":256,\"frame\":1,\"ms_per_eval\":8.5305,\"natoms\":192,\"precision\":\"f32\",\"searc",
+    "hap88-ens4-f32t: exit 0, 3 s; ERROR SUMMARY: 0 errors",
+    "    out: {\"count_downloads\":0,\"device_packs\":0,\"evaluations\":1,\"force_sums\":true,\"force_threads\":128,\"frame\":1,\"frames\":1,\"models\":4,\"ms_per_eval\":14.3235,\"ms_per_frame_",
+    "hap704-ens4-f32t: exit 0, 3 s; ERROR SUMMARY: 0 errors",
+    "    out: {\"count_downloads\":0,\"device_packs\":0,\"evaluations\":1,\"force_sums\":false,\"force_threads\":128,\"frame\":1,\"frames\":1,\"models\":4,\"ms_per_eval\":59.0689,\"ms_per_frame",
+    "hap704-ens4-f64t-stored: exit 0, 5 s; ERROR SUMMARY: 0 errors",
+    "    out: {\"count_downloads\":0,\"device_packs\":0,\"evaluations\":1,\"force_sums\":false,\"force_threads\":128,\"frame\":1,\"frames\":1,\"models\":4,\"ms_per_eval\":338.74989999999997,\"m",
+    "hap88-f64t-lookup: exit 0, 3 s; ERROR SUMMARY: 0 errors",
+    "    out: {\"count_downloads\":0,\"device_packs\":0,\"evaluations\":1,\"force_sums\":true,\"force_threads\":256,\"frame\":1,\"ms_per_eval\":16.6291,\"natoms\":88,\"precision\":\"f64\",\"searc",
+    "hap169-f64: exit 0, 3 s; ERROR SUMMARY: 0 errors",
+    "    out: {\"count_downloads\":0,\"device_packs\":0,\"evaluations\":1,\"force_sums\":true,\"force_threads\":256,\"frame\":1,\"ms_per_eval\":34.5886,\"natoms\":169,\"precision\":\"f64\",\"sear",
+    "hap169-f32t: exit 0, 2 s; ERROR SUMMARY: 0 errors",
+    "    out: {\"count_downloads\":0,\"device_packs\":0,\"evaluations\":1,\"force_sums\":true,\"force_threads\":256,\"frame\":1,\"ms_per_eval\":8.1273,\"natoms\":169,\"precision\":\"f32\",\"searc",
+    "hybrid1536-f64: exit 0, 4 s; ERROR SUMMARY: 0 errors",
+    "    out: {\"count_downloads\":0,\"device_packs\":0,\"evaluations\":1,\"force_sums\":true,\"force_threads\":128,\"frame\":1,\"ms_per_eval\":304.45210000000003,\"natoms\":1536,\"precision\"",
+    "w192-f64-batch3: exit 0, 5 s; ERROR SUMMARY: 0 errors",
+    "    out: {\"count_downloads\":0,\"device_packs\":0,\"evaluations\":20,\"force_sums\":true,\"force_threads\":256,\"frames\":1,\"models\":1,\"ms_per_eval\":35.88073,\"ms_per_frame_and_mode",
+    "    out: {\"count_downloads\":0,\"device_packs\":0,\"evaluations\":20,\"force_sums\":false,\"force_threads\":128,\"frames\":3,\"models\":1,\"ms_per_eval\":102.70354,\"ms_per_frame_and_mo"
+   ]
+  },
+  "initcheck_base_seven_more": {
+   "file": "run/initcheck-1205/base2/progress.txt",
+   "sha256": "2a6a6194a5ee7742ea251035076d02cc3429cb51c4d1a49d37e2eade4e82a94d",
+   "lines": [
+    "initcheck_cases 2026-12-05 05:39:22 exe D:/project/omniMD-w1-target/run/prev-fa728a8/omnimd-native-gpu-eval.exe sha256 f657cc005790edcaf12d6d829c92cd45e1626f51855ad02b4df950eca032b0a6",
+    "ser1536-f64: exit 9, 3 s; ERROR SUMMARY: 4 errors",
+    "    out: {\"count_downloads\":0,\"device_packs\":0,\"evaluations\":1,\"force_sums\":true,\"force_threads\":128,\"frame\":1,\"ms_per_eval\":157.97469999999998,\"natoms\":1536,\"precision\"",
+    "       4 host Host API memory access error at host access to ADDR of size 36,968 bytes / cudaMemcpy source",
+    "ser192-f32t: exit 9, 2 s; ERROR SUMMARY: 36 errors",
+    "    out: {\"count_downloads\":0,\"device_packs\":0,\"evaluations\":1,\"force_sums\":true,\"force_threads\":256,\"frame\":1,\"ms_per_eval\":12.2872,\"natoms\":192,\"precision\":\"f32\",\"sear",
+    "      36 host Host API memory access error at host access to ADDR of size 20,240 bytes / cudaMemcpy source",
+    "see3-1536-f64: exit 9, 8 s; ERROR SUMMARY: 4 errors",
+    "    out: {\"count_downloads\":3,\"device_packs\":0,\"evaluations\":1,\"force_sums\":false,\"force_threads\":0,\"frame\":1,\"ms_per_eval\":1320.2571,\"natoms\":1536,\"precision\":\"f64\",\"se",
+    "       4 host Host API memory access error at host access to ADDR of size 36,968 bytes / cudaMemcpy source",
+    "see3-192-f32t: exit 9, 3 s; ERROR SUMMARY: 36 errors",
+    "    out: {\"count_downloads\":0,\"device_packs\":0,\"evaluations\":1,\"force_sums\":false,\"force_threads\":0,\"frame\":1,\"ms_per_eval\":65.2881,\"natoms\":192,\"precision\":\"f32\",\"searc",
+    "      36 host Host API memory access error at host access to ADDR of size 20,240 bytes / cudaMemcpy source",
+    "see3-1536-f64t: exit 9, 4 s; ERROR SUMMARY: 4 errors",
+    "    out: {\"count_downloads\":3,\"device_packs\":0,\"evaluations\":1,\"force_sums\":false,\"force_threads\":0,\"frame\":1,\"ms_per_eval\":309.49969999999996,\"natoms\":1536,\"precision\":",
+    "       4 host Host API memory access error at host access to ADDR of size 36,968 bytes / cudaMemcpy source",
+    "hye3-1536-f64: exit 9, 4 s; ERROR SUMMARY: 1032 errors | 1330688 errors were skipped (error buffer overflow).",
+    "    out: {\"count_downloads\":3,\"device_packs\":0,\"evaluations\":1,\"force_sums\":false,\"force_threads\":128,\"frame\":1,\"ms_per_eval\":433.4574,\"natoms\":1536,\"precision\":\"f64\",\"s",
+    "    1024 device at se_e2_a_descriptor_f64",
+    "       4 host Host API memory access error at host access to ADDR of size 36,968 bytes / cudaMemcpy source",
+    "hye3-192-f32t: exit 9, 3 s; ERROR SUMMARY: 1064 errors | 165440 errors were skipped (error buffer overflow).",
+    "    out: {\"count_downloads\":0,\"device_packs\":0,\"evaluations\":1,\"force_sums\":true,\"force_threads\":256,\"frame\":1,\"ms_per_eval\":47.322900000000004,\"natoms\":192,\"precision\":",
+    "    1024 device at se_e2_a_table_descriptor_f32",
+    "      36 host Host API memory access error at host access to ADDR of size 20,240 bytes / cudaMemcpy source"
+   ]
+  },
+  "initcheck_fix_seven_more": {
+   "file": "run/initcheck-1205/after2/progress.txt",
+   "sha256": "be20205c4321594480b5245de082202ebdacab5bf70294a6b009229c60e7156e",
+   "lines": [
+    "initcheck_cases 2026-12-05 05:39:49 exe D:/project/omniMD-w1-target/run/fix-initcheck/omnimd-native-gpu-eval.exe sha256 c671f813d6b32734a3e45dd63e340205f01682ee243e6f49d06e9bfb50c41aed",
+    "ser1536-f64: exit 0, 3 s; ERROR SUMMARY: 0 errors",
+    "    out: {\"count_downloads\":0,\"device_packs\":0,\"evaluations\":1,\"force_sums\":true,\"force_threads\":128,\"frame\":1,\"ms_per_eval\":157.8221,\"natoms\":1536,\"precision\":\"f64\",\"se",
+    "ser192-f32t: exit 0, 2 s; ERROR SUMMARY: 0 errors",
+    "    out: {\"count_downloads\":0,\"device_packs\":0,\"evaluations\":1,\"force_sums\":true,\"force_threads\":256,\"frame\":1,\"ms_per_eval\":11.142600000000002,\"natoms\":192,\"precision\":",
+    "see3-1536-f64: exit 0, 8 s; ERROR SUMMARY: 0 errors",
+    "    out: {\"count_downloads\":3,\"device_packs\":0,\"evaluations\":1,\"force_sums\":false,\"force_threads\":0,\"frame\":1,\"ms_per_eval\":1319.1837,\"natoms\":1536,\"precision\":\"f64\",\"se",
+    "see3-192-f32t: exit 0, 3 s; ERROR SUMMARY: 0 errors",
+    "    out: {\"count_downloads\":0,\"device_packs\":0,\"evaluations\":1,\"force_sums\":false,\"force_threads\":0,\"frame\":1,\"ms_per_eval\":62.9744,\"natoms\":192,\"precision\":\"f32\",\"searc",
+    "see3-1536-f64t: exit 0, 4 s; ERROR SUMMARY: 0 errors",
+    "    out: {\"count_downloads\":3,\"device_packs\":0,\"evaluations\":1,\"force_sums\":false,\"force_threads\":0,\"frame\":1,\"ms_per_eval\":309.3906,\"natoms\":1536,\"precision\":\"f64\",\"sea",
+    "hye3-1536-f64: exit 0, 4 s; ERROR SUMMARY: 0 errors",
+    "    out: {\"count_downloads\":3,\"device_packs\":0,\"evaluations\":1,\"force_sums\":false,\"force_threads\":128,\"frame\":1,\"ms_per_eval\":402.6458,\"natoms\":1536,\"precision\":\"f64\",\"s",
+    "hye3-192-f32t: exit 0, 2 s; ERROR SUMMARY: 0 errors",
+    "    out: {\"count_downloads\":0,\"device_packs\":0,\"evaluations\":1,\"force_sums\":true,\"force_threads\":256,\"frame\":1,\"ms_per_eval\":16.2778,\"natoms\":192,\"precision\":\"f32\",\"sear"
+   ]
+  },
+  "same_outputs_first_comparison": {
+   "file": "run/initcheck-1205/same-outputs.txt",
+   "sha256": "be8a10a6d496828b67b165add1e5952121d42095475bad9e04676f83e60443b8",
+   "lines": [
+    "w12288-f64                 DIFFERENT     837597 bytes  sha256 704f5ab5107950c1 vs 767a38473ec50028",
+    "w192-f64                   DIFFERENT      13353 bytes  sha256 9561fc2f6f1fa9c3 vs 95d06a5c81dea5a6",
+    "w1536-f32t                 DIFFERENT     104878 bytes  sha256 07ef30e4639c83a7 vs b1738c48d6c379c1",
+    "w192-f32t                  DIFFERENT      13331 bytes  sha256 ddf22bbf2535b543 vs 63d21890e9bac8cf",
+    "hap88-ens4-f32t            DIFFERENT      22777 bytes  sha256 cf680198b3a2ffd0 vs 6fd98f978bea5eea",
+    "hap704-ens4-f32t           DIFFERENT     174935 bytes  sha256 f0d29edebcf56cdd vs acfea8bd81f3741d",
+    "hap704-ens4-f64t-stored    DIFFERENT     175000 bytes  sha256 d41dbf8843fc82ad vs a9a61dd0c2efc996",
+    "hap88-f64t-lookup          DIFFERENT       5680 bytes  sha256 1fd640932ed2bbfb vs 6d7088433b759feb",
+    "hap169-f64                 DIFFERENT      10735 bytes  sha256 c6772a0ea101d536 vs 845a36c2242a00a2",
+    "hap169-f32t                DIFFERENT      10689 bytes  sha256 0c15f6e6dbcf325e vs e75b3c24ee221516",
+    "hybrid1536-f64             DIFFERENT     101976 bytes  sha256 d917a94a45da5cf0 vs 05e07158042b1c1c",
+    "w192-f64-batch3            DIFFERENT      40045 bytes  sha256 2872f823a35181a1 vs f263e848863fed01",
+    "12 cases, 12 different"
+   ]
+  },
+  "same_numbers": {
+   "file": "run/initcheck-1205/same-numbers.txt",
+   "sha256": "c52752660e89486ab0a17f74232669fd417c35e98a4b5a08e71b257ad1cbfdce",
+   "lines": [
+    "case                       EV bb same EV all same     EV b-b     EV b-f      F b-b      F b-f  verdict",
+    "w12288-f64                      False       False   8.88e-16   1.78e-15   6.07e-18   6.94e-18  ok",
+    "w192-f64                         True        True   0.00e+00   0.00e+00   3.47e-18   3.47e-18  ok",
+    "w1536-f32t                      False       False   2.22e-16   2.22e-16   7.81e-18   6.94e-18  ok",
+    "w192-f32t                        True        True   0.00e+00   0.00e+00   4.34e-18   3.47e-18  ok",
+    "hap88-ens4-f32t                  True        True   0.00e+00   0.00e+00   4.88e-15   5.77e-15  ok",
+    "hap704-ens4-f32t                False       False   2.27e-13   2.27e-13   8.66e-15   7.77e-15  ok",
+    "hap704-ens4-f64t-stored         False       False   2.27e-13   2.27e-13   6.77e-15   8.44e-15  ok",
+    "hap88-f64t-lookup                True        True   0.00e+00   0.00e+00   2.22e-15   2.94e-15  ok",
+    "hap169-f64                       True        True   0.00e+00   0.00e+00   2.66e-15   2.89e-15  ok",
+    "hap169-f32t                      True        True   0.00e+00   0.00e+00   2.89e-15   2.66e-15  ok",
+    "hybrid1536-f64                   True        True   0.00e+00   0.00e+00   3.12e-17   3.82e-17  ok",
+    "w192-f64-batch3                 False       False   2.78e-17   2.78e-17   4.34e-18   5.20e-18  ok",
+    "12 cases, 0 failing"
+   ]
+  },
+  "ptx_diff": {
+   "file": "run/initcheck-1205/ptx-diff.txt",
+   "sha256": "e44810d34bf4111047825ce979e9c390d6dd382da23d3d13c234d9f751421236",
+   "lines": [
+    "header same: True | kernels 49 49 | same names: True",
+    "different: 6",
+    "   se_e2_a_descriptor_f32",
+    "   se_e2_a_descriptor_f64",
+    "   se_e2_a_descriptor_rows_f32",
+    "   se_e2_a_descriptor_rows_f64",
+    "   se_e2_a_table_descriptor_f32",
+    "   se_e2_a_table_descriptor_f64"
+   ]
+  },
+  "registers": {
+   "file": "run/initcheck-1205/registers.txt",
+   "sha256": "ddf50229869179fd8c8f7ba4cfaf6ed59d6bde1ef7111e28cbde14cd4d141482",
+   "lines": [
+    "49 49 kernels; differing usage lines:",
+    "se_e2_a_descriptor_rows_f64:",
+    "   before Used 40 registers, used 1 barriers, 448 bytes cmem[0]",
+    "   after  Used 48 registers, used 1 barriers, 448 bytes cmem[0]",
+    "se_e2_a_table_descriptor_f64:",
+    "   before Used 56 registers, used 1 barriers, 544 bytes cmem[0]",
+    "   after  Used 58 registers, used 1 barriers, 544 bytes cmem[0]"
+   ]
+  },
+  "suites": {
+   "file": "run/initcheck-1205/suites.txt",
+   "sha256": "42649e656241287eb130d3672033917161725f686fe42542f4ee03d9fff327f6",
+   "lines": [
+    "fmt: exit=0",
+    "t1 [test --release --workspace]: exit=0, passed 261, suites with failures 0, failure lines 0",
+    "t2 [test --release -p omnimd-mlmd --features native-gpu]: exit=0, passed 106, suites with failures 0, failure lines 0",
+    "t3 [test --release -p omnimd-gpu -p omnimd-native --features omnimd-native/gpu]: exit=0, passed 219, suites with failures 0, failure lines 0",
+    "t4 [test -p omnimd-gpu -p omnimd-native --features omnimd-native/gpu]: exit=0, passed 219, suites with failures 0, failure lines 0",
+    "t5 [test -p omnimd-mlmd --features native-gpu]: exit=0, passed 106, suites with failures 0, failure lines 0",
+    "fmt check: exit 0, 0 lines",
+    " M ROADMAP.md",
+    " M mlmd/native/src/gpu_model.rs"
+   ]
+  },
+  "ab_evaluator": {
+   "file": "run/initcheck-1205/ab-1.txt",
+   "sha256": "805445093435581175053ba5e1e4f08a8f519fe85c4274a25d69e1badd19ada0",
+   "lines": [
+    "round 1 of 5 done",
+    "round 2 of 5 done",
+    "round 3 of 5 done",
+    "round 4 of 5 done",
+    "round 5 of 5 done",
+    "case                                before     after     again  after/before  again/before  verdict",
+    "HAP 88, f32 tables                   125.3     127.1     126.8         1.014         1.012  ok",
+    "HAP 704, f32 tables                  375.7     376.1     375.5         1.001         0.999  ok",
+    "HAP 5,632, f32 tables               1204.0    1195.0    1201.8         0.993         0.998  ok",
+    "HAP 88 ens4, f32 tables              274.6     273.0     274.0         0.994         0.998  ok",
+    "HAP 704 ens4, f32 tables             742.8     739.8     743.9         0.996         1.002  ok",
+    "water 192, f32 tables                165.7     165.6     167.0         0.999         1.008  ok",
+    "water 1,536, f32 tables              525.8     524.3     527.9         0.997         1.004  ok",
+    "water 12,288, f32 tables            2188.6    2191.1    2195.3         1.001         1.003  ok",
+    "water 1,536, f64 exact              7529.0    7525.8    7532.9         1.000         1.001  ok",
+    "water 12,288, f64 exact            58175.7   58172.6   58178.6         1.000         1.000  ok",
+    "HAP 5,632, f64 tables stored       13450.6   13429.7   13451.4         0.998         1.000  ok",
+    "HAP 88, f64 tables looked up         358.2     359.3     358.6         1.003         1.001  ok",
+    "0 regressions; GPU after: free"
+   ]
+  },
+  "ab_trainer": {
+   "file": "run/initcheck-1205/ab-train.txt",
+   "sha256": "0ebda95330647c579d7fadadae1dc7b4b98351b3d13c25e4d9b52c4d40c11617",
+   "lines": [
+    "1 float64 before 05:41:17 round 0 a2 float64: 303.6 steps/s, parameters 2664455, final rmse_f 0.3715 0 ",
+    "1 float64 after 05:41:44 round 0 a2 float64: 306.7 steps/s, parameters 2664455, final rmse_f 0.3151 0 ",
+    "1 float64 before again 05:42:11 round 0 a2 float64: 308.5 steps/s, parameters 2664455, final rmse_f 0.3535 0 ",
+    "1 float32 before 05:42:37 round 0 a2 float32: 668.5 steps/s, parameters 2664455, final rmse_f 0.1118 0 ",
+    "1 float32 after 05:43:14 round 0 a2 float32: 664.3 steps/s, parameters 2664455, final rmse_f 0.1102 0 ",
+    "1 float32 before again 05:43:52 round 0 a2 float32: 667.1 steps/s, parameters 2664455, final rmse_f 0.1154 0 ",
+    "2 float64 before again 05:44:29 round 0 a2 float64: 307.8 steps/s, parameters 2664455, final rmse_f 0.2656 0 ",
+    "2 float64 after 05:44:55 round 0 a2 float64: 307.9 steps/s, parameters 2664455, final rmse_f 0.2721 0 ",
+    "2 float64 before 05:45:22 round 0 a2 float64: 307.3 steps/s, parameters 2664455, final rmse_f 0.2849 0 ",
+    "2 float32 before again 05:45:49 round 0 a2 float32: 667.3 steps/s, parameters 2664455, final rmse_f 0.1168 0 ",
+    "2 float32 after 05:46:26 round 0 a2 float32: 666.3 steps/s, parameters 2664455, final rmse_f 0.1177 0 ",
+    "2 float32 before 05:47:03 round 0 a2 float32: 664.6 steps/s, parameters 2664455, final rmse_f 0.1183 0 ",
+    "3 float64 before 05:47:40 round 0 a2 float64: 307.3 steps/s, parameters 2664455, final rmse_f 0.3392 0 ",
+    "3 float64 after 05:48:07 round 0 a2 float64: 308.3 steps/s, parameters 2664455, final rmse_f 0.2693 0 ",
+    "3 float64 before again 05:48:33 round 0 a2 float64: 307.8 steps/s, parameters 2664455, final rmse_f 0.3650 0 ",
+    "3 float32 before 05:49:00 round 0 a2 float32: 664.8 steps/s, parameters 2664455, final rmse_f 0.1153 0 ",
+    "3 float32 after 05:49:37 round 0 a2 float32: 665.7 steps/s, parameters 2664455, final rmse_f 0.1181 0 ",
+    "3 float32 before again 05:50:14 round 0 a2 float32: 666.0 steps/s, parameters 2664455, final rmse_f 0.1245 0 "
+   ]
+  },
+  "source_diff": {
+   "file": "run/initcheck-1205/fix.diff",
+   "sha256": "e72d8eee07be9519a556377e93d10d022fe57681e7cde01ff4eaccb810c12d59",
+   "lines": [
+    "diff --git a/mlmd/native/src/gpu_model.rs b/mlmd/native/src/gpu_model.rs",
+    "index 23cd728..2cf0bb0 100644",
+    "--- a/mlmd/native/src/gpu_model.rs",
+    "+++ b/mlmd/native/src/gpu_model.rs",
+    "@@ -253,10 +253,13 @@ __device__ void descriptor_impl(const E* env, const P* g, const int* slot_type,",
+    "     long long center = (long long)model * count + i;",
+    "     const E inv_slots = (E)(1.0 / slots);",
+    "     if (!rows) {",
+    "+        // Only the rows of neighbors: the environment kernel writes none for",
+    "+        // an empty slot, and the sums below read `near` for neighbors only.",
+    "         const E* stored = env + (long long)i * slots * 4;",
+    "-        for (int e = threadIdx.x; e < 4 * slots; e += blockDim.x) near[e] = stored[e];",
+    "-        count_neighbors(index + (long long)(first + i) * slots, slot_type, slot_local, sel,",
+    "-                        slots, ntypes, filled);",
+    "+        const int* own = index + (long long)(first + i) * slots;",
+    "+        for (int e = threadIdx.x; e < 4 * slots; e += blockDim.x)",
+    "+            if (own[e >> 2] >= 0) near[e] = stored[e];",
+    "+        count_neighbors(own, slot_type, slot_local, sel, slots, ntypes, filled);",
+    "         if (TABLES) {",
+    "             // An empty slot has no row: its net is -1, and nothing reads",
+    "             // its piece.",
+    "@@ -4290,8 +4293,20 @@ impl<P: Scalar> GpuPotential<P> {",
+    "                 returned + partial_words + 9 * centers + status_words + energy_words,",
+    "             )?",
+    "         };",
+    "+        // Every word that is copied back starts cleared: the forces and the",
+    "+        // flags have to, and the rest then holds no stale bytes where no",
+    "+        // kernel writes (the pad after an odd count of ints or float32s, and",
+    "+        // with the sums on the host the device's sums and partial sums,",
+    "+        // which nothing writes there).",
+    "+        let sums_on_device = centers >= self.device_sums_centers.unwrap_or(DEVICE_SUMS_CENTERS);",
+    "+        let copied = match sums_on_device {",
+    "+            true => returned,",
+    "+            false => results.len(),",
+    "+        };",
+    "+        stream",
+    "+            .memset_zeros(&mut results.slice_mut(..copied))",
+    "+            .map_err(copy_error)?;",
+    "         let (mut cleared, mut rest) = results.split_at_mut(cleared_words);",
+    "-        stream.memset_zeros(&mut cleared).map_err(copy_error)?;",
+    "         let (mut force_words, mut flag_words) = cleared.split_at_mut(3 * centers);",
+    "         let (mut sum_part, mut rest) = rest.split_at_mut(sum_words);",
+    "         let (mut frame_status_part, mut rest) = rest.split_at_mut(frame_status_words);",
+    "@@ -4472,7 +4487,9 @@ impl<P: Scalar> GpuPotential<P> {",
+    "                 false => all_rows * part.width,",
+    "             };",
+    "             // SAFETY: each element a chunk reads was written earlier in the",
+    "-            // same chunk.",
+    "+            // same chunk. (`env` holds no rows of empty slots in an",
+    "+            // evaluation, and the descriptor and backward kernels read the",
+    "+            // rows of neighbors only.)",
+    "             works.push(unsafe {",
+    "                 Work {",
+    "                     env: match angular {",
+    "@@ -5121,7 +5138,7 @@ impl<P: Scalar> GpuPotential<P> {",
+    "             chunks.len(),",
+    "             natoms,",
+    "         ];",
+    "-        self.sums_on_device = centers >= self.device_sums_centers.unwrap_or(DEVICE_SUMS_CENTERS);",
+    "+        self.sums_on_device = sums_on_device;",
+    "         let on_host = match self.sums_on_device {",
+    "             false => Some(layout),",
+    "             true => {",
+    "@@ -5163,10 +5180,6 @@ impl<P: Scalar> GpuPotential<P> {",
+    "                 .map_err(launch_error(\"frame sums\"))?;",
+    "         }",
+    " ",
+    "-        let copied = match on_host {",
+    "-            Some(_) => results.len(),",
+    "-            None => returned,",
+    "-        };",
+    "         let words = device.download_into(&results.slice(..copied), &mut self.results_host)?;",
+    "         clock.lap(|t| &mut t.download)?;",
+    "         let (words, kept) = words.split_at_mut(returned);"
+   ]
+  }
+ }
+}

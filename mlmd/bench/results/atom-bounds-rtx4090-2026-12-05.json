@@ -1,0 +1,150 @@
+{
+ "date": "2026-12-05",
+ "recorded": "2026-12-21, from the raw records of 2026-12-05 and the log of one suite run again on 2026-12-21",
+ "device": "NVIDIA GeForce RTX 4090",
+ "host": "i9-14900K, Windows 11",
+ "what": "TANG-LAB-WHU/omniMD#58: host checks that keep a search and a pass of the evaluator within the kernels' 32-bit indices (MAX_ATOMS = 715,827,882; atoms plus cells; the frame-sums layout). No kernel source changes. Judged under run/atom-bounds/rule.txt against the evaluator of f288a76.",
+ "decision": [
+  "Criterion 1 holds: each bound is a function of its own, tested at its boundary (atoms_and_cells_stay_within_32_bit_indices, a_pass_stays_within_32_bit_indices). That every entry calls them is not tested.",
+  "Criterion 2 holds: 262 + 106 + 221 + 221 + 106 = 916 tests passed in t1 to t5, with OMNIMD_REQUIRE_GPU=1 (tools/suites.ps1), and the format check is clean.",
+  "Criterion 3 holds on 19 cases: 'same-numbers.txt' ends '19 cases, 0 failing'. Each build ran 3 times a case. In the 13 cases where f288a76 repeats its energies and virials, all six runs agree to the bit; in the other 6 the difference between the builds is at most twice f288a76's own. The bar for forces is twice the largest difference among f288a76's own runs: in 14 of the 19 cases the difference between the builds is larger than that build's own, by a factor of at most 1.50 (hybrid1536-f64). The kernels are the same in both builds, so this is the scatter of 3 runs, not an effect of the change.",
+  "The kernel cache held 16 files before and after the comparison, the newest the program that #57's build wrote. This was read in the session and is kept in no file. The kernel strings of nlist.rs, fused.rs and gpu_model.rs are the same text at f288a76, 3ae06dd, eb1bde0 and c5090d1 (compared 2026-12-21).",
+  "No timing was made: the checks are a few host comparisons a pass."
+ ],
+ "order_of_events": {
+  "source": "Times are UTC-6, 2026-12-05. They come from the files' creation and last write times and, where a file was appended to, from the timestamps of the session log that ran the commands; replaying that log's writes gives the kept rule.txt to the byte. A copy of the files need not keep their creation times.",
+  "events": [
+   [
+    "05:51:48",
+    "rule.txt written, before the first edit of the source (05:52:10). The time written in it, 05:55, is wrong."
+   ],
+   [
+    "05:52:43 to 05:58:26",
+    "suites t1 to t5 and the format check, on the working tree before the commit"
+   ],
+   [
+    "05:53:59",
+    "the evaluator built (its last write time)"
+   ],
+   [
+    "05:58:43 to 05:59:57",
+    "the comparison with f288a76, 19 cases"
+   ],
+   [
+    "06:00:16",
+    "commit 3ae06dd, of the sources tested"
+   ],
+   [
+    "06:03:23",
+    "commit eb1bde0: ROADMAP.md and a documentation comment in nlist.rs"
+   ],
+   [
+    "2026-12-21 16:41:27",
+    "the release GPU suite t3 ran again: 221 passed (wt-pr58-t3.log). Its working tree was committed 17 seconds later as c5090d1 (the text of one error message, the place of one documentation comment, ROADMAP.md)."
+   ]
+  ],
+  "reading": "The 916 tests ran on the sources of 3ae06dd; eb1bde0 differs from it by a comment and ROADMAP.md. On c5090d1 only t3 was run here."
+ },
+ "builds": {
+  "before": {
+   "file": "run/prev-f288a76/omnimd-native-gpu-eval.exe",
+   "sha256": "c671f813d6b32734a3e45dd63e340205f01682ee243e6f49d06e9bfb50c41aed",
+   "what": "The evaluator of f288a76 (#57)."
+  },
+  "after": {
+   "file": "run/atom-bounds/bin/omnimd-native-gpu-eval.exe",
+   "sha256": "3221592d39eb454adba40599099006cecc7fc59c2472f67165048682eb480aea",
+   "what": "The evaluator of 3ae06dd, built before the commit."
+  }
+ },
+ "tools": {
+  "tools/initcheck_cases.py": {
+   "sha256": "2cb1d2ace2d850ec8341ee84bdeb2072c8a54e1e845644e320c1ec5a12f3c761"
+  },
+  "tools/same_numbers.py": {
+   "sha256": "9a3c1cf707d035278f4c8dec4d2325f99cb1c0dc3c20e2265be2cedaaf419aa0"
+  },
+  "tools/suites.ps1": {
+   "sha256": "4f070c9fae672e83c6a1b5858bf4cf7ad70969cb1dba1e586cdeb0cf57d6786b"
+  }
+ },
+ "not_recorded": [
+  "the driver, cuBLAS and rustc versions"
+ ],
+ "raw_records_kept_outside": {
+  "wt-pr58-t3.log": {
+   "sha256": "8695048bfed3ac74463707a4b54e6c32b711a4ccb45311974bcc72e9d388804c",
+   "bytes": 45466
+  }
+ },
+ "files": {
+  "rule": {
+   "file": "run/atom-bounds/rule.txt",
+   "sha256": "c8188c6964ba5bf12ee374a86f86e9ce023ac5754d27cf8506d19829d94c1c37",
+   "lines": [
+    "Rule for the atom-bounds PR (written 2026-12-05 05:55 -0600, before any edit)",
+    "",
+    "Scope: host guards only, no kernel source change (the PTX cache key must not change; checked by the cache file",
+    "the new build loads being the one #57's build wrote). Sites covered (audit wf_ec230c38-374, verified against source):",
+    "  - kernels index 3*i in 32-bit (gpu_model.rs block_sums force[3*i+c]; nlist.rs cell_of[3*i+...]): the search",
+    "    entry and the evaluator's pass take at most MAX_ATOMS = i32::MAX / 3 = 715,827,882 atoms, one constant",
+    "    exported by omnimd-gpu and used by both;",
+    "  - the search's cell offsets (header[17] = cells of the systems before, `system_of + natoms + header[17]`,",
+    "    cell_start[...+1]): natoms + all cells + 1 must fit in an i32, in `plan` (host packing) and `plan_on_device`;",
+    "  - the frame-sums layout (int indices up to its length): its length must fit in an i32.",
+    "Not covered, listed as open in ROADMAP: the int rows table of one chunk (slot_row; builder not located by the",
+    "audit), se_e3 pair_row f*n past 46,341 neighbors of one atom (a model-shape limit), cuBLAS int dimensions",
+    "(unverified), launch grids already checked elsewhere.",
+    "Acceptance:",
+    "  1. pure functions for each bound, unit-tested at the boundary (last accepted, first rejected);",
+    "  2. the five suites and fmt check pass;",
+    "  3. evaluator outputs within the base's own spread (same_numbers.py prev-f288a76 vs new, all cases) and the PTX",
+    "     cache file unchanged; no timing A/B (host checks are O(1) per pass, no kernel change)."
+   ]
+  },
+  "same_numbers": {
+   "file": "run/atom-bounds/same-numbers.txt",
+   "sha256": "d531709026a8df1da632c02ef0f7f4b8fd7a6f8db5ad4bee9e86e6b5748a0076",
+   "lines": [
+    "case                       EV bb same EV all same     EV b-b     EV b-f      F b-b      F b-f  verdict",
+    "w12288-f64                      False       False   1.78e-15   1.78e-15   6.07e-18   6.94e-18  ok",
+    "w192-f64                         True        True   0.00e+00   0.00e+00   3.04e-18   3.47e-18  ok",
+    "w1536-f32t                      False       False   2.22e-16   4.44e-16   6.07e-18   7.81e-18  ok",
+    "w192-f32t                        True        True   0.00e+00   0.00e+00   3.47e-18   4.34e-18  ok",
+    "hap88-ens4-f32t                  True        True   0.00e+00   0.00e+00   5.00e-15   6.66e-15  ok",
+    "hap704-ens4-f32t                False       False   2.84e-13   2.84e-13   7.55e-15   7.66e-15  ok",
+    "hap704-ens4-f64t-stored         False       False   2.27e-13   2.84e-13   6.88e-15   8.44e-15  ok",
+    "hap88-f64t-lookup                True        True   0.00e+00   0.00e+00   2.33e-15   3.44e-15  ok",
+    "hap169-f64                       True        True   0.00e+00   0.00e+00   2.89e-15   3.55e-15  ok",
+    "hap169-f32t                      True        True   0.00e+00   0.00e+00   3.55e-15   4.66e-15  ok",
+    "hybrid1536-f64                   True        True   0.00e+00   0.00e+00   2.78e-17   4.16e-17  ok",
+    "ser1536-f64                      True        True   0.00e+00   0.00e+00   2.44e-19   3.52e-19  ok",
+    "ser192-f32t                      True        True   0.00e+00   0.00e+00   2.44e-19   2.37e-19  ok",
+    "see3-1536-f64                    True        True   0.00e+00   0.00e+00   2.08e-17   1.73e-17  ok",
+    "see3-192-f32t                    True        True   0.00e+00   0.00e+00   1.39e-17   1.39e-17  ok",
+    "see3-1536-f64t                   True        True   0.00e+00   0.00e+00   1.91e-17   2.08e-17  ok",
+    "hye3-1536-f64                   False       False   9.71e-17   1.11e-16   4.16e-17   4.16e-17  ok",
+    "hye3-192-f32t                    True        True   0.00e+00   0.00e+00   2.08e-17   2.78e-17  ok",
+    "w192-f64-batch3                 False       False   5.55e-17   5.55e-17   5.20e-18   5.20e-18  ok",
+    "19 cases, 0 failing"
+   ]
+  },
+  "suites": {
+   "file": "run/atom-bounds/suites.txt",
+   "sha256": "6c5c31c3d5704e59ce55e22fc4017c68e440470ccfba6d00f87aaed6a8e58699",
+   "lines": [
+    "fmt: exit=0",
+    "t1 [test --release --workspace]: exit=0, passed 262, suites with failures 0, failure lines 0",
+    "t2 [test --release -p omnimd-mlmd --features native-gpu]: exit=0, passed 106, suites with failures 0, failure lines 0",
+    "t3 [test --release -p omnimd-gpu -p omnimd-native --features omnimd-native/gpu]: exit=0, passed 221, suites with failures 0, failure lines 0",
+    "t4 [test -p omnimd-gpu -p omnimd-native --features omnimd-native/gpu]: exit=0, passed 221, suites with failures 0, failure lines 0",
+    "t5 [test -p omnimd-mlmd --features native-gpu]: exit=0, passed 106, suites with failures 0, failure lines 0",
+    "fmt check: exit 0, 0 lines",
+    " M ROADMAP.md",
+    " M mlmd/gpu/src/lib.rs",
+    " M mlmd/gpu/src/nlist.rs",
+    " M mlmd/native/src/gpu_model.rs"
+   ]
+  }
+ }
+}

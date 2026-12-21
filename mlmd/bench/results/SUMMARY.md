@@ -1,3 +1,55 @@
+# Host checks for the kernels' 32-bit indices (#58), 2026-12-05
+
+A search and a pass of the evaluator now fail with an error where an int
+index of the kernels would overflow: past `MAX_ATOMS` = 715,827,882 atoms,
+past `i32::MAX` atoms plus cells, or past `i32::MAX` entries of the frame
+sums' layout. No kernel source changes. The rule, the suites' lines, the
+comparison and the hashes are in `atom-bounds-rtx4090-2026-12-05.json`.
+- **Suites:** 916 tests passed (t1 to t5, release and debug, a GPU required),
+  on the sources committed as 3ae06dd. The two later commits change comments,
+  the text of one error message and ROADMAP; on the last, c5090d1, the release
+  GPU suite ran again (221 passed).
+- **Outputs:** compared with the evaluator of f288a76 on 19 cases, 3 runs a
+  build. Where f288a76 repeats its energies and virials (13 cases), both
+  builds give the same bits. Everything else is within the rule's bar, twice
+  the scatter of f288a76's own runs. The forces differ between the builds by
+  more than that scatter itself in 14 cases, by a factor of at most 1.50;
+  both builds run the same kernels, so that is what 3 runs scatter.
+- **Not shown:** that every entry calls the checks (only the functions are
+  tested), and no timing was made.
+
+# initcheck reports nothing on the evaluator (#57), 2026-12-05
+
+The se_e2_a descriptor kernels copied the environment rows of empty slots,
+which nothing writes, and the results came back to the host with words that
+nothing writes. No output depended on either. The descriptor now copies the
+rows of neighbors only, and every word copied back is cleared first. The rule
+with both amendments, every check's lines, the order of events and the hashes
+are in `initcheck-fix-rtx4090-2026-12-05.json`.
+
+| Check | Reading |
+| --- | --- |
+| compute-sanitizer initcheck, no kernel filter | 19 cases, 0 errors; the build before (fa728a8) reports errors in all 19 |
+| Outputs against the build before, 3 runs a build | **12 cases**, not the 19: 0 failing |
+| PTX | 6 of 49 kernels differ, the six descriptor instantiations |
+| Suites t1 to t5, release and debug, a GPU required | 911 tests passed |
+| Evaluator's time, 12 cases, 5 alternated rounds | after/before 0.993 to 1.014, the build before against itself 0.998 to 1.012: no regression |
+| Trainer's time, 3 alternated rounds | after/before 0.997 (float64), 1.003 (float32): no regression |
+
+- **Outputs:** in the 7 cases where the build before repeats its energies and
+  virials, the build after gives the same bits. The rest is held to twice the
+  scatter of the build before, as amendment 1 sets it: the forces differ
+  between the builds by more than that scatter itself in 7 of the 12 cases,
+  by a factor of at most 1.32. The 7 cases added to initcheck later (se_e2_r,
+  se_e3 and the hybrid with se_e3) were not compared here.
+- **Order of events:** the rule was written before the source was edited or
+  built, and amendment 1 before any timing. Amendment 2, the bar for the
+  trainer, came after the evaluator's timing, 5 seconds into the trainer's
+  and before any of its runs had ended; the 7 added initcheck cases had run
+  by then. The times written inside `rule.txt` are 3 to 19 minutes ahead of
+  the clock and must not be read as the order; the record gives the times of
+  the files.
+
 # The neighbor search's input packed on the device (PR D2), kept; PR D's bars met, 2026-12-04
 
 D2 is candidate (c) of PR D, with (d) riding in it. Everything is in
@@ -100,7 +152,8 @@ racecheck control was caught. initcheck on the bench (12,288 water atoms,
 float64) reports 1,032 errors in total (uninitialized reads in the base
 kernel `se_e2_a_descriptor_f64` and one on a cudaMemcpy source, with
 10,652,672 more skipped when the tool's error buffer overflowed), the same
-on D1's build itself; it is an open finding of the base (see ROADMAP).
+on D1's build itself. It was a finding of the base, open when this was
+written; #57 fixed it on 2026-12-05 (the entry above).
 
 **What this does not show.**
 - **One machine and one card:** an i9-14900K and an RTX 4090, the host held
