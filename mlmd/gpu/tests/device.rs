@@ -1,26 +1,16 @@
 //! Device smoke tests against plain CPU references. They skip without a CUDA
-//! driver; set OMNIMD_REQUIRE_GPU=1 (GPU CI, local 4090 runs) to make a missing
-//! device a failure instead.
+//! device, each with a line in the log (`omnimd_gpu::testing`); set
+//! OMNIMD_REQUIRE_GPU=1 (GPU CI, local 4090 runs) to make a missing device a
+//! failure instead.
 use omnimd_gpu::{
-    Activation, Cell, DenseLayer, DenseNetwork, Device, MatmulShape, NeighborList, NeighborSearch,
-    COINCIDENT, TRUNCATED,
+    testing, Activation, Cell, DenseLayer, DenseNetwork, Device, MatmulShape, NeighborList,
+    NeighborSearch, COINCIDENT, TRUNCATED,
 };
 use std::sync::OnceLock;
 
 fn device() -> Option<&'static Device> {
-    static DEVICE: OnceLock<Option<Device>> = OnceLock::new();
-    DEVICE
-        .get_or_init(|| match Device::new(0) {
-            Ok(device) => Some(device),
-            Err(error) if std::env::var_os("OMNIMD_REQUIRE_GPU").is_some() => {
-                panic!("OMNIMD_REQUIRE_GPU is set but no device: {error}")
-            }
-            Err(error) => {
-                eprintln!("skipping GPU tests: {error}");
-                None
-            }
-        })
-        .as_ref()
+    static DEVICE: OnceLock<Device> = OnceLock::new();
+    testing::device_or_skip().then(|| DEVICE.get_or_init(|| Device::new(0).unwrap()))
 }
 
 /// Deterministic values in (-1, 1) (64-bit LCG), so failures reproduce.
@@ -1175,7 +1165,7 @@ fn row_groups(lengths: &[(usize, usize)]) -> Vec<(usize, usize, usize)> {
 fn grouped_network_matches_cpu_value_and_gradient() {
     let Some(device) = device() else { return };
     if device.blas_version().unwrap() < 120_500 {
-        eprintln!("skipped: grouped products need cuBLAS 12.5");
+        testing::skip("grouped products need cuBLAS 12.5");
         return;
     }
     let scaled = |mut layer: CpuLayer| {

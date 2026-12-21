@@ -16,18 +16,15 @@ fn fixture(name: &str) -> PathBuf {
         .unwrap()
 }
 
+/// Whether there is a device. One on which the potential does not open (no
+/// NVRTC, kernels that do not compile) fails the test.
 fn gpu_available() -> bool {
-    let model = omnimd_native::NativePotential::load(fixture("synthetic-v1.json")).unwrap();
-    match omnimd_native::gpu_model::open(model.model(), 0, Default::default()) {
-        Ok(_) => true,
-        Err(error) if std::env::var_os("OMNIMD_REQUIRE_GPU").is_some() => {
-            panic!("OMNIMD_REQUIRE_GPU is set but no device: {error}")
-        }
-        Err(error) => {
-            eprintln!("skipping engine GPU tests: {error}");
-            false
-        }
+    if !omnimd_native::gpu_testing::device_or_skip() {
+        return false;
     }
+    let model = omnimd_native::NativePotential::load(fixture("synthetic-v1.json")).unwrap();
+    omnimd_native::gpu_model::open(model.model(), 0, Default::default()).unwrap();
+    true
 }
 
 /// Runs `omnimd-mlmd COMMAND request output` and returns the output records.

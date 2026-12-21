@@ -2,25 +2,18 @@
 //! (unless OMNIMD_REQUIRE_GPU is set), small random se_e2_a models and
 //! jittered-lattice frames.
 #![allow(dead_code)]
-use omnimd_gpu::Device;
+use omnimd_gpu::{testing, Device};
 use omnimd_ml_contract::{Frame, Units};
 use omnimd_native::{Activation, Descriptor, Layer, Model, Network, Normalization, Residual};
 use std::sync::{Arc, OnceLock};
 
 pub fn device() -> Option<Arc<Device>> {
-    static DEVICE: OnceLock<Option<Arc<Device>>> = OnceLock::new();
-    DEVICE
-        .get_or_init(|| match Device::new(0) {
-            Ok(device) => Some(Arc::new(device)),
-            Err(error) if std::env::var_os("OMNIMD_REQUIRE_GPU").is_some() => {
-                panic!("OMNIMD_REQUIRE_GPU is set but no device: {error}")
-            }
-            Err(error) => {
-                eprintln!("skipping GPU tests: {error}");
-                None
-            }
-        })
-        .clone()
+    static DEVICE: OnceLock<Arc<Device>> = OnceLock::new();
+    testing::device_or_skip().then(|| {
+        DEVICE
+            .get_or_init(|| Arc::new(Device::new(0).unwrap()))
+            .clone()
+    })
 }
 
 /// Deterministic values in (-1, 1).

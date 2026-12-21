@@ -549,6 +549,9 @@ ties on a lattice, pairs a part in 1e9 from the cutoff at coordinates where
 single precision cannot tell them apart), a search over several systems
 against each system searched alone, and searches with 2 to 16 warps per
 center against one warp, bit for bit and with the status of every center
-(also for forty atom types, more than a warp has lanes). The tests skip
-without a CUDA driver; `OMNIMD_REQUIRE_GPU=1` turns a missing device into a
-failure.
+(also for forty atom types, more than a warp has lanes). Without a CUDA device
+the tests skip: cargo counts them as passed, but each writes a line
+`SKIPPED DEVICE TEST` with its name and the number skipped so far to the log
+(`src/testing.rs`). `OMNIMD_REQUIRE_GPU=1` turns a missing device into a
+failure; with a device, anything else that goes wrong (no NVRTC, a kernel that
+does not compile) always is one.

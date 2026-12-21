@@ -11,7 +11,7 @@ omnimd-ml-contract = { path = "../contract" }
 sha2 = "0.10"
 
 # Loaded at run time (ADR-2): builds and tests without a CUDA toolkit; device
-# tests skip unless a driver is present or OMNIMD_REQUIRE_GPU=1.
+# tests skip without a device, visibly, or fail with OMNIMD_REQUIRE_GPU=1.
 [dependencies.cudarc]
 version = "0.19.10"
 default-features = false

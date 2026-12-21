@@ -63,15 +63,21 @@ jobs:
           cargo test --locked --no-run --manifest-path $MLMD_MANIFEST
           -p omnimd-native -p omnimd-mlmd
           --features omnimd-mlmd/native-cuda,omnimd-native/cuda
-      # The omnimd-gpu path, including the engine built against it: device
-      # tests skip without a driver, host-side tests (shapes, binning, cache
-      # keys, request validation) still run.
-      - name: Test GPU feature (no GPU)
+      # The omnimd-gpu path, including the engine built against it: host-side
+      # tests (shapes, binning, cache keys, request validation) run, device
+      # tests skip. cargo counts those among the passed, so each names itself
+      # in the log (mlmd/gpu/src/testing.rs) and their number is put on the
+      # run's page. None at all means that the lines no longer come through.
+      - name: Test GPU feature (no GPU, device tests skipped)
         shell: bash
-        run: >
-          cargo test --locked --manifest-path $MLMD_MANIFEST
-          -p omnimd-gpu -p omnimd-native -p omnimd-mlmd
-          --features omnimd-native/gpu,omnimd-mlmd/native-gpu
+        run: |
+          cargo test --locked --manifest-path $MLMD_MANIFEST \
+            -p omnimd-gpu -p omnimd-native -p omnimd-mlmd \
+            --features omnimd-native/gpu,omnimd-mlmd/native-gpu 2>&1 | tee gpu-feature.log
+          skipped=$(grep -c "SKIPPED DEVICE TEST" gpu-feature.log || true)
+          echo "::warning title=No GPU on ${{ matrix.os }}::$skipped device tests were skipped; cargo counts them as passed"
+          echo "${{ matrix.os }}: **$skipped device tests skipped** (no GPU); cargo counts them as passed." >> "$GITHUB_STEP_SUMMARY"
+          test "$skipped" -gt 0
 
   clippy:
     name: Clippy (advisory)

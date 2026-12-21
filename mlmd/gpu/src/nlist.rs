@@ -2281,19 +2281,8 @@ mod tests {
         use std::sync::OnceLock;
 
         fn device() -> Option<&'static Device> {
-            static DEVICE: OnceLock<Option<Device>> = OnceLock::new();
-            DEVICE
-                .get_or_init(|| match Device::new(0) {
-                    Ok(device) => Some(device),
-                    Err(error) if std::env::var_os("OMNIMD_REQUIRE_GPU").is_some() => {
-                        panic!("OMNIMD_REQUIRE_GPU is set but no device: {error}")
-                    }
-                    Err(error) => {
-                        eprintln!("skipping GPU tests: {error}");
-                        None
-                    }
-                })
-                .as_ref()
+            static DEVICE: OnceLock<Device> = OnceLock::new();
+            crate::testing::device_or_skip().then(|| DEVICE.get_or_init(|| Device::new(0).unwrap()))
         }
 
         /// What fills the device's input before a pack. No entry and no

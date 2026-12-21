@@ -7,16 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 fn gpu_available() -> bool {
-    match omnimd_gpu::Device::new(0) {
-        Ok(_) => true,
-        Err(error) if std::env::var_os("OMNIMD_REQUIRE_GPU").is_some() => {
-            panic!("OMNIMD_REQUIRE_GPU is set but no device: {error}")
-        }
-        Err(error) => {
-            eprintln!("skipping trainer CLI tests: {error}");
-            false
-        }
-    }
+    omnimd_gpu::testing::device_or_skip()
 }
 
 fn fixture() -> PathBuf {
