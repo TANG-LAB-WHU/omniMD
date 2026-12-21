@@ -72,6 +72,8 @@ only before building (the script installs nothing):
 
 That helper expects the documented isolated GNU layout; it is unnecessary for a
 normal working Rust installation. Do not point it at a random existing directory.
+The scripts that build and test with that toolchain, GPU tests included, are in
+[`scripts/local`](scripts/local/README.md).
 
 ## 2. Run a complete CPU example with no external model
 

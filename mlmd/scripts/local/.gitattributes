@@ -1,0 +1,2 @@
+# Git Bash reads carriage returns as part of a command.
+*.sh text eol=lf
