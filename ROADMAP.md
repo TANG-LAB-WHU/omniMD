@@ -84,6 +84,10 @@ with executable commands; pending branch work is not counted as integrated.
 - Native CUDA inference and three-fixture CPU/GPU numerical evidence are
   published behind the explicit native-cuda CLI feature. The bounded
   216-atom timing was 1.155x faster; small cases were about 8.4x slower.
+  (These are October's figures of the bounded path. The GPU runtime came later
+  and is much faster: its times against DeepMD-kit are in the
+  [README](README.md#gpu-se_e2_a-inference-compression-and-dataset-statistics),
+  its history in the [benchmark summary](mlmd/bench/results/SUMMARY.md).)
   The unified CLI passed CPU routing/build checks and a short same-model NVE
   CPU/GPU comparison with exact checkpoint continuation. Broader GPU simulation
   validation remains future work. Optional CUDA readout feature generation is now
@@ -410,8 +414,8 @@ mlmd/native/GPU_TRAINING.md and mlmd/bench.
 
 A read-only audit of af9ff5a read the MD path, the GPU runtime's host code,
 the tests and CI, and the documents; a verifier checked every finding against
-the sources. The confirmed document fixes merged with this section. The
-findings below remain open. Lines are those at af9ff5a.
+the sources. The confirmed document fixes merged with this section. What is
+still open is numbered [below](#open-items).
 
 Fixed on the MD path (#49): a kinetic energy that
 overflows fails the step, velocity initialization or the ensemble check with
@@ -432,50 +436,122 @@ sample and counts the evaluations in its completed record (null when the
 backend cannot tell), and `MlipDynamics` and `MlipReplicas` report the flag
 of the evaluations whose forces a step integrated; float64 fused fitting no
 longer allocates tile buffers. The search's tie rule is documented in
-gpu_model.rs. Still open there: the other members' evaluations in a run with
-model deviation are not checked for dropped neighbors.
+gpu_model.rs. What that report leaves out is item 6 below.
+
+### Open items
+
+Counted and checked against the source at c5090d1 on 2026-12-21. Every item is
+a planned unit (work in a pull request of its own) or an accepted risk, with
+the reason. The dispositions were taken by the assistant under the
+maintainer's instruction of 2026-12-21 to decide autonomously, and await
+review. An accepted risk is looked at again when the code it concerns changes.
 
 Risks:
-- The evaluation kernels index with 32-bit ints. The search and every
-  pass of an evaluation take at most `MAX_ATOMS` = 715,827,882 atoms
-  (`3 * i` must fit), atoms times models within i32::MAX, atoms plus cells
-  of all grids within i32::MAX (conservative: the cells alone must fit),
-  and a frame-sums layout within i32::MAX entries. Larger batches fail
-  with an error instead of overflowing; cuBLAS's dimensions and batch
-  counts were checked already. Only the bounds' functions are tested, not
-  that each entry calls them. Not audited or not bounded: the trainer's
-  kernels (among them the int rows table that `slot_row` reads in
-  training), and se_e3's `f * n` past 46,341 neighbors of one atom (a
-  model-shape limit). Widening the kernels' products to 64 bits waits for
-  a kernel change that is timed anyway.
-- Exact ties across types at the search's overall `sum(sel)` cut go to the
-  lower type index on the GPU (gpu_model.rs:4196) and to the lower atom
-  index of the frame in `Geometry::selected_neighbors`. The CPU potential
-  rejects frames with that many neighbors, so the two never both give a
-  result; which order DeePMD-kit keeps is not known.
-- The eV factor is the 2002 value (omnimd-core/src/units.rs:65), 6.5e-8
-  relative below the exact one, and `K_BOLTZMANN`
-  (omnimd-core/src/consts.rs:9) is 2.7e-8 high, so k_B in eV/K comes out
-  9.1e-8 high. Changing either constant ends the bit-for-bit match with
-  every earlier trajectory.
+
+The evaluation kernels index with 32-bit ints. Since #58 the search and every
+pass of an evaluation take at most `MAX_ATOMS` = 715,827,882 atoms (`3 * i`
+must fit), atoms times models within i32::MAX, atoms plus cells of all grids
+within i32::MAX (conservative: the cells alone must fit), and a frame-sums
+layout within i32::MAX entries. Larger batches fail with an error; cuBLAS's
+dimensions and batch counts were checked already. Items 1 to 4 are what #58
+left.
+
+1. **The trainer's kernels were not audited for the same overflow.** Among
+   their indices is the int table of rows that `slot_row` reads, which only
+   training passes. *Planned unit:* read them (`gpu_train.rs` and the kernels
+   it launches), and bound on the host what can overflow.
+2. **The kernels' products stay 32-bit.** *Accepted risk:* the host refuses
+   what would overflow, and the bound is out of reach: with the 138 neighbor
+   slots of the water model, the indices alone of a list of `MAX_ATOMS` atoms
+   take 395 GB. Widening them changes the kernels, which needs a timed
+   comparison; it goes with the next kernel change that is timed anyway.
+3. **se_e3's `f * n` overflows past 46,341 neighbors of one atom** (`pair_row`),
+   and nothing checks it. *Accepted risk:* the neighbors kept of an atom are at
+   most `sum(sel)`, a few hundred in every model used here. (The check of a
+   model allows up to 65,536, so one that large could reach it.)
+4. **No test shows that each entry calls its bound;** only the functions are
+   tested, at their limits. *Accepted risk:* such a test needs a batch past the
+   limit. There are five calls, all read on 2026-12-21: `check_atoms` in the
+   search, `check_cells` in `plan` and `plan_on_device`, `check_pass` and
+   `check_layout` in the evaluator's pass.
+5. **Exact ties across types at the search's overall `sum(sel)` cut** go to the
+   lower type index on the GPU (see the head of `gpu_model.rs`) and to the
+   lower atom index of the frame in `Geometry::selected_neighbors`. Which order
+   DeePMD-kit keeps is not known. *Accepted risk:* it takes a frame with more
+   neighbors than `sum(sel)`, which the GPU runtime reports as truncated and
+   the CPU potential refuses, and two of them at the same distance to the last
+   bit at the cut. To be settled against DeePMD-kit if a truncated frame ever
+   disagrees with it.
+6. **Dropped neighbors are not reported everywhere.** `Separate`, the committee
+   of models that cannot share a pass, passes on the first member's flag only,
+   and `model-deviation`, `batch-eval` and `minimize` read no flag at all. In a
+   run with model deviation only the evaluations that drive the dynamics are
+   checked. The members of a committee in one pass share the cutoffs and `sel`,
+   so there the first member's flag holds for all. *Planned unit:* a flag per
+   member and frame in the contract, and the three commands report it.
+7. **`CSVRThermostat::apply` and `StateView::temperature_kelvin` still call
+   `System::kinetic_energy`, which panics when the sum overflows** (#49 replaced
+   it elsewhere on the MD path). *Accepted risk:* `MlipDynamics` and
+   `MlipReplicas` do not reach it. A step takes the same sum and fails with an
+   error before it applies a thermostat, and every state that can be asked for
+   its temperature has passed a check of the kinetic energy in eV, a hundred
+   times the internal number. The classical engine asserts by design.
+8. **The eV factor is the 2002 value** (`omnimd-core/src/units.rs`), 6.5e-8
+   relative below the exact one, and `K_BOLTZMANN`
+   (`omnimd-core/src/consts.rs`) is 2.7e-8 high, so k_B in eV/K comes out
+   9.1e-8 high. *Accepted risk:* changing either ends the bit-for-bit match with
+   every earlier trajectory, and no comparison has needed the digits yet.
 
 Tests and CI:
-- 106 device tests return as passed when no device opens and
-  `OMNIMD_REQUIRE_GPU` is unset, and the engine's 8 also when the potential
-  fails to build. No workflow sets the variable, and the recorded suite
-  lines do not show it set (the local runner sets it). Even with it set, one
-  device test returns on cuBLAS older than 12.5
-  (mlmd/gpu/tests/device.rs:1177), and four grouped checks of gpu_parity.rs
-  compare the same path twice when the grouped products are missing.
-- omnimd-core's, omnimd-sim's, omnimd-input's and the root crate's tests
-  run on shawn_dev in root-tests.yml (#56); no job checks their format.
-- The tests behind the cuda features are compiled, not run, in mlmd.yml
-  (#55); no job compiles the kernels' CUDA sources. No test runs `omnimd-native-gpu-eval` or pins the merged
-  choices (576 centers for the device sums, the lanes of #45 and #46).
-  `download_into`'s arm for a buffer of another context runs in no test.
-  The mlmd clippy job is advisory and lints default features only. No job
-  runs ignored tests, among them the only NPT check of an interacting
-  crystal.
+
+9. **Device tests count as passed where there is no device.** Without a device
+   and with `OMNIMD_REQUIRE_GPU` unset, 117 tests return early: 35 of
+   `omnimd-gpu` (28 in `tests/device.rs`, 7 in `nlist.rs`), 73 of
+   `omnimd-native` (41 in `gpu_parity.rs` besides an ignored one, 26 in
+   `gpu_train.rs`, 6 in `gpu_train_cli.rs`) and 9 of the engine. The engine's 9
+   (6 in `gpu_runtime.rs`, one each in `hybrid.rs`, `se_e2_r.rs` and
+   `se_e3.rs`) return early too when the model or its kernels fail to build. No
+   workflow sets the variable, so a green CI says nothing about the kernels.
+   *Planned unit, in progress* on the branch `ci/visible-gpu-skips`.
+10. **An older cuBLAS hides checks even with the variable set.** One device test
+    (`grouped_network_matches_cpu_value_and_gradient`) returns before cuBLAS
+    12.5, and four checks of `gpu_parity.rs` then compare the same path twice.
+    They say so on standard error only. *Accepted risk:* the local runs use
+    CUDA 12.8; whoever runs the tests on an older one must read their output.
+11. **The suites' records do not say what they ran on.** Their lines name
+    neither the variable (the local runners set it) nor the driver and cuBLAS
+    versions. *Planned unit:* the runner writes them.
+12. **No job compiles the kernels' CUDA sources.** They are compiled when a
+    program first runs, so CI cannot see a syntax error in them. The tests
+    behind the `cuda` features are compiled, not run (#55). *Planned unit:* a
+    job that compiles the sources to PTX without a device.
+13. **No test runs `omnimd-native-gpu-eval`,** the program behind every timing
+    and comparison of builds. *Planned unit:* a test of the program like
+    `gpu_train_cli.rs`, with item 9's rule for a missing device.
+14. **No test pins the measured choices:** 576 centers for the device sums, and
+    the lanes of #45 and #46. *Accepted risk:* they decide speed, not results.
+    The tests run both sides of the 576 by its name, and a change of either
+    needs a timed comparison.
+15. **`download_into`'s arm for a buffer of another context runs in no test.**
+    *Accepted risk:* it takes two contexts, in practice two devices; the engine
+    opens one.
+16. **Lints and format.** The mlmd clippy job is advisory and lints default
+    features only; no job checks the format or lints of `omnimd-core`,
+    `omnimd-sim`, `omnimd-input` and the root crate, whose tests run in
+    `root-tests.yml` since #56. *Planned unit:* format first, clippy as advice.
+17. **No job runs an ignored test.** There are 31: 20 need a GPU and an operator,
+    9 are the timing probes of `costs.rs`, one is the engine's timing probe, and
+    one is the only NPT check of an interacting crystal
+    (`mlmd/engine/tests/npt.rs`, about four minutes in a release build).
+    *Planned unit:* a scheduled release build that runs the last. *Accepted* for
+    the other 30: they are run by hand on a free card.
+18. **CI does not repeat itself.** It builds in debug only, no workflow has a
+    schedule, the Rust toolchain is the current stable, and the root workspace
+    has no committed `Cargo.lock`; so a green run ages without notice. *Planned
+    unit:* the schedule of item 17. Locking the root workspace waits for the
+    decision on its future.
+
+### Found after the audit
 
 Found during PR D2 (2026-12-04) and fixed after it: compute-sanitizer's
 initcheck on the evaluator reported uninitialized reads in every se_e2_a
@@ -503,10 +579,21 @@ shawn_dev since #56; the other tests and CI items go in PRs of their own.
 The eV and Boltzmann constants wait for a reference comparison that needs
 them.
 
-## Publication gate
+## How changes are published
 
-The CPU baseline fce0af9 and CUDA release 9074817 were this work's first
-publications on shawn_dev; every integration this roadmap names is published there too. Before
-each further push, report its exact code/document/fixture scope and
-validation limits and obtain publication authorization. Never include private
-research data/models/logs.
+Work goes from a feature branch through a pull request and CI into
+`shawn_dev`, the repository's default branch. The request states what changed,
+how it was checked and what was not. It is merged when CI has finished on its
+final head (#48 to #54 were merged before that) and the branch is deleted.
+A green CI covers the host's side only (item 9 above), so a change to the GPU
+runtime also names its local device run.
+
+The repository is public: a merge publishes. Private research data, models and
+logs are never committed; of benchmarks on them only scripts and compact result
+records are tracked. `main` and `dev` are not part of this line of work.
+
+This describes the process in use since November 2026 and replaces the clause
+that asked for an authorization before every push. The change of text was made
+by the assistant under the same instruction as the dispositions above and awaits
+review. The CPU baseline fce0af9 and the CUDA release 9074817 were this work's
+first publications.
