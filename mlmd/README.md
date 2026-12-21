@@ -21,6 +21,10 @@ the legacy classical engine; see [Outside mlmd](#outside-mlmd).
   MD and one active-learning iteration on the GPU runtime; the later sections
   are evidence and acceptance records.
 
+## Plan
+
+- [PLAN.md](PLAN.md): the current plan, its decisions and dates.
+
 ## By component
 
 - engine: [README](engine/README.md) (the MD runner),

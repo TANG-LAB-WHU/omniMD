@@ -1,7 +1,7 @@
 # Throughput benchmark: omniMD vs DeePMD-kit
 
-Same model, same frames, same GPU. This is the W1 baseline of the omniMD plan
-(`mlmd/PLAN.md`), which its milestone M2 compares against.
+Same model, same frames, same GPU. This is the baseline of the plan of
+2026-10-29, whose milestone M2 compares against it (its state: [PLAN](../PLAN.md)).
 
 ## Case
 
