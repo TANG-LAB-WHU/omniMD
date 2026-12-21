@@ -489,19 +489,19 @@ every word copied back is cleared first (#57). An unfiltered initcheck over
 nineteen cases (se_e2_a, se_e2_r, se_e3 and both hybrids; float32 and
 float64, tables stored and looked up, the exact nets, a four-model
 committee, both sums paths, an odd atom count and a batch of three frames)
-reports none; energies and virials are those
-of the build before to the bit wherever that build repeats its own, and
-forces stay within its own run-to-run spread (their sums are atomic).
+reports none. The outputs were compared with the build before on twelve
+of these cases: energies and virials are the same to the bit wherever that
+build repeats its own, and forces stay within its own run-to-run spread
+(their sums are atomic).
 
 Plan: the MD-path fixes (#49) and the evaluator's (#51) merged on
 2026-12-04, after D2, which packs the search's input on the device (#52); a
-later A/B rebuilds its base build, since the evaluator changed. The int products are bounded on the host (see
-Risks). The descriptor's
-initcheck reads are fixed (see above). The tests and CI items go in PRs of
-their own; the CI for omnimd-sim and omnimd-core on shawn_dev comes with
-the repository's reorganization. The eV and Boltzmann constants wait for a
-reference comparison
-that needs them.
+later A/B rebuilds its base build, since the evaluator changed. The int
+products are bounded on the host (see Risks). The descriptor's initcheck
+reads are fixed (see above). omnimd-sim's and omnimd-core's tests run on
+shawn_dev since #56; the other tests and CI items go in PRs of their own.
+The eV and Boltzmann constants wait for a reference comparison that needs
+them.
 
 ## Publication gate
 

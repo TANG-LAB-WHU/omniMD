@@ -2596,7 +2596,6 @@ const FRAME_SUMS_SEGMENT: usize = 2 * FRAME_SUMS_THREADS as usize;
 /// more small copy.
 pub const DEVICE_SUMS_CENTERS: usize = 576;
 
-/// Segments of the frame sums: those of every frame's atoms of each type.
 /// Whether a pass of `natoms` atoms for `members` models fits the kernels'
 /// 32-bit indices: the atoms of all models are counted in an int, and the
 /// three coordinates of an atom are addressed as `3 * i + axis` (see
@@ -2604,7 +2603,7 @@ pub const DEVICE_SUMS_CENTERS: usize = 576;
 fn check_pass(natoms: usize, members: usize) -> Result<()> {
     if natoms > MAX_ATOMS || i32::try_from(natoms.saturating_mul(members)).is_err() {
         return Err(Error(format!(
-            "a batch of {natoms} atoms for {members} models is too large for one pass              (at most {MAX_ATOMS} atoms, and atoms times models within i32::MAX)"
+            "a batch of {natoms} atoms for {members} models is too large for one pass (at most {MAX_ATOMS} atoms, and atoms times models within i32::MAX)"
         )));
     }
     Ok(())
@@ -2621,6 +2620,7 @@ fn check_layout(len: usize) -> Result<()> {
     Ok(())
 }
 
+/// Segments of the frame sums: those of every frame's atoms of each type.
 fn sums_segments(counts: &[usize]) -> usize {
     counts
         .iter()
