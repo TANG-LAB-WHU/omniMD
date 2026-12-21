@@ -14,8 +14,8 @@ the legacy classical engine; see [Outside mlmd](#outside-mlmd).
   features, most of them the bounded CUDA trainers.
 - [FEATURE_MATRIX.md](FEATURE_MATRIX.md): DeepMD feature coverage against
   reference version 3.1.3, backend by backend.
-- [CONTRACT.md](CONTRACT.md): the `Frame` and `Potential` contract. It does not
-  list `Potential::eval_into` yet; see its documentation in
+- [CONTRACT.md](CONTRACT.md): the shared contract: `Frame`, `Evaluation`, the
+  `Potential` and `Committee` traits, precision and errors. Its source is
   [contract/src/lib.rs](contract/src/lib.rs).
 - [WORKFLOW.md](WORKFLOW.md): sections 1 to 6 walk one structure from import to
   MD and one active-learning iteration on the GPU runtime; the later sections

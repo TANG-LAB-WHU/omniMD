@@ -1,10 +1,19 @@
 # Stepwise setup and use
 
-This guide covers the MLIP workspace in `mlmd/`, tested at integrated runtime
-9b8d184 (native source b6b7aa7 and C API source 1aee39c). Read the
-[versioned feature matrix](FEATURE_MATRIX.md) before selecting a model. Native
-Rust and official DeepMD FFI are distinct inference paths. CPU is the default;
-CUDA is explicitly selected. Training defaults to CPU; optional CUDA readout
+This guide covers the MLIP workspace in `mlmd/`. Read the
+[versioned feature matrix](FEATURE_MATRIX.md) before selecting a model. There
+are four ways to evaluate one: the native CPU reference (the default), the
+official DeepMD runtime through its C API, the bounded native CUDA path of
+October 2026, and the GPU runtime, which takes models of any network size, runs
+MD and trains (step 28). The last three are selected explicitly.
+
+The guide was tested at integrated runtime 9b8d184 (2026-10-16; native source
+b6b7aa7 and C API source 1aee39c); steps added later say what they were checked
+with. No later replay of the whole guide is on record. CI builds the workspace
+and runs its CPU tests on every change under `mlmd/`. Steps 10 to 27 are opt-in
+features, most of them of the bounded trainers.
+
+The bounded trainers default to the CPU; optional CUDA readout
 features keep QR/assessment on CPU. Bounded full-network CUDA gradients and Adam
 retain CPU geometry, reduction and assessment; see step 13. Prediction/loss seeds
 remain CPU by default, with an explicit tiled GPU option in step 23. The later

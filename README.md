@@ -88,8 +88,9 @@ complete training case was slower. This follow-up is published on shawn_dev.
 ## GPU se_e2_a inference, compression and dataset statistics
 
 The `gpu` feature of `omnimd-native` evaluates se_e2_a energy, forces and virial
-on one NVIDIA GPU (the host bins the atoms, forms the frame sums of passes below
-576 centers and reads back the results) through the `omnimd-gpu` crate (cudarc,
+on one NVIDIA GPU (the host bins the atoms, unless the frame is one periodic
+system of at least 3,072 atoms, which the device bins; it forms the frame sums of
+passes below 576 centers and reads back the results) through the `omnimd-gpu` crate (cudarc,
 NVRTC kernels with a disk cache, cuBLAS). It has no network-size limits, selects
 neighbors like DeepMD-kit 3, and splits large frames into chunks sized from free
 device memory.
@@ -140,8 +141,9 @@ Desktop's Linux VM on the same card, with the atoms held in place; "tables" are
   within 9e-9 eV/angstrom.
 - The two sides are not timed alike. With the atoms held (a step of 1e-6 fs:
   the untrained model has no repulsion and heats in dynamics) LAMMPS never
-  rebuilds its neighbor list, while every omniMD evaluation bins the atoms on
-  the host, searches their neighbors on the device and downloads its result.
+  rebuilds its neighbor list, while every omniMD evaluation of that session
+  binned the atoms on the host, searched their neighbors on the device and
+  downloaded its result.
   LAMMPS keeps its default skin of 2 angstrom (neighbors to 8). DeepMD-kit's
   float32 is a model built in float32; omniMD runs the networks of the float64
   model in float32, with geometry, reductions, forces and virial in float64.
@@ -216,7 +218,8 @@ Desktop's Linux VM on the same card, with the atoms held in place; "tables" are
   [record](mlmd/bench/results/eval-into-rtx4090-2026-11-27.json)).
 - On 2026-12-04 the second was kept, and PR D stops there, before the pool
   of threads: when a search holds one periodic system of at least 3,072
-  atoms (not a batch of several frames, not an open cell), the neighbor
+  atoms (not a batch of several frames, not an open cell, not a system that
+  the caller names in a list), the neighbor
   search's input is now packed on the device by three kernels, with the same neighbor list to
   the last bit, and the type map is validated once instead of in every
   evaluation. With tables in float32, the least of 12 rounds on the

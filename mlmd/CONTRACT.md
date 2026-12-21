@@ -1,41 +1,119 @@
 # Shared MLMD interface v1
 
-Crate: `omnimd-ml-contract`. Both backends implement:
-`Potential::metadata(&self) -> &ModelMetadata`,
-`Potential::eval(&mut self, frame: &Frame) -> Result<Evaluation>`.
+Crate: `omnimd-ml-contract` ([contract/src/lib.rs](contract/src/lib.rs)).
+Checked 2026-12-21 against the source at `c5090d1`. The documentation comments
+there are the reference; this page gathers them.
 
-Frame has `positions: Vec<[f64;3]>`, `species: Vec<String>`,
-`cell: Option<[[f64;3];3]>`, and mandatory `units: Units::EvAngstrom`.
-No atomic-number guesses or mass matching. Type IDs are indices in the
-model's ordered, unique chemical-element `type_map`.
-None means nonperiodic; Some means periodic in ALL three axes.
-Cell rows are lattice vectors a,b,c (angstrom), positions are Cartesian.
-Cells must be finite, right handed and nonsingular.
+## Frame
 
-Evaluation has `energy: f64` in eV, `forces: Vec<[f64;3]>` in eV/angstrom,
-`virial: [[f64;3];3]` in eV, plus `units`.
-All three outputs are required from one evaluation. No missing-output zero
-fallback. Force = -dE/dr. Virial follows DeepMD row-major tensor order:
-W_ab = -dE/d epsilon_ab where r'_b = r_b + sum_a r_a epsilon_ab,
-and cell rows deform the same way. It is virial, not stress; no volume division.
-Check off-diagonal strain derivatives when implementing the native backend.
+A `Frame` has `positions: Vec<[f64;3]>`, `species: Vec<String>`,
+`cell: Option<[[f64;3];3]>` and the mandatory `units: Units::EvAngstrom`.
+- Positions are Cartesian, in angstrom. Species are element symbols; no
+  atomic number is guessed and no mass matched.
+- `cell: None` means nonperiodic, `Some` periodic in ALL three axes. The cell's
+  rows are the lattice vectors a, b, c in angstrom. A cell must be finite,
+  right handed and well conditioned.
+- `Frame::validate` checks all of this, the shapes, and that the C API's
+  buffer sizes fit a C int (at most `i32::MAX / 9` atoms).
 
-Backend validates frame, mapping and metadata before compute, checks runtime
-errors after compute, and validates every output shape and value.
-Use `Frame::validate`, `ModelMetadata::validate`, `Frame::type_ids`,
-`Evaluation::validate`. A backend that evaluates many frames may validate the
-metadata once with `ModelMetadata::type_keys` (which validates the whole
-metadata and returns its type map's keys) and map each frame with
-`Frame::type_ids_into`, which still validates the frame and gives
-`type_ids`'s result into a kept buffer. Errors are `Error(String)` with diagnostic context.
-The caller must not change a model's ordered type map to fit a frame.
+## Model metadata and type IDs
 
-All storage and native math are float64. The FFI double API only guarantees
-double I/O; it cannot upgrade the internal precision of a frozen model.
+`ModelMetadata` has `type_map` (ordered, unique element symbols), `cutoff`
+(finite and positive), and the strings `backend`, `precision` and `units`.
+A type ID is an index into the model's `type_map`. The caller must not change a
+model's ordered type map to fit a frame.
+- `Frame::type_ids(&metadata)` validates the frame and the metadata, and maps
+  the names. A name outside the type map is an error.
+- For many frames, `ModelMetadata::type_keys` validates the metadata once and
+  returns the keys of its type map; `Frame::type_ids_into(&keys, &mut types)`
+  still validates each frame and writes what `type_ids` returns into a kept
+  buffer.
 
-The legacy omniMD cell stores column vectors: transpose at that future adapter
-boundary. Convert eV to legacy internal energy exactly once, and apply the same
-energy conversion to forces (length already angstrom) and virial.
+## Evaluation
 
-No Send/Sync guarantee is imposed. A mutable eval owns any backend cache.
-A failed evaluation returns no publishable partial output.
+An `Evaluation` has `energy: f64` in eV, `forces: Vec<[f64;3]>` in eV/angstrom,
+`virial: [[f64;3];3]` in eV, and `units`. All three come from one evaluation of
+the model; a missing output is an error, never zero.
+- Force = -dE/dr.
+- The virial follows DeepMD's row-major order: W_ab = -dE/d epsilon_ab, where
+  r'_b = r_b + sum_a r_a epsilon_ab and the cell's rows deform the same way. It
+  is a virial, not a stress: nothing is divided by the volume. A new backend
+  checks the off-diagonal strain derivatives too.
+- `Evaluation::validate(natoms)` checks the number of forces and that every
+  value is finite.
+
+## `Potential`
+
+One model. Only the first two methods are required.
+
+| Method | Contract | Default |
+| --- | --- | --- |
+| `metadata(&self) -> &ModelMetadata` | The model's metadata | none |
+| `eval(&mut self, &Frame) -> Result<Evaluation>` | One combined evaluation | none |
+| `eval_into(&mut self, &Frame, &mut Evaluation) -> Result<()>` | `eval` written into an evaluation the caller keeps. None of its old values is read, and the frames need not be alike. After an error its content is unspecified | Replaces the kept evaluation by `eval`'s |
+| `eval_batch(&mut self, &[&Frame]) -> Result<Vec<Evaluation>>` | One evaluation per frame, each as `eval` gives it. The frames need not be alike. An error of any frame fails the batch | `eval`, a frame at a time |
+| `truncated(&self) -> &[bool]` | For each frame of the last evaluation, in order: whether neighbors beyond the model's `sel` were dropped. Unspecified after an error | Empty |
+| `reports_truncation(&self) -> bool` | Whether an empty or all-false `truncated` means that nothing was dropped | `false`: the backend cannot tell |
+
+An adapter around another potential forwards `truncated` and
+`reports_truncation`, or their defaults hide what the backend reports.
+
+What the backends do:
+
+| Backend | `eval_into` | `eval_batch` | More neighbors than `sel` |
+| --- | --- | --- | --- |
+| CPU `NativePotential` | default | default | the frame fails; `reports_truncation` is true |
+| Bounded CUDA `CudaPotential` | default | default | the frame fails; `reports_truncation` is true |
+| GPU runtime `GpuPotential` | writes the forces in place | one pass over the device | dropped as DeePMD-kit 3 drops them and reported for every frame |
+| DeePMD-kit C API `DeepMd` | default | default (its own `evaluate` takes a batch) | cannot tell; `reports_truncation` is false |
+
+## `Committee`
+
+Several models of one type map, evaluated together for their disagreement on a
+frame (model deviation). As a `Potential` a committee is its first member.
+- `members(&self) -> usize`
+- `eval_members(&mut self, &[&Frame]) -> Result<Vec<Vec<Evaluation>>>` returns
+  `[frame][member]`, each as the member alone would give it.
+
+There are two. `Separate<P>` holds models of any backend and evaluates them one
+after the other; `Separate::new` wants at least one model and identical ordered
+type maps and units. `GpuPotential::committee` evaluates models of one
+architecture in one pass; its members share the cutoffs and `sel`, and so the
+neighbor list.
+
+`Separate::truncated` and `Separate::reports_truncation` speak for the first
+member only. Members with another `sel` can drop neighbors unreported, and
+`model-deviation` reads no truncation flag at all (see
+[ROADMAP](../ROADMAP.md#open-items)). The members of a GPU committee share one
+list, so its flag holds for all of them.
+
+## Precision
+
+Everything that crosses the interface is float64. What a backend computes in
+is its own choice, and `ModelMetadata::precision` names it:
+
+| Backend | `precision` | Arithmetic |
+| --- | --- | --- |
+| CPU `NativePotential`, bounded `CudaPotential` | `float64` | float64 throughout |
+| GPU runtime | `float64` or `float32` | The precision of the networks. In float32 the embedding and fitting nets, the stored environment rows, the descriptor and their adjoints are single precision; the geometry and the sums that give forces and virial stay float64 |
+| DeePMD-kit C API | `float64-io` | The double API guarantees double input and output only; it cannot raise the internal precision of a frozen model |
+
+The GPU runtime adds forces with atomic operations, whose order the hardware
+picks: two runs of one build on one frame can differ in the last bits.
+
+## Validation and errors
+
+A backend validates its metadata, the frame and the mapping before it computes,
+checks runtime errors after, and validates every output's shape and values.
+Errors are `Error(String)` with their context. A failed `eval`, `eval_batch` or
+`eval_members` returns the error and no partial output; what a failed
+`eval_into` leaves in the caller's evaluation must not be used. A mutable
+evaluation owns the backend's caches; the traits ask for neither `Send` nor
+`Sync`.
+
+## The omniMD side
+
+omniMD's own cell stores the lattice vectors as columns, so
+`omnimd-sim/src/md/mlip.rs` transposes it. It converts eV to the internal
+energy unit exactly once, for energy, forces (lengths are angstrom already) and
+virial alike.

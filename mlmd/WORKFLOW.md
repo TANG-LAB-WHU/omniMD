@@ -174,8 +174,9 @@ for the actual scientific problem. For seeded NVT and restart see
 
 ## 6. An active-learning iteration on the GPU runtime
 
-The commands below cover one round of train, explore, compare and select for
-se_e2_a models of any size on one NVIDIA GPU. Each is a separate program with
+The commands below cover one round of train, explore, compare and select on one
+NVIDIA GPU, for se_e2_a, se_e2_r and se_e3 models and hybrids of them, with
+networks of any size ([limits of the trainer](native/GPU_TRAINING.md)). Each is a separate program with
 its own request file; nothing loops over them. Build the engine with
 `--features native-gpu` and the `omnimd-native` binaries with `--features gpu`
 ([guide step 28](GETTING_STARTED.md#28-run-se_e2_a-on-the-gpu-runtime-and-compute-dataset-statistics)).
@@ -249,6 +250,11 @@ absolute and outputs are never overwritten.
    `force_window`; each frame is marked as a candidate when its largest force
    deviation lies in the window, and the `completed` record counts the frames
    below, inside and above it ([MODEL_DEVIATION.md](engine/MODEL_DEVIATION.md)).
+   A frame with more neighbors than a member's `sel` is evaluated without the
+   farthest of them, and neither command says so. The exploring run does, for
+   the member that drives it: `"neighbors_truncated"` on the frame and
+   `truncated_evaluations` in the `completed` record
+   ([engine README](engine/README.md#the-omnimd-gpu-se_e2_a-runtime)).
 
 5. **Select** the candidate IDs you reviewed, and hand them to the external
    calculator:
