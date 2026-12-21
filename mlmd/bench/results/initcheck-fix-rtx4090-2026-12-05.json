@@ -6,9 +6,9 @@
  "what": "TANG-LAB-WHU/omniMD#57 (f288a76): the se_e2_a descriptor kernels copy the environment rows of neighbors only, and every word of the results that is copied back to the host is cleared first, so that an unfiltered compute-sanitizer initcheck of omnimd-native-gpu-eval reports nothing. Judged under run/initcheck-1205/rule.txt with its two amendments against the evaluator of fa728a8.",
  "decision": [
   "Criterion 1 (initcheck, no kernel filter, 0 errors) holds on 19 cases: the 12 of the rule and 7 added later (se_e2_r, se_e3, hybrid_e3). The build before reports errors in every one of the 19.",
-  "Criterion 2 (outputs), as amendment 1 rewrote it, holds on 12 cases: 'same-numbers.txt' ends '12 cases, 0 failing'. The 7 added initcheck cases were NOT compared between the two builds here. Each build ran 3 times a case. In the 7 cases where the build before repeats its energies and virials, all six runs agree to the bit; in the other 5 the difference between the builds is at most twice the build's own. The rule's bar for forces is twice the largest difference among the build before's own runs, not once: in 7 of the 12 cases the difference between the builds is larger than that build's own, by a factor of at most 1.32 (hap88-f64t-lookup).",
-  "Criterion 3 (suites) holds: 261 + 106 + 219 + 219 + 106 = 911 tests passed in t1 to t5, with OMNIMD_REQUIRE_GPU=1 (tools/suites.ps1), and the format check is clean.",
-  "Criterion 4 (PTX) holds: 6 of 49 kernels differ, the six instantiations of descriptor_impl.",
+  "Criterion 2 (outputs), as amendment 1 rewrote it, holds on 12 cases: 'same-numbers.txt' ends '12 cases, 0 failing'. The 7 added initcheck cases were NOT compared between the two builds here. Each build ran 3 times a case. The bar is equality to the bit where the build before repeats its energies and virials (7 cases: all six runs agree), and elsewhere, as always for forces, twice the largest difference among the build before's own runs. The energies are the same to the bit in all 12 cases: in the other 5 every recorded difference is smaller than the last place of the case's energies, so it lies in the virials. There the difference between the builds equals the build's own in 4 cases and reaches the bar exactly in w12288-f64 (1.78e-15 against 8.88e-16 eV, a factor of 2.00; the test is <=). For forces the difference between the builds is larger than that build's own in 7 of the 12 cases, by a factor of at most 1.33 (hap88-f64t-lookup).",
+  "Criterion 3 (suites) holds: 261 + 106 + 219 + 219 + 106 = 911 passes over the five suite runs t1 to t5 (release and debug; a test that runs in several counts each time), with OMNIMD_REQUIRE_GPU=1 (tools/suites.ps1), and the format check is clean.",
+  "Criterion 4 (PTX) holds: 6 of the 49 kernels of gpu_model.rs's program differ, the six instantiations of descriptor_impl. The evaluator's other programs (search, networks, tables) were not compared; #57 changed no source but gpu_model.rs.",
   "Criterion 5 (timing) holds: no regression among 12 cases in 5 alternated rounds; after/before 0.993 to 1.014, the build before against itself 0.998 to 1.012.",
   "Amendment 2's bar for the trainer holds: 3 alternated rounds, time after/before 0.997 in float64 and 1.003 in float32."
  ],
@@ -37,11 +37,15 @@
    ],
    [
     "05:20:45",
-    "amendment 1 appended (criterion 2 judged against the scatter of the build before), before the comparison it governs and before any timing. The time written in it, 05:40, is wrong."
+    "amendment 1 appended (criterion 2 judged against the scatter of the build before), before the comparisons it governs and before any timing. The time written in it, 05:40, is wrong."
    ],
    [
-    "05:20:45 to 05:22:07",
-    "the comparison of 3 runs a build, 12 cases (same-numbers.txt); its script was corrected once, at 05:21:10"
+    "05:20:45 to 05:20:58",
+    "a first comparison of 3 runs a build. Its script lacked the fallback that amendment 1 has for cases where the build before does not repeat itself: it printed FAIL for w12288-f64 and w1536-f32t (energies and virials not the same to the bit in all runs), ok for w192-f64 and w192-f32t, and crashed on the first committee case. This output was overwritten; it survives in the session log only."
+   ],
+   [
+    "05:21:10 to 05:22:07",
+    "the script given that fallback and a reader for committees, and all 12 cases run again (same-numbers.txt)"
    ],
    [
     "05:22:14 to 05:28:30",

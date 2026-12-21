@@ -1,20 +1,25 @@
 # Host checks for the kernels' 32-bit indices (#58), 2026-12-05
 
-A search and a pass of the evaluator now fail with an error where an int
-index of the kernels would overflow: past `MAX_ATOMS` = 715,827,882 atoms,
-past `i32::MAX` atoms plus cells, or past `i32::MAX` entries of the frame
-sums' layout. No kernel source changes. The rule, the suites' lines, the
-comparison and the hashes are in `atom-bounds-rtx4090-2026-12-05.json`.
-- **Suites:** 916 tests passed (t1 to t5, release and debug, a GPU required),
-  on the sources committed as 3ae06dd. The two later commits change comments,
-  the text of one error message and ROADMAP; on the last, c5090d1, the release
-  GPU suite ran again (221 passed).
+A search and a pass of the evaluator now fail with an error before three int
+indices of the kernels could overflow: past `MAX_ATOMS` = 715,827,882 atoms;
+when atoms plus cells plus one exceed `i32::MAX` (conservative: the cells plus
+one alone must fit); and past `i32::MAX` entries of the frame sums' layout. No
+kernel source changes. The rule, the suites' lines, the comparison and the
+hashes are in `atom-bounds-rtx4090-2026-12-05.json`.
+- **Suites:** 916 passes over the five suite runs t1 to t5 (release and debug,
+  a GPU required; a test that runs in several counts each time), on the sources
+  committed as 3ae06dd. The later commits change comments, the text of one
+  error message and ROADMAP; on c5090d1, the last that changes a source file,
+  the release GPU suite ran again (221 passed).
 - **Outputs:** compared with the evaluator of f288a76 on 19 cases, 3 runs a
-  build. Where f288a76 repeats its energies and virials (13 cases), both
-  builds give the same bits. Everything else is within the rule's bar, twice
-  the scatter of f288a76's own runs. The forces differ between the builds by
-  more than that scatter itself in 14 cases, by a factor of at most 1.50;
-  both builds run the same kernels, so that is what 3 runs scatter.
+  build. The energies are the same to the bit in all of them, and so are the
+  virials in the 13 cases where f288a76 repeats its own.
+  - The rule's text asks for "within the base's own spread"; the script it
+    names allows twice that. By the script no case fails.
+  - The spread itself is exceeded by the virials in 3 of the other 6 cases, by
+    a factor of at most 2.00 (w1536-f32t, 4.4e-16 against 2.2e-16 eV, exactly
+    at the script's bar), and by the forces in 14 of the 19, by at most 1.50.
+    Both builds run the same kernels, so that is what 3 runs scatter.
 - **Not shown:** that every entry calls the checks (only the functions are
   tested), and no timing was made.
 
@@ -31,16 +36,17 @@ are in `initcheck-fix-rtx4090-2026-12-05.json`.
 | --- | --- |
 | compute-sanitizer initcheck, no kernel filter | 19 cases, 0 errors; the build before (fa728a8) reports errors in all 19 |
 | Outputs against the build before, 3 runs a build | **12 cases**, not the 19: 0 failing |
-| PTX | 6 of 49 kernels differ, the six descriptor instantiations |
-| Suites t1 to t5, release and debug, a GPU required | 911 tests passed |
+| PTX | 6 of the 49 kernels of `gpu_model.rs`'s program differ, the six descriptor instantiations; the evaluator's other programs were not compared, their sources did not change |
+| Suites t1 to t5, release and debug, a GPU required | 911 passes over the five runs |
 | Evaluator's time, 12 cases, 5 alternated rounds | after/before 0.993 to 1.014, the build before against itself 0.998 to 1.012: no regression |
 | Trainer's time, 3 alternated rounds | after/before 0.997 (float64), 1.003 (float32): no regression |
 
-- **Outputs:** in the 7 cases where the build before repeats its energies and
-  virials, the build after gives the same bits. The rest is held to twice the
-  scatter of the build before, as amendment 1 sets it: the forces differ
-  between the builds by more than that scatter itself in 7 of the 12 cases,
-  by a factor of at most 1.32. The 7 cases added to initcheck later (se_e2_r,
+- **Outputs:** the energies are the same to the bit in all 12 cases, and so are
+  the virials in the 7 where the build before repeats its own. The rest is held
+  to twice the scatter of the build before, as amendment 1 sets it. The virials
+  exceed that scatter itself in 1 of the other 5 cases (w12288-f64, 1.8e-15
+  against 8.9e-16 eV, a factor of 2.00, exactly at the bar), the forces in 7 of
+  the 12, by a factor of at most 1.33. The 7 cases added to initcheck later (se_e2_r,
   se_e3 and the hybrid with se_e3) were not compared here.
 - **Order of events:** the rule was written before the source was edited or
   built, and amendment 1 before any timing. Amendment 2, the bar for the

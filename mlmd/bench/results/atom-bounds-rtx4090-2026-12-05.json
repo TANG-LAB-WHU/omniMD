@@ -6,8 +6,8 @@
  "what": "TANG-LAB-WHU/omniMD#58: host checks that keep a search and a pass of the evaluator within the kernels' 32-bit indices (MAX_ATOMS = 715,827,882; atoms plus cells; the frame-sums layout). No kernel source changes. Judged under run/atom-bounds/rule.txt against the evaluator of f288a76.",
  "decision": [
   "Criterion 1 holds: each bound is a function of its own, tested at its boundary (atoms_and_cells_stay_within_32_bit_indices, a_pass_stays_within_32_bit_indices). That every entry calls them is not tested.",
-  "Criterion 2 holds: 262 + 106 + 221 + 221 + 106 = 916 tests passed in t1 to t5, with OMNIMD_REQUIRE_GPU=1 (tools/suites.ps1), and the format check is clean.",
-  "Criterion 3 holds on 19 cases: 'same-numbers.txt' ends '19 cases, 0 failing'. Each build ran 3 times a case. In the 13 cases where f288a76 repeats its energies and virials, all six runs agree to the bit; in the other 6 the difference between the builds is at most twice f288a76's own. The bar for forces is twice the largest difference among f288a76's own runs: in 14 of the 19 cases the difference between the builds is larger than that build's own, by a factor of at most 1.50 (hybrid1536-f64). The kernels are the same in both builds, so this is the scatter of 3 runs, not an effect of the change.",
+  "Criterion 2 holds: 262 + 106 + 221 + 221 + 106 = 916 passes over the five suite runs t1 to t5 (release and debug; a test that runs in several counts each time), with OMNIMD_REQUIRE_GPU=1 (tools/suites.ps1), and the format check is clean.",
+  "Criterion 3 holds on 19 cases by the script it names, not by its letter. Its text asks for outputs 'within the base's own spread'; same_numbers.py allows twice that spread where the base does not repeat its energies and virials, and for forces, and ends '19 cases, 0 failing'. Each build ran 3 times a case. In the 13 cases where f288a76 repeats its energies and virials, all six runs agree to the bit. The energies are the same to the bit in all 19: in the other 6 every recorded difference is smaller than the last place of the case's energies, so it lies in the virials. There the spread itself is exceeded in 3 cases: w1536-f32t (4.44e-16 against 2.22e-16 eV, a factor of 2.00, exactly at the script's bar), hap704-ens4-f64t-stored (1.25) and hye3-1536-f64 (1.14). For forces it is exceeded in 14 of the 19 cases, by a factor of at most 1.50 (hybrid1536-f64). The kernels are the same in both builds, so this is the scatter of 3 runs, not an effect of the change.",
   "The kernel cache held 16 files before and after the comparison, the newest the program that #57's build wrote. This was read in the session and is kept in no file. The kernel strings of nlist.rs, fused.rs and gpu_model.rs are the same text at f288a76, 3ae06dd, eb1bde0 and c5090d1 (compared 2026-12-21).",
   "No timing was made: the checks are a few host comparisons a pass."
  ],
@@ -41,9 +41,13 @@
    [
     "2026-12-21 16:41:27",
     "the release GPU suite t3 ran again: 221 passed (wt-pr58-t3.log). Its working tree was committed 17 seconds later as c5090d1 (the text of one error message, the place of one documentation comment, ROADMAP.md)."
+   ],
+   [
+    "2026-12-21 16:49:46",
+    "commit 3198fc0: ROADMAP.md only"
    ]
   ],
-  "reading": "The 916 tests ran on the sources of 3ae06dd; eb1bde0 differs from it by a comment and ROADMAP.md. On c5090d1 only t3 was run here."
+  "reading": "The 916 tests ran on the sources of 3ae06dd; eb1bde0 differs from it by a comment and ROADMAP.md. On c5090d1, the last commit that changes a source file, only t3 was run here."
  },
  "builds": {
   "before": {
