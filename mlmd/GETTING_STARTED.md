@@ -8,8 +8,10 @@ October 2026, and the GPU runtime, which takes models of any network size, runs
 MD and trains (step 28). The last three are selected explicitly.
 
 The guide was tested at integrated runtime 9b8d184 (2026-10-16; native source
-b6b7aa7 and C API source 1aee39c); steps added later say what they were checked
-with. No later replay of the whole guide is on record. CI builds the workspace
+b6b7aa7 and C API source 1aee39c), when it had steps 1 to 8. Those steps have
+been edited since, step 3 the most, and steps 9 to 28 added. No later replay of
+the whole guide is on record, so take what was added from the evidence it
+names. CI builds the workspace
 and runs its CPU tests on every change under `mlmd/`. Steps 10 to 27 are opt-in
 features, most of them of the bounded trainers.
 

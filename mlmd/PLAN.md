@@ -15,14 +15,18 @@ reviewed them and can reverse them.
 | M1, training parity on methane and water | **Not done as written.** Accepted instead on another system: parity with DeePMD-kit's round-0 HAP models and a 4,000-step replay. The original comparison is unit 6 below |
 | M2, GPU inference at 12,288 atoms | Done ahead of time (bench/results/SUMMARY.md). The comparison with DeePMD-kit was last timed on 2026-11-22; #43 to #52 were timed only against omniMD itself |
 | M3a, compression | Done: tables built when a model is loaded, no `compress` command |
-| M3, the HAP model | Met on a different model than planned: the HAP project's se_e2_a production model instead of its October hybrid |
+| M3, the HAP model | Met on different models than planned: the HAP pipeline's four se_e2_a models of iteration 4, which the pipeline marks as not production-qualified, instead of its October hybrid |
 | M4, LAMMPS and 1 ns of HAP | Not started; reshaped below |
 | M5 DPA-1, M6 v0.2 | Not started, not due |
 
 Never started and never rescheduled, dropped here until a measurement asks
 for them: CUDA graphs, the nightly GPU runner (the only GPU is a desktop in
 use), a Harbor task, safetensors and checkpoint v10, multi-core CPU
-inference. Kept, unscheduled: Python bindings with an ASE calculator.
+inference. Also never started, kept but unscheduled: Python bindings with an
+ASE calculator; training batches by system, with `batch_size: "auto"` and
+system probabilities (frames of several systems can be trained together
+already); and MD that stays on the GPU between steps. DPA-2 inference follows
+P4 below, without a date.
 
 ## Decisions
 
@@ -49,24 +53,30 @@ busy; units 7 and 8 need a quiet machine.
 
 1. Export of native models to DeePMD-kit checkpoints, checked in DeePMD-kit
    and LAMMPS.
-2. GPU runtime on Linux at the current commit (last run at 06439f1), and
-   100 ps of NVE against DeePMD-kit in LAMMPS.
-3. Device tests that report a missing GPU as skipped; compilation of the CUDA
-   sources in CI; a weekly run of the ignored CPU tests.
-4. Local build and comparison tools in the repository.
+2. First validation of the GPU runtime on Linux with a device (at 06439f1 only
+   the older bounded CUDA path had run there), and 100 ps of NVE against
+   DeePMD-kit in LAMMPS.
+3. CI (ROADMAP items 9, 12 and 16 to 18): device tests that report a missing
+   GPU as skipped; compilation of the CUDA sources; a format check and advisory
+   clippy for the root crates; a weekly release run of the ignored NPT test.
+4. Local build and comparison tools in the repository; their runner writes the
+   variable `OMNIMD_REQUIRE_GPU` and the driver and cuBLAS versions (item 11).
 5. Records of #57 and #58; documents brought up to the code; ROADMAP's open
    items numbered, each with a unit or as an accepted risk.
 6. M1 as first written: DeePMD-kit's methane and water examples, the same
    data, settings and steps, validation errors at most 1.1 times those of
    `dp train`.
-7. Neighbor search kernel, 13 to 14% of an evaluation: an A/B under a rule
-   written first.
+7. Neighbor search kernel: an A/B under a rule written first. It took 13 to
+   14% of a float32 evaluation with tables at 98,304 and 12,288 water atoms on
+   2026-11-23; #48 and #52 have shortened the evaluation since, and the share
+   was not measured again.
 8. Timings against DeePMD-kit again, since those of 2026-11-22 predate
    #43 to #52.
-9. The planned units of ROADMAP's list that are not above: the trainer's
-   32-bit indices (item 1), dropped neighbors reported by every command and
-   for every member of a committee (item 6), a test of the evaluation program
-   (item 13).
+9. The planned items of ROADMAP's list that are not above: the trainer's
+   32-bit indices (item 1); dropped neighbors reported for every member of a
+   committee, by `check`, `model-deviation`, `batch-eval` and `minimize`, and
+   as a count of frames by the trainer (item 6); a test of the evaluation
+   program (item 13).
 
 ## Milestones from here
 

@@ -440,35 +440,37 @@ gpu_model.rs. What that report leaves out is item 6 below.
 
 ### Open items
 
-Counted and checked against the source at c5090d1 on 2026-12-21. Every item is
-a planned unit (work in a pull request of its own) or an accepted risk, with
-the reason. The dispositions were taken by the assistant under the
-maintainer's instruction of 2026-12-21 to decide autonomously, and await
-review. An accepted risk is looked at again when the code it concerns changes.
+Counted and checked against the source at c5090d1 on 2026-12-21. Every open
+item is planned, with its unit in [PLAN](mlmd/PLAN.md#next-units), or an
+accepted risk, with the reason; a closed one keeps its number. The
+dispositions were taken by the assistant under the maintainer's instruction of
+2026-12-21 to decide autonomously, and await review. An accepted risk is looked
+at again when the code it concerns changes.
 
 Risks:
 
 The evaluation kernels index with 32-bit ints. Since #58 the search and every
 pass of an evaluation take at most `MAX_ATOMS` = 715,827,882 atoms (`3 * i`
 must fit), atoms times models within i32::MAX, atoms plus cells of all grids
-within i32::MAX (conservative: the cells alone must fit), and a frame-sums
-layout within i32::MAX entries. Larger batches fail with an error; cuBLAS's
-dimensions and batch counts were checked already. Items 1 to 4 are what #58
-left.
+plus one within i32::MAX (conservative: the cells plus one alone must fit), and
+a frame-sums layout within i32::MAX entries. Larger batches fail with an error;
+cuBLAS's dimensions and batch counts were checked already. Items 1 to 4 are
+what #58 left.
 
 1. **The trainer's kernels were not audited for the same overflow.** Among
    their indices is the int table of rows that `slot_row` reads, which only
-   training passes. *Planned unit:* read them (`gpu_train.rs` and the kernels
-   it launches), and bound on the host what can overflow.
+   training passes. *Planned (unit 9):* read them (`gpu_train.rs` and the
+   kernels it launches), and bound on the host what can overflow.
 2. **The kernels' products stay 32-bit.** *Accepted risk:* the host refuses
    what would overflow, and the bound is out of reach: with the 138 neighbor
    slots of the water model, the indices alone of a list of `MAX_ATOMS` atoms
    take 395 GB. Widening them changes the kernels, which needs a timed
    comparison; it goes with the next kernel change that is timed anyway.
-3. **se_e3's `f * n` overflows past 46,341 neighbors of one atom** (`pair_row`),
-   and nothing checks it. *Accepted risk:* the neighbors kept of an atom are at
-   most `sum(sel)`, a few hundred in every model used here. (The check of a
-   model allows up to 65,536, so one that large could reach it.)
+3. **se_e3's `f * n` in `pair_row` would overflow past 46,341 neighbors of one
+   atom.** *Closed 2026-12-21, not reachable:* the neighbors are at most the
+   descriptor's slots, and an se_e3 descriptor whose kernels need more than
+   48 KB of shared memory a block is refused when the potential or the trainer
+   is built. That is the case above 1,751 slots (about 945 in the trainer).
 4. **No test shows that each entry calls its bound;** only the functions are
    tested, at their limits. *Accepted risk:* such a test needs a batch past the
    limit. There are five calls, all read on 2026-12-21: `check_atoms` in the
@@ -487,8 +489,13 @@ left.
    and `model-deviation`, `batch-eval` and `minimize` read no flag at all. In a
    run with model deviation only the evaluations that drive the dynamics are
    checked. The members of a committee in one pass share the cutoffs and `sel`,
-   so there the first member's flag holds for all. *Planned unit:* a flag per
-   member and frame in the contract, and the three commands report it.
+   so there the first member's flag holds for all. `check` prints the energy
+   without reading the flag, and `omnimd-native-gpu-train` trains with the
+   nearest neighbors and does not say so
+   ([its limits](mlmd/native/GPU_TRAINING.md)). *Planned (unit 9):* a flag per
+   member and frame in the contract; `check`, `model-deviation`, `batch-eval`
+   and `minimize` report it, and the trainer reports how many frames had
+   neighbors dropped.
 7. **`CSVRThermostat::apply` and `StateView::temperature_kelvin` still call
    `System::kinetic_energy`, which panics when the sum overflows** (#49 replaced
    it elsewhere on the MD path). *Accepted risk:* `MlipDynamics` and
@@ -512,22 +519,25 @@ Tests and CI:
    (6 in `gpu_runtime.rs`, one each in `hybrid.rs`, `se_e2_r.rs` and
    `se_e3.rs`) return early too when the model or its kernels fail to build. No
    workflow sets the variable, so a green CI says nothing about the kernels.
-   *Planned unit, in progress* on the branch `ci/visible-gpu-skips`.
+   *Planned (unit 3), in progress* on the branch `ci/visible-gpu-skips`.
 10. **An older cuBLAS hides checks even with the variable set.** One device test
     (`grouped_network_matches_cpu_value_and_gradient`) returns before cuBLAS
-    12.5, and four checks of `gpu_parity.rs` then compare the same path twice.
-    They say so on standard error only. *Accepted risk:* the local runs use
-    CUDA 12.8; whoever runs the tests on an older one must read their output.
+    12.5, four checks of `gpu_parity.rs` then compare the same path twice, and
+    `one_potential_serves_frames_of_different_sizes_in_turn` leaves out its
+    comparison of the grouped products. They say so on standard error only.
+    *Accepted risk:* the local runs use CUDA 12.8; whoever runs the tests on an
+    older one must read their output.
 11. **The suites' records do not say what they ran on.** Their lines name
     neither the variable (the local runners set it) nor the driver and cuBLAS
-    versions. *Planned unit:* the runner writes them.
+    versions. *Planned (unit 4):* the runner writes them.
 12. **No job compiles the kernels' CUDA sources.** They are compiled when a
     program first runs, so CI cannot see a syntax error in them. The tests
-    behind the `cuda` features are compiled, not run (#55). *Planned unit:* a
-    job that compiles the sources to PTX without a device.
-13. **No test runs `omnimd-native-gpu-eval`,** the program behind every timing
-    and comparison of builds. *Planned unit:* a test of the program like
-    `gpu_train_cli.rs`, with item 9's rule for a missing device.
+    behind the `cuda` features are compiled, not run (#55). *Planned (unit 3):*
+    a job that compiles the sources to PTX without a device.
+13. **No test runs `omnimd-native-gpu-eval`,** the program behind the
+    evaluator's timings and comparisons of builds. *Planned (unit 9):* a test
+    of the program like `gpu_train_cli.rs`, with item 9's rule for a missing
+    device.
 14. **No test pins the measured choices:** 576 centers for the device sums, and
     the lanes of #45 and #46. *Accepted risk:* they decide speed, not results.
     The tests run both sides of the 576 by its name, and a change of either
@@ -536,20 +546,25 @@ Tests and CI:
     *Accepted risk:* it takes two contexts, in practice two devices; the engine
     opens one.
 16. **Lints and format.** The mlmd clippy job is advisory and lints default
-    features only; no job checks the format or lints of `omnimd-core`,
-    `omnimd-sim`, `omnimd-input` and the root crate, whose tests run in
-    `root-tests.yml` since #56. *Planned unit:* format first, clippy as advice.
+    features only. No job that runs on `shawn_dev` checks the format or lints of
+    `omnimd-core`, `omnimd-sim`, `omnimd-input` and the root crate, whose tests
+    run in `root-tests.yml` (`rust.yml` and `rust-ubuntu-24.yml` do, for `main`
+    and `dev` only). *Planned (unit 3):* a format check, and clippy as advice.
 17. **No job runs an ignored test.** There are 31: 20 need a GPU and an operator,
     9 are the timing probes of `costs.rs`, one is the engine's timing probe, and
     one is the only NPT check of an interacting crystal
     (`mlmd/engine/tests/npt.rs`, about four minutes in a release build).
-    *Planned unit:* a scheduled release build that runs the last. *Accepted* for
-    the other 30: they are run by hand on a free card.
+    *Planned (unit 3):* a weekly release build that runs the last. *Accepted*
+    for the other 30: 29 are run by hand on a free card, and the engine's probe
+    times the host and needs a quiet CPU.
 18. **CI does not repeat itself.** It builds in debug only, no workflow has a
-    schedule, the Rust toolchain is the current stable, and the root workspace
-    has no committed `Cargo.lock`; so a green run ages without notice. *Planned
-    unit:* the schedule of item 17. Locking the root workspace waits for the
-    decision on its future.
+    schedule, the Rust toolchain is the current stable, `chemfiles` follows a
+    branch, and the root workspace has no committed `Cargo.lock`; so a green run
+    ages without notice. It has happened once: PyTorch was not pinned, and by
+    2026-12-21 its version 2.16.0 stopped the root tests from building, until
+    #59 pinned `torch` and `tch` to versions that match. *Planned (unit 3):* the
+    schedule of item 17. Locking the root workspace waits for the review of
+    PLAN's provisional decision to keep it in use.
 
 ### Found after the audit
 
@@ -575,7 +590,8 @@ Plan: the MD-path fixes (#49) and the evaluator's (#51) merged on
 later A/B rebuilds its base build, since the evaluator changed. The int
 products are bounded on the host (see Risks). The descriptor's initcheck
 reads are fixed (see above). omnimd-sim's and omnimd-core's tests run on
-shawn_dev since #56; the other tests and CI items go in PRs of their own.
+shawn_dev since #56 (item 18 tells how they stopped building once); the other
+tests and CI items go in PRs of their own.
 The eV and Boltzmann constants wait for a reference comparison that needs
 them.
 
@@ -588,8 +604,9 @@ final head (#48 to #54 were merged before that) and the branch is deleted.
 A green CI covers the host's side only (item 9 above), so a change to the GPU
 runtime also names its local device run.
 
-The repository is public: a merge publishes. Private research data, models and
-logs are never committed; of benchmarks on them only scripts and compact result
+The repository is public: pushing any branch publishes it. Private research
+data, models and logs are never committed, which is checked before the first
+push and not at the merge; of benchmarks on them only scripts and compact result
 records are tracked. `main` and `dev` are not part of this line of work.
 
 This describes the process in use since November 2026 and replaces the clause

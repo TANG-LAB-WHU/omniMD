@@ -13,13 +13,16 @@ A `Frame` has `positions: Vec<[f64;3]>`, `species: Vec<String>`,
 - `cell: None` means nonperiodic, `Some` periodic in ALL three axes. The cell's
   rows are the lattice vectors a, b, c in angstrom. A cell must be finite,
   right handed and well conditioned.
-- `Frame::validate` checks all of this, the shapes, and that the C API's
-  buffer sizes fit a C int (at most `i32::MAX / 9` atoms).
+- `Frame::validate` checks the counts (at least one atom, one species a
+  position, and at most `i32::MAX / 9` atoms, so that the C API's buffer sizes
+  fit a C int), that the positions are finite, and the cell. It does not look
+  at the species' names; the mapping to type IDs does.
 
 ## Model metadata and type IDs
 
 `ModelMetadata` has `type_map` (ordered, unique element symbols), `cutoff`
-(finite and positive), and the strings `backend`, `precision` and `units`.
+(finite and positive), the strings `backend` and `precision`, and
+`units: Units`.
 A type ID is an index into the model's `type_map`. The caller must not change a
 model's ordered type map to fit a frame.
 - `Frame::type_ids(&metadata)` validates the frame and the metadata, and maps
@@ -56,14 +59,17 @@ One model. Only the first two methods are required.
 | `reports_truncation(&self) -> bool` | Whether an empty or all-false `truncated` means that nothing was dropped | `false`: the backend cannot tell |
 
 An adapter around another potential forwards `truncated` and
-`reports_truncation`, or their defaults hide what the backend reports.
+`reports_truncation`, or their defaults hide what the backend reports. It
+forwards `eval_batch` too: with the default, `truncated` would hold only the
+last frame's flag after a batch, and the backend's shared pass would be lost.
+Forwarding `eval_into` keeps what the backend saves there.
 
 What the backends do:
 
 | Backend | `eval_into` | `eval_batch` | More neighbors than `sel` |
 | --- | --- | --- | --- |
 | CPU `NativePotential` | default | default | the frame fails; `reports_truncation` is true |
-| Bounded CUDA `CudaPotential` | default | default | the frame fails; `reports_truncation` is true |
+| Bounded CUDA `CudaPotential` | default | default | the frame fails and the instance stops (see [below](#validation-and-errors)); `reports_truncation` is true |
 | GPU runtime `GpuPotential` | writes the forces in place | one pass over the device | dropped as DeePMD-kit 3 drops them and reported for every frame |
 | DeePMD-kit C API `DeepMd` | default | default (its own `evaluate` takes a batch) | cannot tell; `reports_truncation` is false |
 
@@ -111,9 +117,16 @@ Errors are `Error(String)` with their context. A failed `eval`, `eval_batch` or
 evaluation owns the backend's caches; the traits ask for neither `Send` nor
 `Sync`.
 
+After a failed evaluation the CPU reference and the GPU runtime take the next
+frame. A `CudaPotential` stays stopped after any failure, a refused frame
+included: every later evaluation fails, and a new instance is needed. The
+DeePMD-kit C API on CUDA stops the same way once its check of the GPU's work
+has failed, but not for a frame it refused.
+
 ## The omniMD side
 
 omniMD's own cell stores the lattice vectors as columns, so
-`omnimd-sim/src/md/mlip.rs` transposes it. It converts eV to the internal
-energy unit exactly once, for energy, forces (lengths are angstrom already) and
-virial alike.
+`omnimd-sim/src/md/mlip.rs` transposes it. It keeps the model's energy and
+virial in eV, and converts the kinetic energy and the kinetic tensor to eV to
+add them. Only the forces are converted to internal units, by one factor
+(`ev_to_internal`), where they accelerate the atoms.

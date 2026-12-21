@@ -89,8 +89,8 @@ complete training case was slower. This follow-up is published on shawn_dev.
 
 The `gpu` feature of `omnimd-native` evaluates se_e2_a energy, forces and virial
 on one NVIDIA GPU (the host bins the atoms, unless the frame is one periodic
-system of at least 3,072 atoms, which the device bins; it forms the frame sums of
-passes below 576 centers and reads back the results) through the `omnimd-gpu` crate (cudarc,
+system of at least 3,072 atoms, which the device bins; the host also forms the
+frame sums of passes below 576 centers and reads back the results) through the `omnimd-gpu` crate (cudarc,
 NVRTC kernels with a disk cache, cuBLAS). It has no network-size limits, selects
 neighbors like DeepMD-kit 3, and splits large frames into chunks sized from free
 device memory.
