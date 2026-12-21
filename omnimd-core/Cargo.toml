@@ -27,7 +27,8 @@ rayon = "1"
 soa_derive = "0.13"
 special = "0.10"
 thread_local = "1"
-tch = { git = "https://github.com/LaurentMazare/tch-rs", branch = "main", optional = true }
+# This revision accepts PyTorch 2.15.0 only; root-tests.yml installs that version. Change both together.
+tch = { git = "https://github.com/LaurentMazare/tch-rs", rev = "b02073c9c9c878b951a1ddcc12b5056907f1457c", optional = true }
 
 [dependencies.log]
 version = "0.4"
