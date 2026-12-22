@@ -25,7 +25,9 @@ operator. Ignoring this caused a measured periodic virial discrepancy of
 3.82e-9 eV in the new fixture; the explicit conversion resolves it to roundoff.
 Do not choose a mode merely to obtain a smaller comparison error: it must match
 the intended source backend. Source/output SHA-256 values and the selected mode
-are printed by the converter. Native JSON remains schema v1.
+are printed by the converter, with the file's `min_nbor_dist` if it has one (the
+native model does not keep it). Native JSON remains schema v1. The way back is
+described in [Back to DeePMD-kit](#back-to-deepmd-kit).
 
 ## Exact supported input subset
 
@@ -123,6 +125,143 @@ by 0.02 eV while forces/virial stayed equal. The accepted path starts from the
 complete original `.dp`/YAML arrays and freezes the same complete model for the
 C API comparison. Do not assume an external exporter is lossless merely because
 its output passes structural validation.
+
+## Back to DeePMD-kit
+
+`tools/export_deepmd.py` is the inverse of the converter: it writes a native
+model, trained by omniMD or converted before, as a DeePMD-kit 3.1.3 `.dp` or
+`.yaml` file. DeePMD-kit's own commands make of it the frozen model that
+LAMMPS loads (`pair_style deepmd`), and compress that:
+
+```sh
+python mlmd/native/tools/export_deepmd.py model.native.json model.dp --min-nbor-dist 0.85
+dp convert-backend model.dp graph.pth                      # frozen, PyTorch backend
+dp convert-backend graph.pth model.pb                      # optional: TensorFlow backend
+dp --pt compress -i graph.pth -o graph-compress.pth        # optional, see the faults below
+```
+
+`dp convert-backend` takes the place of `dp --pt freeze`, which wants a
+training checkpoint; the exporter writes none, since that needs PyTorch and
+pickle. (`dp --pt train --init-frz-model graph.pth` is DeePMD-kit's way to
+train on from a frozen model; it has not been tried here.) The exporter needs
+`h5py` for `.dp` or `PyYAML` for `.yaml`, not DeePMD-kit. The output must not
+exist yet, and a refused model leaves no file.
+
+`--min-nbor-dist` is the shortest distance of the training data in Å, from
+which `dp compress` takes the range of its tables. The native model does not
+keep it: `omnimd-native-stat DATASET.jsonl --rcut RCUT` prints it as
+`neighbor_stat.min_nbor_dist`, and `convert_deepmd.py` prints the one a
+DeePMD-kit file states. Without it `dp --pt compress` asks for the training
+data (`-t input.json`).
+
+What the import accepts can go back: `se_e2_a` with a net per pair of types or
+per neighbor type, `se_e2_r`, `se_e3` and hybrids of them, with their radii,
+`sel`, widths, activations, timesteps, statistics, type map and energy bias, all
+in float64. Exclusions, spin and parameters do not exist in a native model.
+Whatever DeePMD-kit has no counterpart of is refused with a message that names
+it:
+
+- a residual other than DeePMD-kit's (`identity` between layers of one width,
+  `concat2` to twice the width, and always there);
+- timesteps in some residual layers of a descriptor or of the fitting nets and
+  not in others (`resnet_dt` is one switch for all of them), or in a layer
+  without a residual;
+- nets of different widths or activations in one descriptor or in the fitting.
+  `dp compress` builds the nets again from the input section alone, so such a
+  model would change there without a word;
+- `se_e2_r` with a net per pair of types: DeePMD-kit 3.1.3 has one per neighbor
+  type only;
+- any field or value that does not read back. The exporter converts its own
+  output with `convert_deepmd.py` before it writes, and the result must be the
+  native model again.
+
+What a model does not get back after DeePMD-kit → native → DeePMD-kit:
+
+- where the energy bias stood. The native model has one number per type; it
+  goes to the model's `out_bias`, where the PyTorch trainer keeps it, and the
+  fitting's `bias_atom_e` is zero. A source with both comes back with their sum;
+- of `se_e3`, the radial statistics and the nets of neighbor types in descending
+  order, which DeePMD-kit stores and never evaluates. The nets are written as
+  zeros, as its reference backend does, and the radial width equal to that of
+  the directions (see the first fault below);
+- `seed`, `trainable`, `set_davg_zero` and the training section, which have no
+  effect on what the model computes;
+- radii rounded with `--geometry tensorflow` stay rounded.
+
+### Faults of DeePMD-kit 3.1.3 to know about
+
+Found while checking the export, with models that DeePMD-kit made as well as
+with exported ones:
+
+- `dp --pt compress` of an `se_e3` descriptor takes the length of its tables
+  from the radial width, which the descriptor does not use otherwise. Where
+  that is larger than the width of the directions, the tables are read past
+  their end: NaN, or energies off by tenths of an eV per atom. An exported
+  model has the direction width there and compresses correctly.
+- `dp --pt compress` leaves out the timesteps of the embedding nets
+  (`resnet_dt: true` in the descriptor) without a message, and the compressed
+  model is wrong. The exporter warns about such a model; do not compress it.
+  Timesteps in the fitting nets are no problem.
+- `pair_style deepmd` with a `.pth` needs `neighbor 0.0 bin`. With a skin of
+  2 Å the forces were wrong by several eV/Å, for a compressed model at 0.3 Å
+  already. A `.pb` is right with a skin.
+- `pair_style deepmd` with a compressed `.pth` on the CPU can be wrong for a
+  single step even so: in a run of 200 steps one atom's energy was 0.9 eV off,
+  at the step at which a neighbor stood 7e-6 Å inside the cutoff. The
+  uncompressed `.pth` and the `.pb` are right in the same state.
+
+For LAMMPS the uncompressed `.pb` is the choice that has none of these. It
+stores the two radii as float32 (see the top of this page), so it equals the
+`.pth` to rounding for radii such as 0.5 and 6.0, not for one such as 2.1.
+
+### Checks
+
+`tools/test_export_deepmd.py` runs without DeePMD-kit, in CI too: every native
+model of `fixtures/` that DeePMD-kit can express (all but `synthetic-v1.json`)
+out and back bit for bit, a small hybrid that DeePMD-kit's PyTorch backend
+wrote (`fixtures/deepmd-3.1.3-interchange.yaml`, from
+`tools/make_interchange_fixture.py`) in and out against the file itself, both
+file types, and the refusals.
+
+`tools/check_export_deepmd.py` holds the export to DeePMD-kit itself. It runs in
+a DeePMD-kit image with LAMMPS, from any directory, on the CPU or a GPU:
+
+```sh
+T=mlmd/native/tools
+python $T/check_export_deepmd.py repository WORK report.json
+omnimd-native-gpu-eval model.native.json < frames.jsonl > omnimd.jsonl         # on the host
+python $T/check_export_deepmd.py model model.native.json frames.jsonl omnimd.jsonl WORK report.json --min-nbor-dist 0.85
+python $T/check_export_deepmd.py errors graph.pth score.json report.json SYSTEM...
+python $T/check_export_deepmd.py lammps graph-compress.pth frames.jsonl omnimd.jsonl INDEX WORK report.json
+```
+
+Results of 2026-12-21 (DeePMD-kit 3.1.3, PyTorch 2.10), all in float64, the
+largest differences over all frames and components:
+
+| Compared | Energy (eV/atom) | Force (eV/Å) | Virial (eV) |
+| --- | ---: | ---: | ---: |
+| `se_e2_a` model of five types (2.7 million numbers) trained by omniMD, exported and frozen, against omniMD on 123 frames (14,570 atoms) | 1.6e-13 | 5.6e-13 | 1.1e-12 |
+| the same model as `.pb` against `.pth` | 1.8e-13 | 4.5e-13 | 2.4e-12 |
+| the same model compressed against uncompressed | 4.5e-8 | 3.5e-6 | 3.3e-5 |
+| for comparison, a model DeePMD-kit trained on the same data, compressed against uncompressed | 4.5e-8 | 4.1e-6 | 3.7e-5 |
+
+`dp test` of the exported model gives, for each of the 18 systems those frames
+come from, the energy, force and virial errors that `omnimd-native-gpu-test`
+gave, to the seven digits it prints. The model DeePMD-kit trained went to the
+native format and back with every one of its 456 tensors the same, and
+evaluates to the same bits. So do the nine small models of `repository`,
+except for the last bit of the energy of one, whose two biases become one.
+
+LAMMPS ran an 88-atom crystal for 200 steps of NVT with the exported `.pb` and
+with the uncompressed `.pth`, on the CPU and on the GPU: at every step its
+forces are DeePMD-kit's in Python to 2e-13 eV/Å, and at step 0 omniMD's to
+2e-13. The compressed `.pth` does the same on the GPU, 2.9e-7 from omniMD's
+exact forces; on the CPU it fails this check at one of the 200 steps, as
+DeePMD-kit's own compressed model does in the same state (the last of the
+faults above).
+
+This is agreement of two programs on one set of parameters, not a statement
+about the potential.
 
 ## Replay the actual C API/native comparison
 

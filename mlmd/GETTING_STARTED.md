@@ -135,6 +135,10 @@ arithmetic f64; choose according to the source backend. Review
 [conversion restrictions](native/CONVERSION.md), including normalization, offset,
 architecture and version checks. This is not a generic `.pth`/pickle importer.
 
+A native model, for example one trained by omniMD, goes back to DeePMD-kit 3.1.3,
+and from there to LAMMPS, with `native/tools/export_deepmd.py`:
+[Back to DeePMD-kit](native/CONVERSION.md#back-to-deepmd-kit).
+
 For one of the two audited frozen TensorFlow graph profiles:
 
 ```sh
