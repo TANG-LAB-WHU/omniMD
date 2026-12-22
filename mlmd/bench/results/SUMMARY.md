@@ -1,3 +1,73 @@
+# Training against DeePMD-kit on its own examples (M1): missed by its rule, the training step the same for water, 2026-12-22
+
+Unit 6 of the [plan](../../PLAN.md): DeePMD-kit's methane and water examples,
+the same data, settings and steps, `dp --pt train` of 3.1.3 against omniMD's
+trainer (06cf919), four seeds of each, float64. The bar was a validation error
+of at most 1.1 times DeePMD-kit's for energy and force of all three cases.
+The rule, written before any run, every seed's errors, the cause search and
+the hashes are in `m1-parity-rtx4090-2026-12-22.json`; the harness is
+[`bench/m1_parity.py`](../m1_parity.py).
+
+| Case (training / validation frames, steps) | Error | omniMD | DeePMD-kit | Ratio [95% bounds] | By the rule |
+| --- | --- | ---: | ---: | ---: | --- |
+| `ch4` (161 / 40, 10,000) | energy | 0.616 | 0.691 | 0.891 [0.636, 1.249] | not decided |
+|  | force | 0.0366 | 0.0398 | 0.918 [0.671, 1.257] | not decided |
+| `nopbc` (1,650 / 412, 40,000) | energy | 180.2 | 173.2 | 1.040 [0.853, 1.270] | not decided |
+|  | force | 0.6373 | 0.6501 | 0.980 [0.962, 0.999] | met |
+| water (320 / 80, 40,000) | energy | 0.843 | 0.731 | 1.153 [0.967, 1.374] | **missed** |
+|  | force | 0.0822 | 0.0793 | 1.037 [0.916, 1.174] | not decided |
+
+The errors are geometric means over the seeds, energies in meV/atom, forces
+in eV/Å. `ch4` is the molecule of the quick-start tutorial, `nopbc` the
+combustion frames without a cell. **M1 is missed**: a ratio above 1.1 is a
+miss whatever its bounds. Water ran 40,000 of the example's 100,000 steps and
+`nopbc` 40,000 of its 4,000,000, with the decay of the learning rate shortened in
+proportion, so the errors are not what the full examples reach. Where an
+example leaves the batch size to DeePMD-kit it was fixed (7 for `ch4`, 4 for
+`nopbc`). The rule in the record lists the departures that enter the training.
+
+- **What the seeds can tell.** The bounds of water's energy include 1, so four
+  seeds do not show that omniMD's error is larger, and they do not show parity
+  either. The seeds of one program scatter by 5 to 22% in energy.
+- **The rule was hard to pass**, seen only afterwards: with the scatter
+  of these runs and two programs exactly alike it says "missed" in 39 to 52%
+  of repeats and "met" in under 0.2%. That does not change the verdict.
+- **No extension.** The rule allows more seeds for a case not decided;
+  they could not have changed the verdict and were not run.
+
+**The cause search**, in the order the rule gives:
+
+1. Statistics and energy bias of the two programs agree to rounding in all
+   three cases.
+2. The learning curves of water show no sudden parting. omniMD's displayed
+   validation force error is 0.96 times DeePMD-kit's in the first eighth of the
+   run and 1.03 to 1.04 times in each later one, its validation energy error
+   0.91 times in the first and 1.08 to 1.40 times in the later ones.
+3. **For water the training step is the same.** omniMD started from the initial model of
+   each of the four DeePMD-kit runs of water and took its frames in its order
+   ([`bench/deepmd_replay.py`](../deepmd_replay.py)). After 40,000 steps the
+   validation errors differ by at most 9.3e-8 of their value; the criterion,
+   written before the replays, was 1%.
+4. What is left is what the replays took from DeePMD-kit: the initial networks
+   and the order of the frames. The initial networks of the two programs look
+   alike in all 30 arrays of weights, biases and timesteps compared (smallest
+   Kolmogorov-Smirnov p 0.068). DeePMD-kit
+   visits a frame of water 116 to 134 times, omniMD 125 times each.
+
+So water's ratio comes from the initial networks, the order of the frames, or
+the chance of four seeds; these runs do not say which.
+
+**Not shown.** The replays had periodic frames of one composition, one frame a
+step, float64, and energy and force terms. Methane was not replayed, so
+batches above one frame, frames without a cell (`nopbc`) and nets per pair of
+types (`ch4`) rest on the comparison above, which decided only the force of
+`nopbc`, and on the trainer's own tests. No speed was measured: the machine was shared.
+
+The review of this record found two faults of the harness that these runs did not
+meet, corrected since: a run of omniMD that diverges was reported as a failure
+and left out, and `--share-card` took parts too short to have the run's learning
+rate. The record names the copies that ran.
+
 # Host checks for the kernels' 32-bit indices (#58), 2026-12-05
 
 A search and a pass of the evaluator now fail with an error before three int

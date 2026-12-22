@@ -1,0 +1,1929 @@
+{
+ "date": "2026-12-22",
+ "device": "NVIDIA GeForce RTX 4090",
+ "host": "i9-14900K, Windows 11; DeePMD-kit in its Linux image under Docker Desktop",
+ "what": "Unit 6 of mlmd/PLAN.md, milestone M1 as first written: DeePMD-kit's own methane and water se_e2_a examples trained with dp --pt train and with omniMD, four seeds each, validation errors compared (bench/m1_parity.py). Then the cause search the rule asks for.",
+ "decision": [
+  "M1 is missed by its rule: the energy error of water is 1.153 times that of DeePMD-kit, above 1.1. The 95 % bounds, 0.967 to 1.374, include 1.",
+  "Of the six comparisons one is met (force of nopbc), one missed (energy of water), four not decided.",
+  "The one extension the rule allows was not used: it is for cases not decided, and could not have changed a missed one.",
+  "For water (periodic, float64, one frame a step, energy and force terms) the training step is the same by the criterion written before the replays: in all four seeds both final errors agree within 1 %; the largest relative difference is 9.3e-08.",
+  "So the gap of water comes from the initial networks, the order of the frames, or chance; these runs do not say which. The verdict stays missed."
+ ],
+ "order_of_events": [
+  "rule.txt was written on 2026-12-21 at 18:02 before any training, its amendment at 19:48 after timing probes and before any judged run.",
+  "The 24 judged runs ended on 2026-12-22 at 11:27; scored and judged at 12:18.",
+  "The rule of the replays was written at 12:26, before any replay; steps 1 and 2 of the search were known then.",
+  "The first replay stopped at its first part, whose dataset file was over the 128 MiB the trainer takes. Amendment 1 of the replay rule (13:09) cut the parts to 5,000 steps before any replayed step.",
+  "The replays ran from 13:59 to 17:12. No judged run failed, diverged or was repeated."
+ ],
+ "steps_of_the_examples": {
+  "ch4": {
+   "example": 10000,
+   "here": 10000
+  },
+  "nopbc": {
+   "example": 4000000,
+   "here": 40000
+  },
+  "water": {
+   "example": 100000,
+   "here": 40000
+  }
+ },
+ "builds": {
+  "omnimd": "the trainer and the test tool of 06cf919. In be63923 gpu_train.rs differs by one unit test, and the GPU crate was refactored so that its kernel sources are built by functions",
+  "deepmd": {
+   "image": "ghcr.io/deepmodeling/deepmd-kit:3.1.3_cuda129"
+  },
+  "export": "mlmd/native/tools/export_deepmd.py as of bb7a508, before it was merged with later changes; used only for the cross-check of the test tools"
+ },
+ "rule": [
+  "Rule for M1 as first written (unit 6 of mlmd/PLAN.md). Written 2026-12-21 18:02:12 -0600, before any training or timing run.",
+  "",
+  "QUESTION",
+  "On DeePMD-kit's own methane and water se_e2_a examples, with the same data, settings and number of steps, are the",
+  "validation RMSEs of energy and force of omniMD's trainer (omnimd-native-gpu-train, 06cf919) at most 1.1 times those of",
+  "`dp --pt train` of DeePMD-kit 3.1.3?",
+  "",
+  "CASES (all three must pass; mlmd/bench/m1_parity.py holds the details)",
+  "- water: examples/water/se_e2_a/input_torch.json of tag v3.1.3 (b2c8511). Train data_0..2 (320 frames), validate data_3 (80).",
+  "- nopbc: examples/nopbc/train/input.json, methane combustion without a cell (\"nopbc methane\" of the plan of 2026-10-29).",
+  "  The example has no validation data: a fifth of the distinct frames of each system held out by a fixed seed, equal frames",
+  "  on one side (1650 train, 412 validate).",
+  "- ch4: the quick-start tutorial's methane molecule (periodic box; archive linked in quick_start.ipynb), split of the archive",
+  "  (161 train, 40 validate). Added because \"the methane example\" can mean either; neither may be dropped after the fact.",
+  "",
+  "SETTINGS, the same for both programs",
+  "Everything as in the example's input except:",
+  "- batch_size: omniMD has no \"auto\" and no batches by system. ch4: 7 (what \"auto\" is there). nopbc: 4 (\"auto\" is 5, 4, 4).",
+  "  water: 1 (the example's).",
+  "- number of steps and, in proportion, decay_steps (same start_lr, stop_lr and number of decay stages as the example).",
+  "- statistics from all training frames (data_stat_nbatch large in DeePMD-kit; omniMD has no other way).",
+  "- float64 networks in both (the examples' default).",
+  "- seeds: k for descriptor and fitting net, 10k for training, k = 1, 2, ...",
+  "",
+  "DIFFERENCES THAT STAY, listed before the runs",
+  "- The random streams: initial networks (same distributions) and the order of the frames.",
+  "- The order's rule: DeePMD-kit draws a system for every step (probability by its number of batches) and takes the next batch",
+  "  of one of that system's loaders; omniMD goes through shuffled epochs of all frames.",
+  "- nopbc: a batch of DeePMD-kit is of one system, a batch of omniMD mixes the three. The incomplete last batches of a system",
+  "  (one frame each in C1H4O2 and C3H3O4) weigh as a batch in DeePMD-kit; omniMD visits all frames equally often.",
+  "- What the learning curve displays (validation frames per line); it does not enter the training or the verdict.",
+  "",
+  "LENGTH AND SEEDS",
+  "Short timing runs (their models are not scored) give the lane time a step. At least 4 seeds a program and case, both programs",
+  "the same seeds. ch4 has the tutorial's 10,000 steps. water, then nopbc, get the largest of 100,000, 80,000, 60,000, 40,000,",
+  "20,000 steps with which everything stays under 10 h of lane time; the choice is appended here before the first judged run.",
+  "",
+  "MEASURE",
+  "The final model (after the last step; never a snapshot, never a best-of), on all validation frames of the case:",
+  "energy RMSE per atom over frames, force RMSE over components. DeePMD-kit's models by `dp test` (pooled over frames from its",
+  "detail files), omniMD's by omnimd-native-gpu-test. Cross-check: DeePMD-kit's models converted also go through",
+  "omniMD's tool, omniMD's exported (export_deepmd.py of bb7a508) through `dp test`. If the two tools differ by more than",
+  "1e-4 (relative) on any model, no verdict is given until that is explained.",
+  "",
+  "VERDICT, for energy and for force of each case",
+  "R = geometric mean of omniMD's RMSEs over that of DeePMD-kit's. Bounds: one-sided 97.5% each, Welch's t on the logarithms.",
+  "- met:         R <= 1.1 and the upper bound <= 1.1.",
+  "- not decided: R <= 1.1 < upper bound (the seeds cannot tell a 10% difference from noise).",
+  "- missed:      R > 1.1 (said with or without the lower bound above 1.1).",
+  "A case has the worse of its two verdicts; M1 has the worst of its cases. Single seeds are all shown.",
+  "One extension is allowed: a case \"not decided\" after the planned seeds may get the same number of seeds again for both",
+  "programs, if the total stays under about 10 h; 97.5% instead of 95% bounds pay for the two looks. No other seeds are added.",
+  "",
+  "DIVERGENCE AND FAILURES",
+  "A run diverges if its loss or its final errors are not finite. It stays in the table and is not replaced.",
+  "A diverged run of omniMD: the case is missed. A diverged run of DeePMD-kit only: the case is not decided by this rule, and",
+  "that is said. A run whose final force RMSE is over 3 times the median of its program's others is not removed; it counts.",
+  "A run that stops for a reason outside the trainer (container, driver, power, a full disk) is kept under another name and",
+  "repeated with the same seed; each such event is reported.",
+  "",
+  "IF MISSED",
+  "Look for the cause in this order: statistics and bias of the two initial models, the learning curves and the training",
+  "errors, a replay of a DeePMD-kit run (its initial model and frame order) with bench/deepmd_replay.py. No rerun replaces a",
+  "judged run.",
+  "",
+  "No speed is a result of this work: the machine is loaded and the card is shared.",
+  "",
+  "AMENDMENT 1, 2026-12-21 19:48:52 -0600, before any judged run (nothing above is changed)",
+  "- Length, by the rule under LENGTH AND SEEDS. Lane seconds a step from the probes (DeePMD-kit + omniMD): ch4 0.098 + 0.020, nopbc",
+  "  0.056 + 0.007, water 0.095 + 0.032. Four seeds: ch4 10,000 steps 1.3 h; water 60,000 steps 8.4 h leaves too little for the",
+  "  shortest nopbc (1.4 h), so water gets 40,000 steps (5.6 h) and nopbc 40,000 (2.8 h); 9.7 h together.",
+  "- DeePMD-kit runs with PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True in all cases. Without it the allocator's cache filled the card",
+  "  beside the other lane's job, and a water step took 1.74 s instead of 0.095 s. The setting governs the reuse of memory, not",
+  "  the arithmetic. Frozen harness: 6769862af66cfa89909ac5ca7f6af89f2b9b30c01a65226733da29a08009916d (before: 02706b54...).",
+  "- The probe of water was interrupted once by a forced close of the desktop app; that run is kept as omnimd-s1.stopped-1.",
+  "- These step costs come from a loaded machine and are not benchmarks."
+ ],
+ "rule_of_the_replays": [
+  "Cause search after M1 was missed (rule.txt, \"IF MISSED\"). Written 2026-12-22 12:26:12 -0600, before any replay and before looking at any",
+  "initial network. Nothing here replaces a judged run or changes the verdict \"missed\".",
+  "",
+  "Known before: water energy ratio 1.153 [0.967, 1.374]. Step 1 of the search: statistics and energy bias of the two programs agree to",
+  "rounding in all three cases. Step 2: from the second eighth of the water run on, the force error of omniMD is 1.02 to 1.04 times",
+  "DeePMD-kit's in every eighth; the energy error on training frames is 1.083 times. No point where the curves part.",
+  "",
+  "STEP 3, REPLAY. All four water runs of DeePMD-kit (seeds 1 to 4): its initial model (its input with one step at a learning rate of 1e-12) and its",
+  "recorded frame order, 40,000 steps, float64, in parts of 10,000, by bench/deepmd_replay.py with --share-card.",
+  "- Measure: final energy and force RMSE on the 80 validation frames, replay over the DeePMD-kit run of the same seed; the distance of the",
+  "  parameters; the displayed training errors along the run.",
+  "- \"The training step is the same\" if in all four seeds both final RMSEs agree within 1 %. The gap of M1 then comes from the initial networks,",
+  "  the order of the frames, or chance.",
+  "- Otherwise: said as such. Rounding can grow over 40,000 steps until a replay is like another seed. A smooth growth from the last",
+  "  digits is reported as this; a jump at some step is a lead to a defect. In both cases no agreement is claimed.",
+  "",
+  "STEP 4, WHAT IS LEFT, reported only.",
+  "- Initial networks: per layer, mean and standard deviation of weights and biases over the four seeds of each program (omniMD's by a run",
+  "  of one step at 1e-12 with the judged seeds).",
+  "- Frame order: how often each frame was visited in the four recorded runs of DeePMD-kit, against omniMD's epochs (exactly 125 times).",
+  "",
+  "AMENDMENT 1, 2026-12-22 13:09:23 -0600, after the initial models were made and before any replayed step (no criterion changed): parts of 5,000 steps,",
+  "because the trainer takes dataset files up to 128 MiB and 10,000 of these frames have 240. --share-card now ends a part one step after its",
+  "snapshot, with the stop_lr that gives the same learning rate at every step (relative difference below 1e-14). The first try is kept as replay-s1.stopped-1."
+ ],
+ "result": {
+  "bar": 1.1,
+  "one_sided_confidence": 0.975,
+  "cases": {
+   "ch4": {
+    "runs": {
+     "omnimd": [
+      {
+       "seed": 1,
+       "diverged": false,
+       "energy_rmse_meV_per_atom": 0.7006251883064007,
+       "force_rmse_eV_per_A": 0.04025561377087022,
+       "energy_mae_meV_per_atom": 0.582627124545212,
+       "force_mae_eV_per_A": 0.031124716348861277,
+       "train_energy_rmse_meV_per_atom": 0.7145034243966145,
+       "train_force_rmse_eV_per_A": 0.03828519702781786,
+       "model_sha256": "82e531a40b9a45a8491eeb3712a6acd6410ab006c3176ab90d82217ff22bc0e7",
+       "dp_test_against_omnimd_test": 2.575717417130363e-13
+      },
+      {
+       "seed": 2,
+       "diverged": false,
+       "energy_rmse_meV_per_atom": 0.5321556164546324,
+       "force_rmse_eV_per_A": 0.029215735474238107,
+       "energy_mae_meV_per_atom": 0.3976847431962938,
+       "force_mae_eV_per_A": 0.021563506501238734,
+       "train_energy_rmse_meV_per_atom": 0.5101490172913439,
+       "train_force_rmse_eV_per_A": 0.028400036351604936,
+       "model_sha256": "6e8d2582b2a95984995ee5f2a59a9648e5c59d49b4c4e945572f4c5d889230af",
+       "dp_test_against_omnimd_test": 2.8631541582058162e-12
+      },
+      {
+       "seed": 3,
+       "diverged": false,
+       "energy_rmse_meV_per_atom": 0.5699042765175836,
+       "force_rmse_eV_per_A": 0.03412500553782598,
+       "energy_mae_meV_per_atom": 0.4463708462121474,
+       "force_mae_eV_per_A": 0.026551005924644832,
+       "train_energy_rmse_meV_per_atom": 0.5669903047901824,
+       "train_force_rmse_eV_per_A": 0.03296600760965289,
+       "model_sha256": "83ab848b6d97101c6e921a5e14708bdbce1c08a6b9435a44713fe4fbdd421b23",
+       "dp_test_against_omnimd_test": 1.2279066652354231e-13
+      },
+      {
+       "seed": 4,
+       "diverged": false,
+       "energy_rmse_meV_per_atom": 0.6756481958735855,
+       "force_rmse_eV_per_A": 0.044615081826207624,
+       "energy_mae_meV_per_atom": 0.5326269382304363,
+       "force_mae_eV_per_A": 0.034747558656515125,
+       "train_energy_rmse_meV_per_atom": 0.6871061788925729,
+       "train_force_rmse_eV_per_A": 0.045701789270057455,
+       "model_sha256": "0b24863d9f9391e9d9a76d72c7340bc9bc4ea463f387f2d1523b38ad8a9ff810",
+       "dp_test_against_omnimd_test": 2.97983859809392e-13
+      }
+     ],
+     "deepmd": [
+      {
+       "seed": 1,
+       "diverged": false,
+       "energy_rmse_meV_per_atom": 0.4970212137579697,
+       "force_rmse_eV_per_A": 0.03077930094065361,
+       "energy_mae_meV_per_atom": 0.39407541724543194,
+       "force_mae_eV_per_A": 0.02412200101202976,
+       "train_energy_rmse_meV_per_atom": 0.4950287594584734,
+       "train_force_rmse_eV_per_A": 0.029987781153223963,
+       "model_sha256": "f86e129ad026e65b544be7bd97787ab91701c780272a21502cfd2418cacab560",
+       "dp_test_against_omnimd_test": 3.29802851695149e-12
+      },
+      {
+       "seed": 2,
+       "diverged": false,
+       "energy_rmse_meV_per_atom": 0.7879565250932865,
+       "force_rmse_eV_per_A": 0.04103825456963568,
+       "energy_mae_meV_per_atom": 0.6626689168964361,
+       "force_mae_eV_per_A": 0.03195903673482323,
+       "train_energy_rmse_meV_per_atom": 0.8574154207503151,
+       "train_force_rmse_eV_per_A": 0.04116095304359838,
+       "model_sha256": "5c2527754d83f1a9f1c6f22fbddde0393b88b0b1198438dc0d582121f971abe1",
+       "dp_test_against_omnimd_test": 1.5640821970919205e-12
+      },
+      {
+       "seed": 3,
+       "diverged": false,
+       "energy_rmse_meV_per_atom": 0.8055794855976511,
+       "force_rmse_eV_per_A": 0.044717134383335695,
+       "energy_mae_meV_per_atom": 0.6635028571631452,
+       "force_mae_eV_per_A": 0.03435076713147415,
+       "train_energy_rmse_meV_per_atom": 0.8152910545590893,
+       "train_force_rmse_eV_per_A": 0.04266130369010453,
+       "model_sha256": "16cfc3818c0093fb845ddb9b3bff6b85812d9c85a12d2ea8ed69bf1af3639c7b",
+       "dp_test_against_omnimd_test": 3.6970426720017713e-13
+      },
+      {
+       "seed": 4,
+       "diverged": false,
+       "energy_rmse_meV_per_atom": 0.7212222417960193,
+       "force_rmse_eV_per_A": 0.04456872104706981,
+       "energy_mae_meV_per_atom": 0.5617954593713392,
+       "force_mae_eV_per_A": 0.035039111255258125,
+       "train_energy_rmse_meV_per_atom": 0.7730458594097981,
+       "train_force_rmse_eV_per_A": 0.04346287374913371,
+       "model_sha256": "0be2944bb5806b986e2f902a929dd64b6db5f4d3add93eb91bde7ea15ac95280",
+       "dp_test_against_omnimd_test": 3.9968028886505635e-15
+      }
+     ]
+    },
+    "energy_rmse_meV_per_atom": {
+     "ratio": 0.8912469582290051,
+     "low": 0.635724175676825,
+     "high": 1.24947449057884,
+     "degrees_of_freedom": 4.861191560908258,
+     "verdict": "not decided",
+     "spread_of_logarithms": {
+      "omnimd": 0.13237213667425463,
+      "deepmd": 0.2244885115017759
+     }
+    },
+    "force_rmse_eV_per_A": {
+     "ratio": 0.9183568776007577,
+     "low": 0.6708782061335876,
+     "high": 1.257127369656537,
+     "degrees_of_freedom": 5.982793109496458,
+     "verdict": "not decided",
+     "spread_of_logarithms": {
+      "omnimd": 0.18615092095662233,
+      "deepmd": 0.17642172725407423
+     }
+    },
+    "verdict": "not decided"
+   },
+   "nopbc": {
+    "runs": {
+     "omnimd": [
+      {
+       "seed": 1,
+       "diverged": false,
+       "energy_rmse_meV_per_atom": 164.4370945757986,
+       "force_rmse_eV_per_A": 0.6390481344866356,
+       "energy_mae_meV_per_atom": 103.5560512685522,
+       "force_mae_eV_per_A": 0.3225565159953872,
+       "train_energy_rmse_meV_per_atom": 158.05142451853493,
+       "train_force_rmse_eV_per_A": 0.6348545154690497,
+       "model_sha256": "a27a134f0c1750ae3cf23f5b766a8d7ecba414c2604469fd014ca0d591c95bc5",
+       "dp_test_against_omnimd_test": 1.7763568394002505e-14
+      },
+      {
+       "seed": 2,
+       "diverged": false,
+       "energy_rmse_meV_per_atom": 218.9801708471271,
+       "force_rmse_eV_per_A": 0.6422128783469399,
+       "energy_mae_meV_per_atom": 118.07998133248708,
+       "force_mae_eV_per_A": 0.31852786403981836,
+       "train_energy_rmse_meV_per_atom": 212.94453093565983,
+       "train_force_rmse_eV_per_A": 0.63777971449087,
+       "model_sha256": "55d094cdc1e9bc0fac7d3f5701b99b0fe985bb2659327c2b92263cb4e53edeef",
+       "dp_test_against_omnimd_test": 1.9095836023552692e-14
+      },
+      {
+       "seed": 3,
+       "diverged": false,
+       "energy_rmse_meV_per_atom": 167.85894479183952,
+       "force_rmse_eV_per_A": 0.6380073604084867,
+       "energy_mae_meV_per_atom": 104.87164557626478,
+       "force_mae_eV_per_A": 0.3205711060630622,
+       "train_energy_rmse_meV_per_atom": 165.62894420418607,
+       "train_force_rmse_eV_per_A": 0.6423152695798906,
+       "model_sha256": "58e8804b4f663e45fa8d47b1fda6f17835baad83c2d9b4bc9a3437f5f0f7bd8a",
+       "dp_test_against_omnimd_test": 2.020605904817785e-14
+      },
+      {
+       "seed": 4,
+       "diverged": false,
+       "energy_rmse_meV_per_atom": 174.44660644569242,
+       "force_rmse_eV_per_A": 0.6300021908222856,
+       "energy_mae_meV_per_atom": 108.66136782699543,
+       "force_mae_eV_per_A": 0.31470743212944724,
+       "train_energy_rmse_meV_per_atom": 169.53647392463725,
+       "train_force_rmse_eV_per_A": 0.6325727878301215,
+       "model_sha256": "1380d0af000bc9525b2f718d35de6f98ed27a5e24fba3a031e97d2ead2ef20dd",
+       "dp_test_against_omnimd_test": 5.218048215738236e-15
+      }
+     ],
+     "deepmd": [
+      {
+       "seed": 1,
+       "diverged": false,
+       "energy_rmse_meV_per_atom": 161.14789587580844,
+       "force_rmse_eV_per_A": 0.6485996537733478,
+       "energy_mae_meV_per_atom": 99.73682682980363,
+       "force_mae_eV_per_A": 0.32472811494100945,
+       "train_energy_rmse_meV_per_atom": 155.86450377045108,
+       "train_force_rmse_eV_per_A": 0.6412144281989544,
+       "model_sha256": "b8190716e1943486fa79f211be02d87383561b67801ca355a93425d87dce8a3c",
+       "dp_test_against_omnimd_test": 3.552713678800501e-15
+      },
+      {
+       "seed": 2,
+       "diverged": false,
+       "energy_rmse_meV_per_atom": 173.389735132165,
+       "force_rmse_eV_per_A": 0.6435684463172946,
+       "energy_mae_meV_per_atom": 108.6034500181974,
+       "force_mae_eV_per_A": 0.32430023051666024,
+       "train_energy_rmse_meV_per_atom": 170.04174870347342,
+       "train_force_rmse_eV_per_A": 0.6379184225920477,
+       "model_sha256": "fe34704d80759b5e5b8c8af13871f2f979bf9ba3d3ba640fc553801965e2a1d7",
+       "dp_test_against_omnimd_test": 2.1649348980190553e-14
+      },
+      {
+       "seed": 3,
+       "diverged": false,
+       "energy_rmse_meV_per_atom": 177.13647407399367,
+       "force_rmse_eV_per_A": 0.6618283880277542,
+       "energy_mae_meV_per_atom": 109.96514820028463,
+       "force_mae_eV_per_A": 0.3377261896879057,
+       "train_energy_rmse_meV_per_atom": 169.62618521519457,
+       "train_force_rmse_eV_per_A": 0.6422327632039608,
+       "model_sha256": "c7a7f2b0ad6b86f7ec12b255fb129f47217ad545a81e9be683b51891cc32535b",
+       "dp_test_against_omnimd_test": 5.1514348342607263e-14
+      },
+      {
+       "seed": 4,
+       "diverged": false,
+       "energy_rmse_meV_per_atom": 181.76580253954725,
+       "force_rmse_eV_per_A": 0.6467018520434954,
+       "energy_mae_meV_per_atom": 110.63682910716328,
+       "force_mae_eV_per_A": 0.32501934985390146,
+       "train_energy_rmse_meV_per_atom": 175.12834395742706,
+       "train_force_rmse_eV_per_A": 0.6422736414847744,
+       "model_sha256": "f23b9d502ed4023a4a14494eac95d211dd991ab1b9e83f71d8858173b36afd6f",
+       "dp_test_against_omnimd_test": 4.4853010194856324e-14
+      }
+     ]
+    },
+    "energy_rmse_meV_per_atom": {
+     "ratio": 1.0404850646678834,
+     "low": 0.8525786703546789,
+     "high": 1.2698055996950477,
+     "degrees_of_freedom": 3.8983336935216872,
+     "verdict": "not decided",
+     "spread_of_logarithms": {
+      "omnimd": 0.1322330118924954,
+      "deepmd": 0.051763447414623645
+     }
+    },
+    "force_rmse_eV_per_A": {
+     "ratio": 0.9802567571894828,
+     "low": 0.9620423900755546,
+     "high": 0.998815977267047,
+     "degrees_of_freedom": 5.214723730894315,
+     "verdict": "met",
+     "spread_of_logarithms": {
+      "omnimd": 0.00817215529307364,
+      "deepmd": 0.012307923945069504
+     }
+    },
+    "verdict": "not decided"
+   },
+   "water": {
+    "runs": {
+     "omnimd": [
+      {
+       "seed": 1,
+       "diverged": false,
+       "energy_rmse_meV_per_atom": 0.7562692730274578,
+       "force_rmse_eV_per_A": 0.07555043306219732,
+       "energy_mae_meV_per_atom": 0.5986360004771522,
+       "force_mae_eV_per_A": 0.05810557351189308,
+       "train_energy_rmse_meV_per_atom": 0.7983254837291544,
+       "train_force_rmse_eV_per_A": 0.07490728840488141,
+       "model_sha256": "37da452ba9e5163cb41f9b6fa67221df134f31e1b146a824ca153e8ee04e2db3",
+       "dp_test_against_omnimd_test": 1.3418155475619642e-12
+      },
+      {
+       "seed": 2,
+       "diverged": false,
+       "energy_rmse_meV_per_atom": 0.9682845686289101,
+       "force_rmse_eV_per_A": 0.08830855777153264,
+       "energy_mae_meV_per_atom": 0.7831961256208331,
+       "force_mae_eV_per_A": 0.06772189919873044,
+       "train_energy_rmse_meV_per_atom": 0.9477942569233129,
+       "train_force_rmse_eV_per_A": 0.08712430537769705,
+       "model_sha256": "55b84aef5e4a47a544e616ba722c17df40223374b2cf990d89f10d8ff7831966",
+       "dp_test_against_omnimd_test": 8.132383655379272e-13
+      },
+      {
+       "seed": 3,
+       "diverged": false,
+       "energy_rmse_meV_per_atom": 0.8293373267502663,
+       "force_rmse_eV_per_A": 0.08828995775968776,
+       "energy_mae_meV_per_atom": 0.6573958812104762,
+       "force_mae_eV_per_A": 0.06778226697307374,
+       "train_energy_rmse_meV_per_atom": 0.963248386146062,
+       "train_force_rmse_eV_per_A": 0.08729323789449317,
+       "model_sha256": "4fedb96bd16b5ce5c2641673b2e69d42500b09571570f2ac5a838ba6edfd5b6d",
+       "dp_test_against_omnimd_test": 1.6635581800983346e-12
+      },
+      {
+       "seed": 4,
+       "diverged": false,
+       "energy_rmse_meV_per_atom": 0.8314847142345295,
+       "force_rmse_eV_per_A": 0.07762900332498936,
+       "energy_mae_meV_per_atom": 0.6957129741271236,
+       "force_mae_eV_per_A": 0.05995511121907134,
+       "train_energy_rmse_meV_per_atom": 0.8843182138730108,
+       "train_force_rmse_eV_per_A": 0.07698754721430487,
+       "model_sha256": "e1ac45a1de44c1b3ac708ea106eddfa09553a91875d7b968bc7545412d5fbbd0",
+       "dp_test_against_omnimd_test": 7.120970479945754e-13
+      }
+     ],
+     "deepmd": [
+      {
+       "seed": 1,
+       "diverged": false,
+       "energy_rmse_meV_per_atom": 0.6555456470152374,
+       "force_rmse_eV_per_A": 0.0832767548191816,
+       "energy_mae_meV_per_atom": 0.5352153505075563,
+       "force_mae_eV_per_A": 0.06401829726145446,
+       "train_energy_rmse_meV_per_atom": 0.7888110351180116,
+       "train_force_rmse_eV_per_A": 0.08293678341571824,
+       "model_sha256": "5975843835cce3c71a732d422dc8d387fcb23d47b97c42c3d892abb5ea59ad5e",
+       "dp_test_against_omnimd_test": 2.4898971773268386e-12
+      },
+      {
+       "seed": 2,
+       "diverged": false,
+       "energy_rmse_meV_per_atom": 0.6968656502037399,
+       "force_rmse_eV_per_A": 0.07557857300693104,
+       "energy_mae_meV_per_atom": 0.5600502525744844,
+       "force_mae_eV_per_A": 0.058229798699789136,
+       "train_energy_rmse_meV_per_atom": 0.7808570762657271,
+       "train_force_rmse_eV_per_A": 0.0753236178406687,
+       "model_sha256": "f97e13bbf5ff546b5e7a5a77a7cabef5eb41a3aade2094fe606f55e67ed339e8",
+       "dp_test_against_omnimd_test": 6.084022174945858e-14
+      },
+      {
+       "seed": 3,
+       "diverged": false,
+       "energy_rmse_meV_per_atom": 0.7580131007241308,
+       "force_rmse_eV_per_A": 0.07967669521823931,
+       "energy_mae_meV_per_atom": 0.6096125707188094,
+       "force_mae_eV_per_A": 0.06143997501763678,
+       "train_energy_rmse_meV_per_atom": 0.8516169390143419,
+       "train_force_rmse_eV_per_A": 0.07899405320690871,
+       "model_sha256": "e6a7d36ed50912c7b9f944f5b96734430334fb572fc84cd830ed17c54820bb95",
+       "dp_test_against_omnimd_test": 1.837197061149709e-12
+      },
+      {
+       "seed": 4,
+       "diverged": false,
+       "energy_rmse_meV_per_atom": 0.8257623855810957,
+       "force_rmse_eV_per_A": 0.07882373993376705,
+       "energy_mae_meV_per_atom": 0.6800190569578035,
+       "force_mae_eV_per_A": 0.060963239667900855,
+       "train_energy_rmse_meV_per_atom": 0.8946515653884599,
+       "train_force_rmse_eV_per_A": 0.07820513535713472,
+       "model_sha256": "795b2b00ea1225c192dcb7ccb10460e483f4f6f911f346b9243e84a690264f7c",
+       "dp_test_against_omnimd_test": 4.0611958240788226e-13
+      }
+     ]
+    },
+    "energy_rmse_meV_per_atom": {
+     "ratio": 1.1527769554637626,
+     "low": 0.9671518881055802,
+     "high": 1.3740289662788017,
+     "degrees_of_freedom": 5.998056855195631,
+     "verdict": "missed",
+     "spread_of_logarithms": {
+      "omnimd": 0.10237530299702854,
+      "deepmd": 0.10054894287105058
+     }
+    },
+    "force_rmse_eV_per_A": {
+     "ratio": 1.037089076356684,
+     "low": 0.9160171371997062,
+     "high": 1.1741633519940053,
+     "degrees_of_freedom": 4.314938202555522,
+     "verdict": "not decided",
+     "spread_of_logarithms": {
+      "omnimd": 0.08293564799866686,
+      "deepmd": 0.03984658419837779
+     }
+    },
+    "verdict": "missed"
+   }
+  },
+  "largest_difference_of_the_two_test_tools": 3.29802851695149e-12,
+  "verdict": "missed",
+  "data": {
+   "split_seed_nopbc": 20261221,
+   "cases": {
+    "water": {
+     "train": {
+      "frames": {
+       "data_0": 80,
+       "data_1": 160,
+       "data_2": 80
+      },
+      "atoms": {
+       "data_0": 192,
+       "data_1": 192,
+       "data_2": 192
+      },
+      "jsonl_sha256": "dadae0ba365b1cc54d52fe577e769b73bd963a1a70310a11db7bc85b6918b44b"
+     },
+     "valid": {
+      "frames": {
+       "data_3": 80
+      },
+      "atoms": {
+       "data_3": 192
+      },
+      "jsonl_sha256": "71c47a47c3768ec7e69115d74c9af23a3d0dd50260afe28157401965e029e1c3",
+      "nearest_training_frame_A": {
+       "data_3:data_0": 0.15619730949401855,
+       "data_3:data_1": 0.04572105407714844,
+       "data_3:data_2": 0.02934551239013672
+      }
+     },
+     "example_input_sha256": "a5b5fe7f6e9123b431cb497c6306f55405616bc6d9e4f0b94378a5ab2c938e09"
+    },
+    "ch4": {
+     "train": {
+      "frames": {
+       "training_data": 161
+      },
+      "atoms": {
+       "training_data": 5
+      },
+      "jsonl_sha256": "a076f5b09e16abbee5b9763805bf779ac7d929a7e67d1781c99ab2963ec2722a"
+     },
+     "valid": {
+      "frames": {
+       "validation_data": 40
+      },
+      "atoms": {
+       "validation_data": 5
+      },
+      "jsonl_sha256": "4dcdbf293d0704f1a1696904fe023ecd52f7710965afe2cc90b7f2c9c18b0619",
+      "nearest_training_frame_A": {
+       "validation_data:training_data": 0.017008787131490344
+      }
+     },
+     "example_input_sha256": "f9cf9a2dacf7659018a75ed693b3436561d39c0c36b54da559fa14bb486c920a"
+    },
+    "nopbc": {
+     "train": {
+      "frames": {
+       "C1H4O2": 1249,
+       "C3H3O4": 389,
+       "C4H3O1": 12
+      },
+      "atoms": {
+       "C1H4O2": 7,
+       "C3H3O4": 10,
+       "C4H3O1": 8
+      },
+      "jsonl_sha256": "cf0d6cc28a1437509791b9465d7d042682b89fb130c2557ed2078dba177d6dc4"
+     },
+     "valid": {
+      "frames": {
+       "C1H4O2": 313,
+       "C3H3O4": 96,
+       "C4H3O1": 3
+      },
+      "atoms": {
+       "C1H4O2": 7,
+       "C3H3O4": 10,
+       "C4H3O1": 8
+      },
+      "jsonl_sha256": "48a104a9e092c2bd1173b0b67d7dce14e73386795b99c0a6cc93439fe86e736a",
+      "nearest_training_frame_A": {
+       "C1H4O2:C1H4O2": 0.04960060119628906,
+       "C3H3O4:C3H3O4": 0.04752969741821289,
+       "C4H3O1:C4H3O1": 0.08920001983642578
+      }
+     },
+     "example_input_sha256": "2873a878a4659fef2991828be71758fc7069b649bb5879f5e728212dc1f392fa"
+    }
+   },
+   "sources": {
+    "examples/water/data/data_0/set.000/box.npy": "88376dc931e272a3569cabcab0f1ee4320168c73ee183ae60f7086b473fc719d",
+    "examples/water/data/data_0/set.000/coord.npy": "58554d0ef240b54a242a8163e112d673872f5be5198c86c4eb8d5f39602ff645",
+    "examples/water/data/data_0/set.000/energy.npy": "920c4628018c12a4d38c22aef7f41ca483a02747319a42dd4e4f703e2a9f70c8",
+    "examples/water/data/data_0/set.000/force.npy": "fae9be94125902c089720416a4cea521380a415709ead1f9134b7f64f46f1e58",
+    "examples/water/data/data_0/type.raw": "7612c11789589071f5877ce6d691db13842b49b5d740e812dc947f29547fa481",
+    "examples/water/data/data_0/type_map.raw": "bcf9c6d9d41cf44b725b275e8280e9bcb87828f33a7f4b4d8754b481753453c9",
+    "examples/water/data/data_1/set.000/box.npy": "88376dc931e272a3569cabcab0f1ee4320168c73ee183ae60f7086b473fc719d",
+    "examples/water/data/data_1/set.000/coord.npy": "b9cf07c179a0f975a3b8607f439602e9a78b9bec3b02aa8afe812d716563f380",
+    "examples/water/data/data_1/set.000/energy.npy": "d3b407e3b67f953fe496a62e1f7dc84d07a8bfcfb748bfaafbca435809012b93",
+    "examples/water/data/data_1/set.000/force.npy": "7a3099c380a57379574e5b854f43589e736b785d6f747c68d093a45b3f85b542",
+    "examples/water/data/data_1/set.001/box.npy": "88376dc931e272a3569cabcab0f1ee4320168c73ee183ae60f7086b473fc719d",
+    "examples/water/data/data_1/set.001/coord.npy": "f4581f0f4aedb910b8580157a9dca622c5cd3b71428f5924bdeed0192ab50dd2",
+    "examples/water/data/data_1/set.001/energy.npy": "d4634357a81940e5aca110cd5285b3b72503f4ae13bbfffbe5791c145748a4bf",
+    "examples/water/data/data_1/set.001/force.npy": "19313e524e1900eaf721ec7be9f2a48b854301aefc884f6ca4815824aa4b6a77",
+    "examples/water/data/data_1/type.raw": "7612c11789589071f5877ce6d691db13842b49b5d740e812dc947f29547fa481",
+    "examples/water/data/data_1/type_map.raw": "bcf9c6d9d41cf44b725b275e8280e9bcb87828f33a7f4b4d8754b481753453c9",
+    "examples/water/data/data_2/set.000/box.npy": "88376dc931e272a3569cabcab0f1ee4320168c73ee183ae60f7086b473fc719d",
+    "examples/water/data/data_2/set.000/coord.npy": "c9fd13c05992f98efe1d78ae0b70f0565820aceeaf0d25f17b02a0f29a0b84c8",
+    "examples/water/data/data_2/set.000/energy.npy": "a38b8cd8e897ded6ac3a6d88559358c634575bede2ae930bc2557b1047059b49",
+    "examples/water/data/data_2/set.000/force.npy": "fda708ae95c73edca449709c2adfdf494acc6379323d92f865b1698c3830634f",
+    "examples/water/data/data_2/type.raw": "7612c11789589071f5877ce6d691db13842b49b5d740e812dc947f29547fa481",
+    "examples/water/data/data_2/type_map.raw": "bcf9c6d9d41cf44b725b275e8280e9bcb87828f33a7f4b4d8754b481753453c9",
+    "examples/water/data/data_3/set.000/box.npy": "88376dc931e272a3569cabcab0f1ee4320168c73ee183ae60f7086b473fc719d",
+    "examples/water/data/data_3/set.000/coord.npy": "f9169bb378e0a4641c65171ccedd47d7b3ac115bc8e1ac8c72be1ce81959e793",
+    "examples/water/data/data_3/set.000/energy.npy": "8e7289bd03566f737f998e26fcdc3e838482e7bb80356939567b3a920d23f1c8",
+    "examples/water/data/data_3/set.000/force.npy": "7abe876297cd5c989289760435c2258c3ad7be94bb6ed40640efbefb55b76a68",
+    "examples/water/data/data_3/type.raw": "7612c11789589071f5877ce6d691db13842b49b5d740e812dc947f29547fa481",
+    "examples/water/data/data_3/type_map.raw": "bcf9c6d9d41cf44b725b275e8280e9bcb87828f33a7f4b4d8754b481753453c9",
+    "examples/nopbc/data/C1H4O2/nopbc": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "examples/nopbc/data/C1H4O2/set.000/coord.npy": "2bed765a4ed9682e81d46088d3729321bfac2487b62876ca85fbe6974c8b9fd2",
+    "examples/nopbc/data/C1H4O2/set.000/energy.npy": "50d53ef42c483fdcd7a592441ae8be0cf781ae570a10532d9734ca242899f846",
+    "examples/nopbc/data/C1H4O2/set.000/force.npy": "43a6b9cc77c73529dcf6fde491b8a44615ce48e88a69cfceee9a39812ae6d053",
+    "examples/nopbc/data/C1H4O2/type.raw": "2ffbf2f34654d06806dd88a5e85ad2603a2f4bda743c5da9e53d760690d38ea1",
+    "examples/nopbc/data/C1H4O2/type_map.raw": "b30a7ad981f43e45b6562c01392983ecdbb5282e0a5c4424b6f235612df73731",
+    "examples/nopbc/data/C3H3O4/nopbc": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "examples/nopbc/data/C3H3O4/set.000/coord.npy": "9a5f4a7726e93caa802437dee22cf89d38fb7a8ae8b3b09f62cd5c5ac495fba2",
+    "examples/nopbc/data/C3H3O4/set.000/energy.npy": "f45877ba6eb6a0390a0778bccdbbb3e87951e95e56299b6945eaed3489349d49",
+    "examples/nopbc/data/C3H3O4/set.000/force.npy": "2ae32ee5a5a8a099a167734ab63f6d66435080574e67eebcff606d6e8ba3eca9",
+    "examples/nopbc/data/C3H3O4/type.raw": "f8e34b036318e0bbdc847ffd2c668da32573aa3a8e9fcdc6530a8284cb9f1770",
+    "examples/nopbc/data/C3H3O4/type_map.raw": "b30a7ad981f43e45b6562c01392983ecdbb5282e0a5c4424b6f235612df73731",
+    "examples/nopbc/data/C4H3O1/nopbc": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "examples/nopbc/data/C4H3O1/set.000/coord.npy": "42899e91f87ccd3a27c1be38de94705541cae849db4e0b14cef174f15d463b86",
+    "examples/nopbc/data/C4H3O1/set.000/energy.npy": "b5395ed62fe19e2fd7d33ec8b8b9d34204b430640e81a5ca7eddfea237039922",
+    "examples/nopbc/data/C4H3O1/set.000/force.npy": "d54540785b06a42ef0ef59664aebcd6043ceef15fcfbafc95e64ce8c7625a88a",
+    "examples/nopbc/data/C4H3O1/type.raw": "38c5de42027ab7152ee593955e8990f4d9e3d9440d29cf405c1280ddec0f1727",
+    "examples/nopbc/data/C4H3O1/type_map.raw": "b30a7ad981f43e45b6562c01392983ecdbb5282e0a5c4424b6f235612df73731",
+    "DeePMD-kit_Tutorial/00.data/training_data/set.000/box.npy": "4179973520663312c49f2db91ff84135756d4527d32ea2ac0d7e851b832c7d42",
+    "DeePMD-kit_Tutorial/00.data/training_data/set.000/coord.npy": "52cfb9bfd349bfb5212db3242bcaa092ccc9a4c086dbe5ff434725548a8e0d2e",
+    "DeePMD-kit_Tutorial/00.data/training_data/set.000/energy.npy": "bd4c6d28e8260d18eff1657252f77e31681ea1fb022fa17ff643c83b689f4f1f",
+    "DeePMD-kit_Tutorial/00.data/training_data/set.000/force.npy": "de5cd4b3e423e8e4ffb12c33c51eee5d16f864e9cb3dc4ee11047b6a5fb2c6cd",
+    "DeePMD-kit_Tutorial/00.data/training_data/set.000/virial.npy": "e1b3bbb5c710e22743903a08a2cc0e17e810665931ba30ae2f626aa433a5d712",
+    "DeePMD-kit_Tutorial/00.data/training_data/type.raw": "8f129d68ebd5e831151d19b1a11eddd52abe26d53b578965f748291e610ed8b7",
+    "DeePMD-kit_Tutorial/00.data/training_data/type_map.raw": "2cf3f921eb39e67adc1d4766acd6056c549be0890e0fa84dbbd8e707dbf8e347",
+    "DeePMD-kit_Tutorial/00.data/validation_data/set.000/box.npy": "ff28dcda4365736233408ef1495f2c8661cdb558613bd91953c79adcb0ad297a",
+    "DeePMD-kit_Tutorial/00.data/validation_data/set.000/coord.npy": "eb0d6f205cfa5d075e20e4b3d097937ee758db39fa464ea07459ba05ad75611c",
+    "DeePMD-kit_Tutorial/00.data/validation_data/set.000/energy.npy": "785b3f9816e5634ca7258945566a3bc873b0fb178457a34a92e449ed69a94406",
+    "DeePMD-kit_Tutorial/00.data/validation_data/set.000/force.npy": "25dc0eb9cc4a6f81b5b0d559ad04bf90ed8166468f60c205e95aec9aea0af9fa",
+    "DeePMD-kit_Tutorial/00.data/validation_data/set.000/virial.npy": "35c2be816e796875c26e39737495c82af0326d7c80219b8456f4e8d7533676b9",
+    "DeePMD-kit_Tutorial/00.data/validation_data/type.raw": "8f129d68ebd5e831151d19b1a11eddd52abe26d53b578965f748291e610ed8b7",
+    "DeePMD-kit_Tutorial/00.data/validation_data/type_map.raw": "2cf3f921eb39e67adc1d4766acd6056c549be0890e0fa84dbbd8e707dbf8e347"
+   }
+  },
+  "inputs": {
+   "ch4": {
+    "deepmd": {
+     "model": {
+      "type_map": [
+       "H",
+       "C"
+      ],
+      "descriptor": {
+       "type": "se_e2_a",
+       "sel": "auto",
+       "rcut_smth": 0.5,
+       "rcut": 6.0,
+       "neuron": [
+        25,
+        50,
+        100
+       ],
+       "resnet_dt": false,
+       "axis_neuron": 16,
+       "seed": 1
+      },
+      "fitting_net": {
+       "neuron": [
+        240,
+        240,
+        240
+       ],
+       "resnet_dt": true,
+       "seed": 1
+      },
+      "data_stat_nbatch": 1000000
+     },
+     "learning_rate": {
+      "type": "exp",
+      "decay_steps": 50,
+      "start_lr": 0.001,
+      "stop_lr": 3.51e-08
+     },
+     "loss": {
+      "type": "ener",
+      "start_pref_e": 0.02,
+      "limit_pref_e": 1,
+      "start_pref_f": 1000,
+      "limit_pref_f": 1,
+      "start_pref_v": 0,
+      "limit_pref_v": 0
+     },
+     "training": {
+      "training_data": {
+       "systems": [
+        "/w/data/ch4/train/training_data"
+       ],
+       "batch_size": 7
+      },
+      "validation_data": {
+       "systems": [
+        "/w/data/ch4/valid/validation_data"
+       ],
+       "batch_size": 7,
+       "numb_btch": 1
+      },
+      "numb_steps": 10000,
+      "seed": 10,
+      "disp_file": "lcurve.out",
+      "disp_freq": 20,
+      "save_freq": 2000,
+      "max_ckpt_keep": 10
+     }
+    },
+    "omnimd": {
+     "model": {
+      "type_map": [
+       "H",
+       "C"
+      ],
+      "descriptor": {
+       "type": "se_e2_a",
+       "sel": "auto",
+       "rcut_smth": 0.5,
+       "rcut": 6.0,
+       "neuron": [
+        25,
+        50,
+        100
+       ],
+       "resnet_dt": false,
+       "axis_neuron": 16,
+       "seed": 1
+      },
+      "fitting_net": {
+       "neuron": [
+        240,
+        240,
+        240
+       ],
+       "resnet_dt": true,
+       "seed": 1
+      }
+     },
+     "dataset": "m1-parity-20261221/work/main/data/ch4/train.jsonl",
+     "output": "m1-parity-20261221/work/main/runs/ch4/omnimd-s1/model.native.json",
+     "precision": "float64",
+     "learning_rate": {
+      "decay_steps": 50,
+      "start_lr": 0.001,
+      "stop_lr": 3.51e-08
+     },
+     "loss": {
+      "start_pref_e": 0.02,
+      "limit_pref_e": 1,
+      "start_pref_f": 1000,
+      "limit_pref_f": 1,
+      "start_pref_v": 0,
+      "limit_pref_v": 0
+     },
+     "training": {
+      "numb_steps": 10000,
+      "batch_size": 7,
+      "seed": 10,
+      "disp_freq": 20,
+      "disp_file": "m1-parity-20261221/work/main/runs/ch4/omnimd-s1/lcurve.out",
+      "save_freq": 2000,
+      "validation_data": {
+       "dataset": "m1-parity-20261221/work/main/data/ch4/valid.jsonl",
+       "numb_btch": 7
+      }
+     }
+    }
+   },
+   "nopbc": {
+    "deepmd": {
+     "model": {
+      "type_map": [
+       "C",
+       "H",
+       "O"
+      ],
+      "descriptor": {
+       "type": "se_e2_a",
+       "sel": [
+        40,
+        80,
+        40
+       ],
+       "rcut_smth": 1.0,
+       "rcut": 6.0,
+       "neuron": [
+        25,
+        50,
+        100
+       ],
+       "resnet_dt": false,
+       "axis_neuron": 12,
+       "type_one_side": true,
+       "seed": 1
+      },
+      "fitting_net": {
+       "neuron": [
+        240,
+        240,
+        240
+       ],
+       "resnet_dt": true,
+       "seed": 1
+      },
+      "data_stat_nbatch": 1000000
+     },
+     "learning_rate": {
+      "type": "exp",
+      "decay_steps": 40,
+      "start_lr": 0.001,
+      "stop_lr": 3.51e-08
+     },
+     "loss": {
+      "type": "ener",
+      "start_pref_e": 0.02,
+      "limit_pref_e": 1,
+      "start_pref_f": 1000,
+      "limit_pref_f": 1,
+      "start_pref_v": 0,
+      "limit_pref_v": 0
+     },
+     "training": {
+      "training_data": {
+       "systems": [
+        "/w/data/nopbc/train/C1H4O2",
+        "/w/data/nopbc/train/C3H3O4",
+        "/w/data/nopbc/train/C4H3O1"
+       ],
+       "batch_size": 4
+      },
+      "validation_data": {
+       "systems": [
+        "/w/data/nopbc/valid/C1H4O2",
+        "/w/data/nopbc/valid/C3H3O4",
+        "/w/data/nopbc/valid/C4H3O1"
+       ],
+       "batch_size": 4,
+       "numb_btch": 1
+      },
+      "numb_steps": 40000,
+      "seed": 10,
+      "disp_file": "lcurve.out",
+      "disp_freq": 80,
+      "save_freq": 8000,
+      "max_ckpt_keep": 10
+     }
+    },
+    "omnimd": {
+     "model": {
+      "type_map": [
+       "C",
+       "H",
+       "O"
+      ],
+      "descriptor": {
+       "type": "se_e2_a",
+       "sel": [
+        40,
+        80,
+        40
+       ],
+       "rcut_smth": 1.0,
+       "rcut": 6.0,
+       "neuron": [
+        25,
+        50,
+        100
+       ],
+       "resnet_dt": false,
+       "axis_neuron": 12,
+       "type_one_side": true,
+       "seed": 1
+      },
+      "fitting_net": {
+       "neuron": [
+        240,
+        240,
+        240
+       ],
+       "resnet_dt": true,
+       "seed": 1
+      }
+     },
+     "dataset": "m1-parity-20261221/work/main/data/nopbc/train.jsonl",
+     "output": "m1-parity-20261221/work/main/runs/nopbc/omnimd-s1/model.native.json",
+     "precision": "float64",
+     "learning_rate": {
+      "decay_steps": 40,
+      "start_lr": 0.001,
+      "stop_lr": 3.51e-08
+     },
+     "loss": {
+      "start_pref_e": 0.02,
+      "limit_pref_e": 1,
+      "start_pref_f": 1000,
+      "limit_pref_f": 1,
+      "start_pref_v": 0,
+      "limit_pref_v": 0
+     },
+     "training": {
+      "numb_steps": 40000,
+      "batch_size": 4,
+      "seed": 10,
+      "disp_freq": 80,
+      "disp_file": "m1-parity-20261221/work/main/runs/nopbc/omnimd-s1/lcurve.out",
+      "save_freq": 8000,
+      "validation_data": {
+       "dataset": "m1-parity-20261221/work/main/data/nopbc/valid.jsonl",
+       "numb_btch": 4
+      }
+     }
+    }
+   },
+   "water": {
+    "deepmd": {
+     "model": {
+      "type_map": [
+       "O",
+       "H"
+      ],
+      "descriptor": {
+       "type": "se_e2_a",
+       "sel": [
+        46,
+        92
+       ],
+       "rcut_smth": 0.5,
+       "rcut": 6.0,
+       "neuron": [
+        25,
+        50,
+        100
+       ],
+       "resnet_dt": false,
+       "axis_neuron": 16,
+       "type_one_side": true,
+       "seed": 1
+      },
+      "fitting_net": {
+       "neuron": [
+        240,
+        240,
+        240
+       ],
+       "resnet_dt": true,
+       "seed": 1
+      },
+      "data_stat_nbatch": 1000000
+     },
+     "learning_rate": {
+      "type": "exp",
+      "decay_steps": 2000,
+      "start_lr": 0.001,
+      "stop_lr": 3.51e-08
+     },
+     "loss": {
+      "type": "ener",
+      "start_pref_e": 0.02,
+      "limit_pref_e": 1,
+      "start_pref_f": 1000,
+      "limit_pref_f": 1
+     },
+     "training": {
+      "training_data": {
+       "systems": [
+        "/w/data/water/train/data_0",
+        "/w/data/water/train/data_1",
+        "/w/data/water/train/data_2"
+       ],
+       "batch_size": 1
+      },
+      "validation_data": {
+       "systems": [
+        "/w/data/water/valid/data_3"
+       ],
+       "batch_size": 1,
+       "numb_btch": 3
+      },
+      "numb_steps": 40000,
+      "seed": 10,
+      "disp_file": "lcurve.out",
+      "disp_freq": 80,
+      "save_freq": 8000,
+      "max_ckpt_keep": 10
+     }
+    },
+    "omnimd": {
+     "model": {
+      "type_map": [
+       "O",
+       "H"
+      ],
+      "descriptor": {
+       "type": "se_e2_a",
+       "sel": [
+        46,
+        92
+       ],
+       "rcut_smth": 0.5,
+       "rcut": 6.0,
+       "neuron": [
+        25,
+        50,
+        100
+       ],
+       "resnet_dt": false,
+       "axis_neuron": 16,
+       "type_one_side": true,
+       "seed": 1
+      },
+      "fitting_net": {
+       "neuron": [
+        240,
+        240,
+        240
+       ],
+       "resnet_dt": true,
+       "seed": 1
+      }
+     },
+     "dataset": "m1-parity-20261221/work/main/data/water/train.jsonl",
+     "output": "m1-parity-20261221/work/main/runs/water/omnimd-s1/model.native.json",
+     "precision": "float64",
+     "learning_rate": {
+      "decay_steps": 2000,
+      "start_lr": 0.001,
+      "stop_lr": 3.51e-08
+     },
+     "loss": {
+      "start_pref_e": 0.02,
+      "limit_pref_e": 1,
+      "start_pref_f": 1000,
+      "limit_pref_f": 1
+     },
+     "training": {
+      "numb_steps": 40000,
+      "batch_size": 1,
+      "seed": 10,
+      "disp_freq": 80,
+      "disp_file": "m1-parity-20261221/work/main/runs/water/omnimd-s1/lcurve.out",
+      "save_freq": 8000,
+      "validation_data": {
+       "dataset": "m1-parity-20261221/work/main/data/water/valid.jsonl",
+       "numb_btch": 3
+      }
+     }
+    }
+   }
+  },
+  "made_by": {
+   "deepmd": {
+    "image": "ghcr.io/deepmodeling/deepmd-kit:3.1.3_cuda129"
+   },
+   "omnimd": {
+    "trainer_sha256": "78c2d327e46bf9af47101d32967b4f9b39f43f3575a1799a97c136d539326173"
+   }
+  }
+ },
+ "cause_search": {
+  "1_statistics_and_bias": {
+   "ch4": {
+    "normalization_largest_difference_over_largest_value": 4.925251600895384e-16,
+    "energy_bias_largest_difference_over_largest_value": 6.871544377392353e-16
+   },
+   "nopbc": {
+    "normalization_largest_difference_over_largest_value": 8.871591190413648e-16,
+    "energy_bias_largest_difference_over_largest_value": 7.771790914195655e-15
+   },
+   "water": {
+    "normalization_largest_difference_over_largest_value": 5.954924238919844e-16,
+    "energy_bias_largest_difference_over_largest_value": 4.556038534103024e-16
+   }
+  },
+  "2_curves": {
+   "what": "omniMD over DeePMD-kit, geometric mean of four seeds, RMS over the displayed lines of each eighth of the run",
+   "ch4": {
+    "rmse_e_val": [
+     0.789,
+     1.224,
+     1.023,
+     0.886,
+     0.884,
+     0.889,
+     0.89,
+     0.891
+    ],
+    "rmse_f_val": [
+     0.88,
+     0.796,
+     0.906,
+     0.917,
+     0.913,
+     0.911,
+     0.925,
+     0.916
+    ],
+    "rmse_e_trn": [
+     0.944,
+     1.21,
+     1.013,
+     0.818,
+     0.837,
+     0.889,
+     0.86,
+     0.866
+    ],
+    "rmse_f_trn": [
+     1.031,
+     0.79,
+     0.917,
+     0.914,
+     0.905,
+     0.914,
+     0.906,
+     0.921
+    ],
+    "training_frames_energy_rmse_per_atom": {
+     "ratio": 0.854,
+     "bounds_95": [
+      0.582,
+      1.251
+     ]
+    },
+    "training_frames_force_rmse": {
+     "ratio": 0.92,
+     "bounds_95": [
+      0.661,
+      1.28
+     ]
+    }
+   },
+   "nopbc": {
+    "rmse_e_val": [
+     1.195,
+     0.964,
+     1.208,
+     1.156,
+     0.969,
+     1.278,
+     1.105,
+     1.287
+    ],
+    "rmse_f_val": [
+     1.071,
+     1.061,
+     1.031,
+     0.963,
+     0.933,
+     0.976,
+     0.984,
+     1.078
+    ],
+    "rmse_e_trn": [
+     1.001,
+     0.99,
+     1.054,
+     1.109,
+     1.221,
+     1.09,
+     1.266,
+     1.262
+    ],
+    "rmse_f_trn": [
+     0.764,
+     1.011,
+     0.985,
+     1.017,
+     1.109,
+     1.053,
+     0.975,
+     0.969
+    ],
+    "training_frames_energy_rmse_per_atom": {
+     "ratio": 1.047,
+     "bounds_95": [
+      0.857,
+      1.279
+     ]
+    },
+    "training_frames_force_rmse": {
+     "ratio": 0.994,
+     "bounds_95": [
+      0.984,
+      1.004
+     ]
+    }
+   },
+   "water": {
+    "rmse_e_val": [
+     0.914,
+     1.402,
+     1.175,
+     1.077,
+     1.089,
+     1.237,
+     1.208,
+     1.243
+    ],
+    "rmse_f_val": [
+     0.959,
+     1.032,
+     1.038,
+     1.037,
+     1.038,
+     1.036,
+     1.04,
+     1.038
+    ],
+    "rmse_e_trn": [
+     0.946,
+     1.145,
+     0.985,
+     1.069,
+     0.983,
+     1.031,
+     1.084,
+     0.971
+    ],
+    "rmse_f_trn": [
+     0.947,
+     1.024,
+     1.032,
+     1.035,
+     1.038,
+     1.037,
+     1.038,
+     1.025
+    ],
+    "training_frames_energy_rmse_per_atom": {
+     "ratio": 1.083,
+     "bounds_95": [
+      0.947,
+      1.237
+     ]
+    },
+    "training_frames_force_rmse": {
+     "ratio": 1.032,
+     "bounds_95": [
+      0.915,
+      1.165
+     ]
+    }
+   }
+  },
+  "3_replays_water": {
+   "criterion": "both final RMSEs within 1 % in all four seeds",
+   "largest_relative_difference": 9.250621313405816e-08,
+   "criterion_met": true,
+   "seeds": {
+    "1": {
+     "energy_rmse_per_atom": {
+      "deepmd": 0.0006555456470168697,
+      "omnimd": 0.0006555456474542895,
+      "relative_difference": 6.672606911450885e-10
+     },
+     "force_rmse": {
+      "deepmd": 0.08327675481918169,
+      "omnimd": 0.08327675507596476,
+      "relative_difference": 3.0834903519405543e-09
+     },
+     "judged_run_scores_again": {
+      "energy_rmse_per_atom": 0.0,
+      "force_rmse": 4.440892098500626e-16
+     },
+     "displayed_errors": {
+      "compared": 1002,
+      "largest_difference_in_units_of_the_last_printed_digit": 0.499
+     },
+     "parameters": {
+      "embedding nets of descriptor 0 (se_e2_a)": {
+       "numbers": 25800,
+       "mean_change_by_deepmd": 0.03079287891481735,
+       "mean_difference": 7.671008808128476e-10,
+       "largest_difference": 8.526033767886076e-08
+      },
+      "fitting nets": {
+       "numbers": 1001282,
+       "mean_change_by_deepmd": 0.023149837723386496,
+       "mean_difference": 6.898457506689484e-10,
+       "largest_difference": 5.618162940857624e-07
+      }
+     },
+     "steps": 40000,
+     "steps_per_part": 5000
+    },
+    "2": {
+     "energy_rmse_per_atom": {
+      "deepmd": 0.0006968656502036975,
+      "omnimd": 0.0006968657146680998,
+      "relative_difference": 9.250621313405816e-08
+     },
+     "force_rmse": {
+      "deepmd": 0.07557857300693135,
+      "omnimd": 0.07557857515514643,
+      "relative_difference": 2.8423599252036524e-08
+     },
+     "judged_run_scores_again": {
+      "energy_rmse_per_atom": 0.0,
+      "force_rmse": -2.220446049250313e-16
+     },
+     "displayed_errors": {
+      "compared": 1002,
+      "largest_difference_in_units_of_the_last_printed_digit": 0.585
+     },
+     "parameters": {
+      "embedding nets of descriptor 0 (se_e2_a)": {
+       "numbers": 25800,
+       "mean_change_by_deepmd": 0.0358886795300475,
+       "mean_difference": 9.75547878668097e-09,
+       "largest_difference": 6.327181113485736e-07
+      },
+      "fitting nets": {
+       "numbers": 1001282,
+       "mean_change_by_deepmd": 0.02348935820630474,
+       "mean_difference": 9.441228028957929e-09,
+       "largest_difference": 3.1390278010245964e-06
+      }
+     },
+     "steps": 40000,
+     "steps_per_part": 5000
+    },
+    "3": {
+     "energy_rmse_per_atom": {
+      "deepmd": 0.0007580131007255234,
+      "omnimd": 0.0007580131217128867,
+      "relative_difference": 2.7687335979464933e-08
+     },
+     "force_rmse": {
+      "deepmd": 0.07967669521823935,
+      "omnimd": 0.07967669515635079,
+      "relative_difference": -7.767461118746155e-10
+     },
+     "judged_run_scores_again": {
+      "energy_rmse_per_atom": 0.0,
+      "force_rmse": 2.220446049250313e-16
+     },
+     "displayed_errors": {
+      "compared": 1002,
+      "largest_difference_in_units_of_the_last_printed_digit": 0.529
+     },
+     "parameters": {
+      "embedding nets of descriptor 0 (se_e2_a)": {
+       "numbers": 25800,
+       "mean_change_by_deepmd": 0.02920350861118602,
+       "mean_difference": 1.1766329001189458e-08,
+       "largest_difference": 4.05279061629904e-06
+      },
+      "fitting nets": {
+       "numbers": 1001282,
+       "mean_change_by_deepmd": 0.025470337984812776,
+       "mean_difference": 1.0102030858428834e-08,
+       "largest_difference": 2.5183920848437236e-06
+      }
+     },
+     "steps": 40000,
+     "steps_per_part": 5000
+    },
+    "4": {
+     "energy_rmse_per_atom": {
+      "deepmd": 0.0008257623855814311,
+      "omnimd": 0.0008257623891962627,
+      "relative_difference": 4.377568751934291e-09
+     },
+     "force_rmse": {
+      "deepmd": 0.07882373993376761,
+      "omnimd": 0.07882373995955762,
+      "relative_difference": 3.271858339815026e-10
+     },
+     "judged_run_scores_again": {
+      "energy_rmse_per_atom": 0.0,
+      "force_rmse": 0.0
+     },
+     "displayed_errors": {
+      "compared": 1002,
+      "largest_difference_in_units_of_the_last_printed_digit": 0.5
+     },
+     "parameters": {
+      "embedding nets of descriptor 0 (se_e2_a)": {
+       "numbers": 25800,
+       "mean_change_by_deepmd": 0.03209353373163833,
+       "mean_difference": 2.760118031482579e-10,
+       "largest_difference": 1.5219110860442697e-08
+      },
+      "fitting nets": {
+       "numbers": 1001282,
+       "mean_change_by_deepmd": 0.026093674480908883,
+       "mean_difference": 4.338580231986073e-10,
+       "largest_difference": 4.431736942422937e-07
+      }
+     },
+     "steps": 40000,
+     "steps_per_part": 5000
+    }
+   }
+  },
+  "4_what_is_left": {
+   "what": "arrays of weights, biases and timesteps, pooled over four seeds, omniMD then DeePMD-kit; the two one-number biases of the output layers are left out",
+   "arrays": {
+    "descriptor/embedding[0][0]/layers[0]/weights": {
+     "numbers": 100,
+     "mean": [
+      0.00735,
+      0.02317
+     ],
+     "sd": [
+      0.19972,
+      0.19858
+     ],
+     "ks_p": 0.1112
+    },
+    "descriptor/embedding[0][0]/layers[0]/bias": {
+     "numbers": 100,
+     "mean": [
+      -0.00606,
+      -0.03694
+     ],
+     "sd": [
+      1.05159,
+      1.02158
+     ],
+     "ks_p": 0.7021
+    },
+    "descriptor/embedding[0][0]/layers[1]/weights": {
+     "numbers": 5000,
+     "mean": [
+      0.00024,
+      0.00285
+     ],
+     "sd": [
+      0.11546,
+      0.11493
+     ],
+     "ks_p": 0.0879
+    },
+    "descriptor/embedding[0][0]/layers[1]/bias": {
+     "numbers": 200,
+     "mean": [
+      -0.00819,
+      0.03784
+     ],
+     "sd": [
+      0.92296,
+      0.9838
+     ],
+     "ks_p": 0.9238
+    },
+    "descriptor/embedding[0][0]/layers[2]/weights": {
+     "numbers": 20000,
+     "mean": [
+      0.00034,
+      -5e-05
+     ],
+     "sd": [
+      0.08138,
+      0.08138
+     ],
+     "ks_p": 0.9834
+    },
+    "descriptor/embedding[0][0]/layers[2]/bias": {
+     "numbers": 400,
+     "mean": [
+      0.0495,
+      -0.07404
+     ],
+     "sd": [
+      0.96877,
+      1.0507
+     ],
+     "ks_p": 0.181
+    },
+    "descriptor/embedding[0][1]/layers[0]/weights": {
+     "numbers": 100,
+     "mean": [
+      -0.02191,
+      -0.00511
+     ],
+     "sd": [
+      0.21465,
+      0.20239
+     ],
+     "ks_p": 0.7021
+    },
+    "descriptor/embedding[0][1]/layers[0]/bias": {
+     "numbers": 100,
+     "mean": [
+      0.00645,
+      0.05579
+     ],
+     "sd": [
+      1.02015,
+      0.99651
+     ],
+     "ks_p": 0.9684
+    },
+    "descriptor/embedding[0][1]/layers[1]/weights": {
+     "numbers": 5000,
+     "mean": [
+      -0.00104,
+      -0.00051
+     ],
+     "sd": [
+      0.11651,
+      0.11675
+     ],
+     "ks_p": 0.97
+    },
+    "descriptor/embedding[0][1]/layers[1]/bias": {
+     "numbers": 200,
+     "mean": [
+      0.03003,
+      -0.01667
+     ],
+     "sd": [
+      0.96563,
+      1.0813
+     ],
+     "ks_p": 0.2705
+    },
+    "descriptor/embedding[0][1]/layers[2]/weights": {
+     "numbers": 20000,
+     "mean": [
+      0.00015,
+      -0.00035
+     ],
+     "sd": [
+      0.08153,
+      0.08143
+     ],
+     "ks_p": 0.2097
+    },
+    "descriptor/embedding[0][1]/layers[2]/bias": {
+     "numbers": 400,
+     "mean": [
+      -0.03163,
+      0.05615
+     ],
+     "sd": [
+      0.97496,
+      0.99349
+     ],
+     "ks_p": 0.6405
+    },
+    "fitting[0]/layers[0]/weights": {
+     "numbers": 1536000,
+     "mean": [
+      3e-05,
+      -1e-05
+     ],
+     "sd": [
+      0.0233,
+      0.02332
+     ],
+     "ks_p": 0.1204
+    },
+    "fitting[0]/layers[0]/bias": {
+     "numbers": 960,
+     "mean": [
+      0.00719,
+      -0.052
+     ],
+     "sd": [
+      1.00448,
+      0.98147
+     ],
+     "ks_p": 0.2657
+    },
+    "fitting[0]/layers[1]/weights": {
+     "numbers": 230400,
+     "mean": [
+      -0.00012,
+      4e-05
+     ],
+     "sd": [
+      0.0457,
+      0.04565
+     ],
+     "ks_p": 0.4295
+    },
+    "fitting[0]/layers[1]/bias": {
+     "numbers": 960,
+     "mean": [
+      0.0142,
+      -0.01465
+     ],
+     "sd": [
+      0.97628,
+      0.99105
+     ],
+     "ks_p": 0.2907
+    },
+    "fitting[0]/layers[1]/timestep": {
+     "numbers": 960,
+     "mean": [
+      0.09998,
+      0.09997
+     ],
+     "sd": [
+      0.00096,
+      0.00097
+     ],
+     "ks_p": 0.9459
+    },
+    "fitting[0]/layers[2]/weights": {
+     "numbers": 230400,
+     "mean": [
+      0.00021,
+      0.00014
+     ],
+     "sd": [
+      0.04569,
+      0.04561
+     ],
+     "ks_p": 0.7686
+    },
+    "fitting[0]/layers[2]/bias": {
+     "numbers": 960,
+     "mean": [
+      0.05118,
+      -0.01897
+     ],
+     "sd": [
+      1.01591,
+      1.02829
+     ],
+     "ks_p": 0.2002
+    },
+    "fitting[0]/layers[2]/timestep": {
+     "numbers": 960,
+     "mean": [
+      0.09996,
+      0.09999
+     ],
+     "sd": [
+      0.00097,
+      0.00101
+     ],
+     "ks_p": 0.6222
+    },
+    "fitting[0]/layers[3]/weights": {
+     "numbers": 960,
+     "mean": [
+      -0.00069,
+      -0.00068
+     ],
+     "sd": [
+      0.06265,
+      0.06339
+     ],
+     "ks_p": 0.8732
+    },
+    "fitting[1]/layers[0]/weights": {
+     "numbers": 1536000,
+     "mean": [
+      2e-05,
+      0.0
+     ],
+     "sd": [
+      0.02331,
+      0.02331
+     ],
+     "ks_p": 0.662
+    },
+    "fitting[1]/layers[0]/bias": {
+     "numbers": 960,
+     "mean": [
+      0.03454,
+      0.06203
+     ],
+     "sd": [
+      1.01374,
+      0.97593
+     ],
+     "ks_p": 0.7369
+    },
+    "fitting[1]/layers[1]/weights": {
+     "numbers": 230400,
+     "mean": [
+      -7e-05,
+      -4e-05
+     ],
+     "sd": [
+      0.04578,
+      0.04564
+     ],
+     "ks_p": 0.1875
+    },
+    "fitting[1]/layers[1]/bias": {
+     "numbers": 960,
+     "mean": [
+      0.00183,
+      0.00175
+     ],
+     "sd": [
+      1.01078,
+      1.02069
+     ],
+     "ks_p": 0.8424
+    },
+    "fitting[1]/layers[1]/timestep": {
+     "numbers": 960,
+     "mean": [
+      0.10005,
+      0.09997
+     ],
+     "sd": [
+      0.00101,
+      0.00098
+     ],
+     "ks_p": 0.0678
+    },
+    "fitting[1]/layers[2]/weights": {
+     "numbers": 230400,
+     "mean": [
+      -9e-05,
+      6e-05
+     ],
+     "sd": [
+      0.04553,
+      0.04564
+     ],
+     "ks_p": 0.2088
+    },
+    "fitting[1]/layers[2]/bias": {
+     "numbers": 960,
+     "mean": [
+      -0.00225,
+      0.04029
+     ],
+     "sd": [
+      1.01727,
+      1.00899
+     ],
+     "ks_p": 0.2657
+    },
+    "fitting[1]/layers[2]/timestep": {
+     "numbers": 960,
+     "mean": [
+      0.09997,
+      0.10005
+     ],
+     "sd": [
+      0.00102,
+      0.00102
+     ],
+     "ks_p": 0.584
+    },
+    "fitting[1]/layers[3]/weights": {
+     "numbers": 960,
+     "mean": [
+      0.00065,
+      0.00077
+     ],
+     "sd": [
+      0.06132,
+      0.06575
+     ],
+     "ks_p": 0.6607
+    }
+   },
+   "smallest_ks_p": 0.0678,
+   "arrays_compared": 30,
+   "visits_of_a_frame_by_deepmd": {
+    "1": {
+     "frames": 320,
+     "steps": 40000,
+     "least": 117,
+     "most": 134
+    },
+    "2": {
+     "frames": 320,
+     "steps": 40000,
+     "least": 118,
+     "most": 134
+    },
+    "3": {
+     "frames": 320,
+     "steps": 40000,
+     "least": 116,
+     "most": 133
+    },
+    "4": {
+     "frames": 320,
+     "steps": 40000,
+     "least": 118,
+     "most": 131
+    }
+   },
+   "visits_of_a_frame_by_omnimd": 125
+  },
+  "the_rule_under_exact_parity": {
+   "what": "computed after the verdict: normal draws with the seed spreads of result.json, equal means, 300,000 repeats",
+   "sd_of_the_logarithms_omnimd_deepmd": {
+    "ch4": {
+     "energy_rmse_meV_per_atom": [
+      0.13237213667425465,
+      0.2244885115017759
+     ],
+     "force_rmse_eV_per_A": [
+      0.18615092095662233,
+      0.17642172725407423
+     ]
+    },
+    "nopbc": {
+     "energy_rmse_meV_per_atom": [
+      0.1322330118924954,
+      0.051763447414623645
+     ],
+     "force_rmse_eV_per_A": [
+      0.00817215529307364,
+      0.012307923945069504
+     ]
+    },
+    "water": {
+     "energy_rmse_meV_per_atom": [
+      0.10237530299702853,
+      0.10054894287105058
+     ],
+     "force_rmse_eV_per_A": [
+      0.08293564799866686,
+      0.03984658419837779
+     ]
+    }
+   },
+   "energy_and_force_correlation_0": {
+    "missed": 0.521,
+    "met": 0.0001
+   },
+   "energy_and_force_correlation_1": {
+    "missed": 0.391,
+    "met": 0.0016
+   }
+  }
+ },
+ "harness_in_the_repository": "bench/m1_parity.py and bench/deepmd_replay.py were corrected after the runs; the copies that ran are in files_sha256 (frozen/bench/m1_parity.py, replay/deepmd_replay.py). m1_parity.py: a run of omniMD whose model output is no longer finite counts as diverged; no verdict with unfinished runs or when the test tools differ. deepmd_replay.py: --share-card refuses parts that cannot have the learning rate of the whole run. Neither case occurred here: the corrected report gives the same result.json, and the corrected --share-card the same learning-rate sections for every part (scripts/test_corrected_harness.py, logs/test_corrected_harness.log).",
+ "not_recorded": [
+  "No speed: the card and the CPU were shared with other jobs.",
+  "Replays were made for water only. Batches above one frame, frames without a cell and nets per pair of types (nopbc, ch4) were not replayed."
+ ],
+ "raw_records_kept_outside": "m1-parity-20261221/",
+ "files_sha256": {
+  "rule.txt": "7fa34071227f6ffea32d9a08306bb67d770fc114820c7c5444727506529b94ff",
+  "rule.sha256": "49d71cd74c545a7e79d94dbae29a54b13b7141e75791b4a5161ed758991746a6",
+  "result.json": "e66e57c808fc2e9af04d04aa1ad39ec15192375c825ba84d364098d3f894a04d",
+  "cause_search.json": "1c40d5f23f18c09e5147e25cb6191052b069e58065b529f6df4594ca6a7430bc",
+  "frozen/bench/m1_parity.py": "6769862af66cfa89909ac5ca7f6af89f2b9b30c01a65226733da29a08009916d",
+  "scripts/cause_search.py": "2748e55f6cf84674dfa52c1a22687fa42406037945be3282eb374bd7e88c2c28",
+  "scripts/cause_search.first.py": "ad33fc4c7819d2dd0abd7bd30f030341a0acd6daad13043a185f57b088ce6889",
+  "cause_search.first.json": "64db188498cb76b0a99a042dca84eb26ad725b4522e0f62721175b9d03ef7a9d",
+  "scripts/make_record.py": "11748801eac43b1e0ed71451badb004d79ef106c2c08c62349de4a33ec319af5",
+  "scripts/test_corrected_harness.py": "092ef6306e0c832a07a1302f71dd7930bcdd01a32d15c3a3672a37cf32e21af8",
+  "logs/test_corrected_harness.log": "6d74b6ffeadbbb6f5aded1685e326a09694195e8a499b9b772545306f10cfb10",
+  "replay/rule.txt": "b54002857cf905707c84a67eb0b0e0a2d9d7a7db572b72d6b4b495ae6801d641",
+  "replay/run.py": "79f73d5ba2f0bd36f222cf2d77dd78290cc01ea7246eedee26e43bf443543ee9",
+  "replay/deepmd_replay.py": "21b1708a00fa17deefecf02445d60f19d4ddd2dfaee561d9050ce9f1542f614c",
+  "replay/deepmd_replay.first.py": "445ff2daa8e2c1fe6bb45a6ded98da313ddf52c2c7c3405e3a4bf45f758daef2",
+  "bin/omnimd-native-gpu-train.exe": "78c2d327e46bf9af47101d32967b4f9b39f43f3575a1799a97c136d539326173",
+  "bin/omnimd-native-gpu-test.exe": "9116fb1465b69f2df5d50ebcf98f8a4b9d715417347ce753c848af51bf27bd17",
+  "export-bb7a508/export_deepmd.py": "912b03041546e41576e9e24f295875310ab9e63bd95c5abae2662bee91120721",
+  "work/main/runs/water/deepmd-s1/Sample_rank_0.txt": "686fada45354030e6abd7990c6f8f749c30278943da3dc53e8f63ed8c1ccbb89",
+  "work/main/runs/water/deepmd-s2/Sample_rank_0.txt": "173854ed8f152ca3eaf7ffb172f30a3d59be7b03338b7896223693d6b7b24da1",
+  "work/main/runs/water/deepmd-s3/Sample_rank_0.txt": "c95972023c40541ec96eb74e3db8de26248f9a590e40ef8f1a2b9da934600bdc",
+  "work/main/runs/water/deepmd-s4/Sample_rank_0.txt": "167146a96e87482dfbda5b1589d8d738a36a44a3f47bd709e9c9fc60383feca0",
+  "work/main/replay/init-deepmd-s1/model.native.json": "9b385ce4df3909304888f995d5033afe3d62f4726c3a33ddf7409606ca29db54",
+  "work/main/replay/init-deepmd-s2/model.native.json": "f13b5f49d182223a8418ebcd54af337ca7487f9c7e21f4e34b29320d9dfc793c",
+  "work/main/replay/init-deepmd-s3/model.native.json": "410ce967e6b45b451d67b63b7a8923ac13d29a27d1b5372b8e17ada6f98e1c56",
+  "work/main/replay/init-deepmd-s4/model.native.json": "113f7762c04d733c748ffc8611456779a3fb53a12a365e33575f5cb5a1087773",
+  "work/main/replay/init-omnimd-s1/model.native.json": "2cbd6f943c36ebe89132d3cc08322f6fc432570a966699b1ce0ceea352848f68",
+  "work/main/replay/init-omnimd-s2/model.native.json": "df6afe26e2178325b8dcf9e3fa01c2eb2fa7b4a231d85e85ef54a0aac8e49149",
+  "work/main/replay/init-omnimd-s3/model.native.json": "5812fe9680606627659a379a3ff374c317297e54e4c25f36e213a76f89278f20",
+  "work/main/replay/init-omnimd-s4/model.native.json": "b5a06b8cc1122933190567e268906790ce705245dcb4e8a2efe0578fa286b07a",
+  "work/main/replay/replay-s1/replay.json": "b0864eb9250d4f6e74e321f58cbad90b7a28ce89e1416aa9c05884598fa1ec50",
+  "work/main/replay/replay-s1/model.native.json": "8e51a030d12b559c398aac5a7d0aaaeb95f426ce4b823be302349bf7133c4b26",
+  "work/main/replay/replay-s2/replay.json": "b60ea4bb5a0d5808e99f4b8f7e31ac0dc33e272138fe29db6662f6f284be8536",
+  "work/main/replay/replay-s2/model.native.json": "0a3e529f61d7dae03b4856d176f96a9dd1597dc42ff3eae507c40aa88e4c551d",
+  "work/main/replay/replay-s3/replay.json": "357142eeae52c7508e7449c5fb26977c80cac8d2478a536452e5809466c3cab3",
+  "work/main/replay/replay-s3/model.native.json": "64ef88d94a6dba0c398041202baabb694b9fd3df56f475705155c4efe71f59fb",
+  "work/main/replay/replay-s4/replay.json": "82ccef24ea8aeedcae113e400c01fd7fbda041550945e4143083aa05f59a796a",
+  "work/main/replay/replay-s4/model.native.json": "d2fe4d21b080adbb216d639ea3dbbde9d6fa913ef2b3593601a3e7a5d63976d3"
+ }
+}

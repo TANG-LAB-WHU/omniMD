@@ -42,9 +42,18 @@ and the part's first step, pinned by a unit test of the trainer) visits
 them in DeePMD-kit's order. A part ends with the snapshot the trainer writes
 there (`save_freq`); the next continues from that snapshot and its optimizer
 state, and the trainer of a part is stopped once its snapshot is written.
+That stop is by force and can end other work on the card with a device error:
+with `--share-card` a part is a run of its own that ends one step after its
+snapshot. Its `stop_lr` is the one that gives the same decay from one period to
+the next, so that every step has the learning rate of the whole run (to the
+last digits). That needs a first part longer than `decay_steps`, which the
+trainer would replace in a shorter run; the script compares the rates of all
+steps before it starts and refuses the rest. A dataset file may have 128 MiB,
+which can ask for a smaller `--part` (5,000 for frames of 192 atoms).
 """
 import argparse
 import json
+import math
 import re
 import subprocess
 import sys
@@ -110,6 +119,28 @@ def parts(model):
     return found
 
 
+def schedule(lr, steps):
+    """The learning rate of every step of a run of `steps`, as the trainer has it (its `Schedule`),
+    and the decay period in use: one no shorter than the run is replaced."""
+    decay = lr['decay_steps']
+    if decay >= steps:
+        decay = 100 if steps // 10 > 100 else steps // 100 + 1
+    rate = math.exp(math.log(max(lr['stop_lr'], 1e-10) / lr['start_lr']) / (steps / decay))
+    return np.maximum(lr['start_lr'] * rate ** (np.arange(steps) // decay), lr['stop_lr']), decay
+
+
+def part_rate(lr, total, last):
+    """The `learning_rate` section of a run that ends one step after step `last` and has, up to there,
+    the learning rate of the run of `total` steps with `lr`."""
+    whole, decay = schedule(lr, total)
+    decayed = lr['start_lr'] * (max(lr['stop_lr'], 1e-10) / lr['start_lr']) ** ((last + 1) / total)
+    part = {'start_lr': lr['start_lr'], 'stop_lr': decayed, 'decay_steps': decay}
+    if np.abs(schedule(part, last + 1)[0][:last] / whole[:last] - 1).max() > 1e-9:
+        raise SystemExit(f'--share-card: a part that ends at step {last} cannot have the learning rate of the whole '
+                         f'run, whose decay period is {decay} steps; take a larger --part, or go without --share-card')
+    return part
+
+
 def written(path):
     """Whether a file is there and no longer grows."""
     if not path.exists() or path.stat().st_size == 0:
@@ -131,6 +162,7 @@ def main():
     parser.add_argument('--seed', type=int, default=5)
     parser.add_argument('--part', type=int, default=5000, help='steps per part, at most 10000')
     parser.add_argument('--test', type=Path)
+    parser.add_argument('--share-card', action='store_true', help='never stop a trainer by force')
     args = parser.parse_args()
     # The order the trainer's unit test pins (`frame_order_is_a_reproducible_permutation`).
     assert first_epoch(12, 5) == [7, 1, 8, 10, 6, 9, 0, 5, 11, 3, 4, 2]
@@ -162,12 +194,15 @@ def main():
         raise SystemExit(f'{len(steps)} recorded steps for a run of {total}')
     steps = steps[:total]
 
+    rate = config['learning_rate']
+    # Before anything runs: the parts' learning rates, or the reason why there are none.
+    part_rates = {last: part_rate(rate, total, last) for last in range(args.part, total, args.part)} if args.share_card else {}
+
     args.out_dir.mkdir(parents=True, exist_ok=False)
     out = args.out_dir.resolve()
     exe = args.release / 'omnimd-native-gpu-train'
     if not exe.exists():
         exe = exe.with_suffix('.exe')
-    rate = config['learning_rate']
     request = {'precision': args.precision,
                'learning_rate': {key: rate[key] for key in ('start_lr', 'stop_lr', 'decay_steps')},
                'loss': {key: value for key, value in config['loss'].items() if key != 'type'}}
@@ -198,13 +233,18 @@ def main():
             training['save_freq'] = last - first
         body = dict(request, model=model.as_posix(), dataset=dataset.as_posix(), output=output.as_posix(),
                     training=training)
+        if args.share_card and last < total:
+            training['numb_steps'] = last + 1
+            body['learning_rate'] = part_rates[last]
         (out / f'part-{number}.json').write_text(json.dumps(body), encoding='utf-8')
         snapshot = Path(f'{output}.step-{last}')
         state = Path(f'{snapshot}.adam')
         with (out / f'part-{number}.log').open('w', encoding='utf-8') as log:
             process = subprocess.Popen([str(exe), str(out / f'part-{number}.json')], stdout=log, stderr=log)
-            if last == total:
+            if last == total or args.share_card:
                 process.wait()
+                if last < total and process.returncode == 0:
+                    output.unlink()  # the model one step past the part
             else:
                 # The snapshot of the end of the part: its model, then its optimizer state.
                 while process.poll() is None and not written(state):
@@ -248,7 +288,8 @@ def main():
     omnimd = json.loads((out / 'model.native.json').read_text(encoding='utf-8'))
     initial = json.loads(args.initial.read_text(encoding='utf-8'))
     report = {'deepmd_run': args.run.as_posix(), 'record': record_file.as_posix(), 'steps': total,
-              'steps_per_part': args.part, 'precision': args.precision, 'learning_rate': request['learning_rate'],
+              'steps_per_part': args.part, 'trainers_stopped_by_force': not args.share_card,
+              'precision': args.precision, 'learning_rate': request['learning_rate'],
               'loss': request['loss'], 'displayed_steps': shown, 'parameters': {}}
     start = parts(initial)
     for (name, theirs), mine in zip(parts(deepmd).items(), parts(omnimd).values()):

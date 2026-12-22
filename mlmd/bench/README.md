@@ -150,6 +150,8 @@ docker run --rm -v $PWD/mlmd:/m -w /m <image> python bench/dataset_to_deepmd.py 
 docker run --rm --gpus all -v $PWD/mlmd:/m -w /m <image> python bench/deepmd_train.py request.json bench/cases/hap-train/systems <new output directory>
 # Host: groups of models scored side by side by the one test command (omniMD's seeds, DeePMD-kit's converted models, ...)
 python mlmd/bench/score_groups.py mlmd/bench/cases/hap/dataset.jsonl <target>/release mlmd/bench/results/<name>.json omniMD=a.native.json,b.native.json DeePMD-kit=<output directory>/model.native.json
+# Host: DeePMD-kit's own methane and water examples trained by both programs, several seeds (WORK a new directory outside the repository; the script's text has every step)
+python mlmd/bench/m1_parity.py prepare WORK --examples <deepmd-kit>/examples --tutorial <extracted quick-start archive>/DeePMD-kit_Tutorial
 # DeePMD image, then host: replay that DeePMD-kit run in omniMD, frame for frame (the run with SAMPLER_RECORD=1, and its initial model from one step at a learning rate of 1e-12)
 docker run --rm --gpus all -e SAMPLER_RECORD=1 -v $PWD/mlmd:/m -w /m <image> python bench/deepmd_train.py request.json bench/cases/hap-train/systems <run directory>
 python mlmd/bench/deepmd_replay.py <run directory> mlmd/bench/cases/hap-train/dataset.jsonl <initial run directory>/model.native.json <target>/release <new output directory> --test mlmd/bench/cases/hap/dataset.jsonl
@@ -182,7 +184,9 @@ steps goes in parts, each continued from the snapshot of the one before
 (the trainer loads at most 10,000 frames). Run it with nothing else on the
 card: the trainer of a part is stopped by force once its snapshot is
 written, and a DeePMD-kit training in Docker that was running beside one
-such stop ended with a device error.
+such stop ended with a device error. With `--share-card` no trainer is
+stopped: a part is a run of its own with the same learning rate at every step,
+which asks for parts longer than `decay_steps`.
 
 Run steps 3 and 4 one after the other, never at the same time, so they don't
 compete for the GPU. `cases/` is generated and git-ignored. Step 3 accepts
