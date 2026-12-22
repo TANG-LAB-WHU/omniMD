@@ -243,7 +243,7 @@ class Files(unittest.TestCase):
             with self.subTest(name):
                 target, back = self.folder / (name + suffix), self.folder / (name + '.back.json')
                 code, out, err = run(export_deepmd, FIXTURES / name, target, '--min-nbor-dist', '0.85')
-                self.assertEqual((code, err), (0, ''))
+                self.assertEqual((code, 'do not compress' in err, len(err.splitlines())), (0, *((True, 1) if name == SE_A_TIMESTEPS else (False, 0))))
                 self.assertEqual(json.loads(out)['min_nbor_dist'], 0.85)
                 code, out, err = run(convert_deepmd, target, back, '--units', 'EvAngstrom', '--geometry', 'dpmodel')
                 self.assertEqual((code, err), (0, ''))

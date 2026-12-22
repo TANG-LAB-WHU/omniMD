@@ -6,7 +6,8 @@ Every command writes REPORT.json, prints it, and returns 1 if a limit is passed.
         Every DeepMD model the fixture scripts of this directory build goes
         DeepMD-kit -> native -> DeepMD-kit: every parameter DeepMD-kit reads must
         be the same float64, and the frozen model must evaluate as the source does.
-        The compressed model is held to the exact one.
+        The compressed model is held to the exact one, except where the embedding
+        nets have timesteps, which `dp --pt compress` 3.1.3 leaves out.
     check_export_deepmd.py model NATIVE FRAMES OMNIMD WORK REPORT.json --min-nbor-dist R
             [--deepmd GRAPH.pth GRAPH-COMPRESS.pth]
         Exports a native model, makes graph.pth, graph-compress.pth and model.pb of it
@@ -17,8 +18,8 @@ Every command writes REPORT.json, prints it, and returns 1 if a limit is passed.
     check_export_deepmd.py errors GRAPH.pth SCORE.json REPORT.json SYSTEM...
         `dp --pt test` on DeepMD systems against what `omnimd-native-gpu-test` printed.
     check_export_deepmd.py lammps MODEL FRAMES OMNIMD INDEX WORK REPORT.json [--steps N]
-        LAMMPS with `pair_style deepmd MODEL` on one frame: step 0 against DeepMD-kit's
-        Python interface and against omniMD, then a short NVT run at 300 K.
+        LAMMPS with `pair_style deepmd MODEL` on one frame, a short NVT run at 300 K:
+        step 0 against omniMD, every step against DeepMD-kit's Python interface.
 """
 import argparse
 from copy import deepcopy
@@ -191,14 +192,21 @@ def repository(args):
         report.hold(f'{name}: parameters', result['first_difference'] is None, result)
         frozen = source.with_suffix('.pth')
         dp('dp', 'convert-backend', source, frozen)
-        on = frames.get(name, [two_types, {**two_types, 'cell':None}])
-        report.within(f'{name}: frozen model', worst(evaluate(frozen, on), evaluate(stem.with_suffix('.pth'), on)), ROUNDING)
+        on = frames.get(name, frames['truncation'] if name == 'interchange' else [two_types, {**two_types, 'cell':None}])
+        exact = evaluate(frozen, on)
+        force = max(float(np.abs(e['forces']).max()) for e in exact)
+        report.hold(f'{name}: the frames have forces', force > 1e-6, force)
+        report.within(f'{name}: frozen model', worst(exact, evaluate(stem.with_suffix('.pth'), on)), ROUNDING)
         errors = []
         for path in (stem.with_suffix('.pth'), frozen):
             small = path.with_name(path.stem + '-compress.pth')
             compress(path, small, 0.8)
-            errors.append(worst(evaluate(small, on), evaluate(frozen, on)))
-        report.within(f'{name}: compressed model', errors[0], dict.fromkeys(ROUNDING, COMPRESSED))
+            errors.append(worst(evaluate(small, on), exact))
+        script = load_data(stem.with_suffix('.dp'))['model_def_script']['descriptor']
+        if any(part['resnet_dt'] for part in script.get('list', [script])):
+            report.note(f'{name}: compressed model, wrong without its timesteps', errors[0])
+        else:
+            report.within(f'{name}: compressed model', errors[0], dict.fromkeys(ROUNDING, COMPRESSED))
         # Infinite for an se_e3 descriptor whose radial width is above that of its directions: see export_deepmd.py.
         report.note(f"{name}: the source's own compression error", errors[1])
     return report.finish(args.report)
@@ -265,14 +273,14 @@ box tilt large
 read_data conf.lmp
 pair_style deepmd {model}
 pair_coeff * *
-# With a skin the PyTorch plugin of 3.1.3 counts neighbors beyond the cutoff.
+# With a skin the forces of .pth models are wrong in 3.1.3.
 neighbor 0.0 bin
 neigh_modify every 1 delay 0 check yes
 timestep 0.0005
 thermo_style custom step temp pe
 thermo_modify format float %.17g
-thermo {every}
-dump 1 all custom {steps} traj.dump id type x y z fx fy fz
+thermo 1
+dump 1 all custom 1 traj.dump id type x y z fx fy fz
 dump_modify 1 sort id format float %.17g
 velocity all create 300 20261221 mom yes rot yes dist gaussian
 fix 1 all nvt temp 300 300 0.05
@@ -299,20 +307,22 @@ def lammps(args):
     lines += [f'{i+1} {atomic_masses[atomic_numbers[t]]:.4f}' for i, t in enumerate(types)] + ['', 'Atoms', '']
     lines += [f'{i+1} {types.index(s)+1} ' + ' '.join(f'{x:.17g}' for x in p) for i, (s, p) in enumerate(zip(frame['species'], positions))]
     (work / 'conf.lmp').write_text('\n'.join(lines) + '\n')
-    (work / 'in.lmp').write_text(INPUT.format(model=args.model.resolve(), steps=args.steps, every=max(1, args.steps // 4)))
+    (work / 'in.lmp').write_text(INPUT.format(model=args.model.resolve(), steps=args.steps))
     dp('lmp', '-in', 'in.lmp', '-log', 'log.lammps', cwd=work)
     log = (work / 'log.lammps').read_text()
     thermo = [list(map(float, row.split())) for row in re.search(r'Step +Temp +PotEng *\n(.*?)\nLoop time', log, re.S).group(1).splitlines()]
     steps = [np.array([row.split() for row in block.splitlines()[1:]], dtype=float) for block in
              re.findall(r'ITEM: ATOMS[^\n]*(\n.*?)(?=ITEM: TIMESTEP|\Z)', (work / 'traj.dump').read_text(), re.S)]
-    report.note('thermo (step, K, eV)', thermo)
-    report.hold('the run', len(thermo) >= 2 and np.isfinite(thermo).all() and int(thermo[-1][0]) == args.steps and len(steps) == 2
+    report.note('thermo (step, K, eV)', thermo[::max(1, args.steps // 4)])
+    report.hold('the run', len(thermo) == len(steps) == args.steps + 1 and np.isfinite(thermo).all()
                 and all(len(s) == len(positions) for s in steps), {'steps':args.steps, 'warnings':log.count('WARNING')})
     # LAMMPS gives no virial here: energy and forces are compared.
-    seen = [{'energy':row[2], 'forces':s[:, 5:8]} for row, s in zip((thermo[0], thermo[-1]), steps)]
+    seen = [{'energy':row[2], 'forces':s[:, 5:8]} for row, s in zip(thermo, steps)]
     python = evaluate(args.model, [{'positions':s[:, 2:5].tolist(), 'species':[types[int(t)-1] for t in s[:, 1]], 'cell':lower.tolist()} for s in steps])
     report.within('step 0 against DeepMD-kit in Python', worst(seen[:1], python[:1]), LAMMPS_TOLERANCE)
-    report.within('last step against DeepMD-kit in Python', worst(seen[1:], python[1:]), LAMMPS_TOLERANCE)
+    apart = [worst([a], [b]) for a, b in zip(seen, python)]
+    report.within('every step against DeepMD-kit in Python', worst(seen, python), LAMMPS_TOLERANCE)
+    report.note('steps with forces off', [{'step':i, **a} for i, a in enumerate(apart) if a['force'] > LAMMPS_TOLERANCE['force']])
     own = worst(evaluate(args.model, [frame]), [omnimd])
     report.note('this model against omniMD on the frame, in Python', own)
     report.within('step 0 against omniMD', worst([{**seen[0], 'forces':seen[0]['forces'] @ turn}], [omnimd]),

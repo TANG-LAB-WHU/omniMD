@@ -294,7 +294,11 @@ def main():
     except (ConversionError, ValueError, TypeError, KeyError, OSError, ImportError, RecursionError, OverflowError) as exc:
         print(f'export failed: {exc}', file=sys.stderr)
         return 1
-    if args.min_nbor_dist is None:
+    script = data['model_def_script']['descriptor']
+    if any(part['resnet_dt'] for part in script.get('list', [script])):
+        print('warning: the embedding nets have timesteps (resnet_dt), which dp --pt compress 3.1.3 leaves out without a word: '
+              'do not compress this model', file=sys.stderr)
+    elif args.min_nbor_dist is None:
         print('note: no --min-nbor-dist, so dp compress needs the training data (dp --pt compress -t input.json)', file=sys.stderr)
     return 0
 
