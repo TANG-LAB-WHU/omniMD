@@ -8,6 +8,9 @@ on:
   pull_request:
     branches: ["shawn_dev"]
 
+permissions:
+  contents: read
+
 jobs:
   links:
     runs-on: ubuntu-24.04

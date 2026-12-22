@@ -92,6 +92,11 @@ __device__ T cell_tangent(const T* c, T u, T du) {
 }
 "#;
 
+/// The module of [`CellTable`].
+pub(crate) fn source() -> String {
+    format!("{CELL_LOOKUP}{CELL_SOURCE}")
+}
+
 const CELL_SOURCE: &str = r#"
 // coef: [pieces][width][6], the quintic of every output in the place within
 // the piece. One warp per row: the piece of the row is found once per lane,
@@ -300,10 +305,9 @@ impl<T: Scalar> CellTable<T> {
             base: device.upload(&base)?,
             scale: device.upload(&scale)?,
             coefficients: device.upload(&values)?,
-            function: device.kernels().function(
-                &format!("{CELL_LOOKUP}{CELL_SOURCE}"),
-                &format!("cell_table_{}", T::SUFFIX),
-            )?,
+            function: device
+                .kernels()
+                .function(&source(), &format!("cell_table_{}", T::SUFFIX))?,
         })
     }
 

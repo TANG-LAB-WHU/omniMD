@@ -36,6 +36,11 @@ pub(crate) const GROUPED_CUBLAS: i32 = 120_500;
 /// put the groups in the second dimension of the grid.
 pub const GROUPED_MAX_GROUPS: usize = 65_535;
 
+/// The module of [`GroupedNetwork`].
+pub(crate) fn source() -> String {
+    format!("{ACTIVATE}{SOURCE}")
+}
+
 const SOURCE: &str = r#"
 #define FULL_MASK 0xffffffffu
 
@@ -245,7 +250,7 @@ impl<T: Scalar> GroupedNetwork<T> {
             });
         }
         let at = hidden.len();
-        let source = format!("{ACTIVATE}{SOURCE}");
+        let source = source();
         let function = |name: &str| {
             device
                 .kernels()

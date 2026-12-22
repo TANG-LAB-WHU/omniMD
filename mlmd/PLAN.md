@@ -43,8 +43,9 @@ P4 below, without a date.
   base build's own run-to-run spread. A deterministic mode is a separate item
   if someone needs it.
 - **Process (old ADR-9), adopted.** Feature branch, PR, CI on the final
-  head finished, merge into `shawn_dev`. Green CI says nothing about the GPU:
-  no CI job has one. GPU results come from recorded local runs.
+  head finished, merge into `shawn_dev`. Green CI says of the GPU code only
+  that it compiles: no CI job has a GPU. GPU results come from recorded local
+  runs.
 
 ## Next units
 
@@ -56,11 +57,13 @@ busy; units 7 and 8 need a quiet machine.
 2. First validation of the GPU runtime on Linux with a device (at 06439f1 only
    the older bounded CUDA path had run there), and 100 ps of NVE against
    DeePMD-kit in LAMMPS.
-3. CI (ROADMAP items 9, 12 and 16 to 18): device tests that report a missing
-   GPU as skipped; compilation of the CUDA sources; a format check and advisory
-   clippy for the root crates; a weekly release run of the ignored NPT test.
-4. Local build and comparison tools in the repository; their runner writes the
-   variable `OMNIMD_REQUIRE_GPU` and the driver and cuBLAS versions (item 11).
+3. CI for the root crates (ROADMAP item 16): a format check and advisory
+   clippy. The rest of this unit was delivered on 2026-12-21 (items 9, 12 and
+   17): device tests that name themselves when they skip, a job that compiles
+   the CUDA sources, and a weekly release run with the ignored NPT test.
+4. Delivered on 2026-12-21: local build and comparison tools in the repository
+   ([scripts/local](scripts/local/README.md)); their runner sets
+   `OMNIMD_REQUIRE_GPU` and records the driver and cuBLAS versions (item 11).
 5. Records of #57 and #58; documents brought up to the code; ROADMAP's open
    items numbered, each with a unit or as an accepted risk.
 6. M1 as first written: DeePMD-kit's methane and water examples, the same

@@ -2563,6 +2563,20 @@ impl<P: Scalar> GpuTrainer<P> {
 mod tests {
     use super::embedding_rows;
 
+    /// The modules of the potential and of the trainer; those of the networks
+    /// and of the neighbor search are omnimd-gpu's to check.
+    #[test]
+    #[ignore = "needs the NVRTC library (no device)"]
+    fn kernels_compile_without_a_device() {
+        omnimd_gpu::check_kernel_sources(
+            &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+            &[
+                ("potential", super::model_source()),
+                ("trainer", super::SOURCE),
+            ],
+        );
+    }
+
     #[test]
     fn embedding_rows_follow_the_nets_and_share_empty_slots() {
         // Atoms 0 and 1 of type 0, atom 2 of type 1; two and three slots.

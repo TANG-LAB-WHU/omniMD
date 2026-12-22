@@ -12,7 +12,7 @@ use cudarc::driver::{
 };
 use omnimd_ml_contract::{Error, Result};
 
-const SOURCE: &str = r#"
+pub(crate) const SOURCE: &str = r#"
 template <typename T>
 __device__ void activate(int act, T z, T* v, T* s) {
     if (act == 1) {

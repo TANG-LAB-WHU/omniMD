@@ -11,6 +11,8 @@ mod grouped;
 mod kernels;
 mod nlist;
 mod table;
+#[doc(hidden)]
+pub mod testing;
 mod train;
 mod train_set;
 
@@ -21,6 +23,8 @@ pub use cudarc::driver::{
 pub use dense::{Activation, DenseLayer, DenseNetwork, DenseTape};
 pub use fused::{GradientNetwork, LayerParameters, ScalarNetwork};
 pub use grouped::{GroupedNetwork, GROUPED_MAX_GROUPS};
+#[doc(hidden)]
+pub use kernels::check_kernel_sources;
 pub use kernels::{CacheStats, KernelCache};
 pub use nlist::{
     Cell, NeighborList, NeighborSearch, NeighborStats, COINCIDENT, DEVICE_PACK_ATOMS, MAX_ATOMS,
@@ -295,6 +299,22 @@ impl<T> HostBuffer<T> {
 impl<T> Drop for HostBuffer<T> {
     fn drop(&mut self) {
         self.release();
+    }
+}
+
+/// The devices the CUDA driver offers. Zero without a driver (its library is
+/// not installed, or is the toolkit's stub of it) and when the driver reports
+/// no device, as it does when `CUDA_VISIBLE_DEVICES` hides them all; any other
+/// failure of the driver is an error.
+pub fn device_count() -> Result<usize> {
+    use cudarc::driver::sys::cudaError_enum::{CUDA_ERROR_NO_DEVICE, CUDA_ERROR_STUB_LIBRARY};
+    if !unsafe { cudarc::driver::sys::is_culib_present() } {
+        return Ok(0);
+    }
+    match CudaContext::device_count() {
+        Ok(count) => Ok(count.max(0) as usize),
+        Err(DriverError(CUDA_ERROR_NO_DEVICE | CUDA_ERROR_STUB_LIBRARY)) => Ok(0),
+        Err(error) => Err(cuda_error("device count")(error)),
     }
 }
 

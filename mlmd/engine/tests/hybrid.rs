@@ -137,18 +137,12 @@ fn nve_with_a_hybrid_model_conserves_its_energy() {
 #[cfg(feature = "native-gpu")]
 #[test]
 fn nve_with_a_hybrid_model_on_the_gpu_runtime_follows_the_cpu() {
+    if !omnimd_native::gpu_testing::device_or_skip() {
+        return;
+    }
     let model = fixture("hybrid-model.native.json");
     let loaded = omnimd_native::NativePotential::load(&model).unwrap();
-    match omnimd_native::gpu_model::open(loaded.model(), 0, Default::default()) {
-        Ok(_) => {}
-        Err(error) if std::env::var_os("OMNIMD_REQUIRE_GPU").is_some() => {
-            panic!("OMNIMD_REQUIRE_GPU is set but no device: {error}")
-        }
-        Err(error) => {
-            eprintln!("skipping the hybrid engine GPU test: {error}");
-            return;
-        }
-    }
+    omnimd_native::gpu_model::open(loaded.model(), 0, Default::default()).unwrap();
     let directory = work_directory("gpu");
     let (frame, _) = reference();
     let request = |options: Value| {

@@ -31,6 +31,10 @@ pub use model::{
     HYBRID_FORMAT, HYBRID_KIND, MAX_HYBRID_PARTS,
 };
 use neighbor::Neighbor;
+/// The rule by which device tests skip, for the engine's.
+#[cfg(feature = "gpu")]
+#[doc(hidden)]
+pub use omnimd_gpu::testing as gpu_testing;
 use omnimd_ml_contract::{Error, Evaluation, Frame, ModelMetadata, Potential, Result, Units};
 use std::path::Path;
 

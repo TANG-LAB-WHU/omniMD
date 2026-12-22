@@ -27,3 +27,9 @@ The model-deviation statistics follow the absolute population convention describ
 by DeepMD 3.1.3 `deepmd/infer/model_devi.py` (LGPL-3.0-or-later). The Rust moments,
 streaming workflow and stdlib replay are independently written; no upstream
 implementation is copied or vendored for this feature.
+
+scripts/local/windows-link-gnu is a modified copy of windows-link 0.2.1 (Copyright
+Microsoft Corporation, MIT OR Apache-2.0,
+https://github.com/microsoft/windows-rs): one `#[link]` attribute is changed, as a
+comment in its src/lib.rs says. Its license texts are kept beside it, and only the
+scripts in that directory use it.

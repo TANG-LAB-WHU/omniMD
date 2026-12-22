@@ -72,6 +72,8 @@ only before building (the script installs nothing):
 
 That helper expects the documented isolated GNU layout; it is unnecessary for a
 normal working Rust installation. Do not point it at a random existing directory.
+The scripts that build and test with that toolchain, GPU tests included, are in
+[`scripts/local`](scripts/local/README.md).
 
 ## 2. Run a complete CPU example with no external model
 
@@ -1649,8 +1651,10 @@ present). v2 (parameterized), partially labeled and unlabeled datasets are
 rejected with the loader's error, even though `neighbor_stat`, `davg` and `dstd`
 use only the geometry.
 
-To run the device tests on a machine with a GPU (they skip without one unless
-`OMNIMD_REQUIRE_GPU` is set): the first command runs those of `omnimd-gpu` and
+To run the device tests on a machine with a GPU (without one they skip, each
+with a line `SKIPPED DEVICE TEST` in the log although cargo counts them as
+passed, or fail if `OMNIMD_REQUIRE_GPU` is set; with one, a missing CUDA
+toolkit fails them): the first command runs those of `omnimd-gpu` and
 `omnimd-native` only, the second the engine's GPU-runtime tests, which compile
 only with its `native-gpu` feature, together with the rest of the engine's
 suite. Their tests passed on an RTX 4090 on 2026-11-26, at af9ff5a.
