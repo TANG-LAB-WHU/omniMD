@@ -28,8 +28,8 @@ VARIABLES = ('CUDA_PATH', 'CUDA_VISIBLE_DEVICES', 'CARGO_BUILD_JOBS', 'RUSTFLAGS
 
 def tidy(text):
     """`text` with ~ for the home directory, in any letter case, with any run of / and \\ between the names (JSON doubles
-    the \\) and with a drive C: also written /c, /mnt/c or /cygdrive/c. A longer last name is another directory. What
-    stands before does not matter: it may be an option, as in -L/c/..."""
+    the \\) and with a drive C: also written /c, /mnt/c or /cygdrive/c. A last name that goes on with a letter, a
+    digit or _ is another directory. What stands before does not matter: it may be an option, as in -L/c/..."""
     drive, path = os.path.splitdrive(str(pathlib.Path.home()))
     start = ''
     if re.fullmatch('[A-Za-z]:', drive):

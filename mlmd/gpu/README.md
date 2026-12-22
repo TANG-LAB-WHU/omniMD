@@ -562,10 +562,12 @@ then skips on a device too, whatever the variable says, and some checks of
 
 That the kernels compile needs no device, only the NVRTC library: on the
 library path for the modules of this crate and of `omnimd-native`'s `gpu`
-feature. Those of its `cuda` feature do not search that path: they take
-`OMNIMD_NVRTC_LIBRARY` (the library's absolute path), or else the toolkit in
-`CUDA_PATH`, on Linux by default `/usr/local/cuda`
-([native/CUDA.md](../native/CUDA.md)). The tests that check it, for every
+feature. Those of its `cuda` feature do not look for the library there: they
+take `OMNIMD_NVRTC_LIBRARY` (the library's absolute path), or else the toolkit
+in `CUDA_PATH`, on Linux by default `/usr/local/cuda`
+([native/CUDA.md](../native/CUDA.md)). On Windows the library's directory must
+be on the path all the same, since NVRTC loads its builtins from there. The
+tests that check it, for every
 module of this crate and of `omnimd-native`, are ignored by default and run in
 CI:
 
