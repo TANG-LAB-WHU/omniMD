@@ -206,10 +206,24 @@ class Refusals(unittest.TestCase):
             ('hybrid with another cutoff than its parts', hybrid, lambda m: d(m).update(rcut=9.0), 'model.descriptor.rcut'),
             ('hybrid with other slots than its parts', hybrid, lambda m: d(m)['sel'].__setitem__(1, 99), 'model.descriptor.sel[1]'),
             ('empty hybrid', hybrid, lambda m: d(m).update(list=[]), 'expected 1 to 16 descriptors'),
+            ('no slots for a type in se_e2_r', r, lambda m: d(m)['sel'].__setitem__(1, 0), 'descriptor.sel: no capacity for'),
+            ('no slots for a type in se_e3', e3, lambda m: d(m)['sel'].__setitem__(0, 0), 'descriptor.sel: no capacity for'),
+            ('no slots for a type in a part of a hybrid', hybrid, lambda m: part(m, 2)['sel'].__setitem__(2, 0), 'descriptor.list[2].sel: no capacity for'),
             ('refusal inside a hybrid', hybrid, lambda m: part(m, 1).pop('type_one_side'), 'descriptor.list[1]: se_e2_r'),
         ]
         for case, name, mutate, message in cases:
             with self.subTest(case): self.refused(name, mutate, message)
+
+    def test_no_slots_for_a_type_in_se_e2_a(self):
+        """Not refused, alone or in a hybrid: DeepMD-kit evaluates it."""
+        model, hybrid = native(SE_A), native('hybrid-model.native.json')
+        model['descriptor']['sel'][1] = 0
+        self.assertEqual(export(model)['model']['descriptor']['sel'], [4, 0])
+        parts = hybrid['descriptor']['list']
+        self.assertEqual(parts[0]['kind'], 'se_e2_a')
+        parts[0]['sel'][1] = 0
+        hybrid['descriptor']['sel'] = [max(p['sel'][t] for p in parts) for t in range(3)]
+        self.assertEqual(export(hybrid)['model']['descriptor']['list'][0]['sel'], parts[0]['sel'])
 
     def test_models(self):
         weights = lambda m: m['fitting'][1]['layers'][0]['weights']
@@ -287,6 +301,46 @@ class Files(unittest.TestCase):
         data['model']['rcond'] = float('nan')
         with self.assertRaises(ValueError): save_data(data, target)
         self.assertFalse(target.exists())
+
+    @needs('yaml')
+    def test_a_failed_yaml_write_leaves_no_file(self):
+        """A disk that is full after a part of the text: no file, and the next attempt works."""
+        target, real, left = self.folder / 'model.yaml', Path.open, []
+        def full(path, mode='r', *args, **options):
+            out = real(path, mode, *args, **options)
+            if mode != 'x': return out
+            write = out.write
+            def some(text):
+                write(text[:20000])
+                out.flush()
+                left.append(target.stat().st_size)
+                raise OSError(28, 'No space left on device')
+            out.write = some
+            return out
+        with mock.patch.object(Path, 'open', full): code, out, err = run(export_deepmd, FIXTURES / SE_A, target)
+        self.assertEqual((code, out, left, target.exists()), (1, '', [20000], False))
+        self.assertIn('export failed: [Errno 28] No space left on device', err)
+        self.assertEqual(run(export_deepmd, FIXTURES / SE_A, target)[0], 0)
+
+    @needs('yaml')
+    def test_warns_of_the_tensorflow_backend(self):
+        """Its fitting net has a residual between hidden layers of one width only."""
+        def fitted(widths, timesteps):
+            """SE_A, whose descriptor has 16 components, with fitting nets of these hidden widths."""
+            layers = [{'weights':[[0.1]*no]*ni, 'bias':[0.1]*no, 'activation':'tanh',
+                       'residual':{ni:'identity', 2*ni:'concat2'}.get(no, 'none')} for ni, no in zip([16, *widths], widths)]
+            for l in layers:
+                if timesteps and l['residual'] != 'none': l['timestep'] = [0.5]*len(l['bias'])
+            layers.append({'weights':[[0.1]]*widths[-1], 'bias':[0.1], 'activation':'linear', 'residual':'none'})
+            return {**native(SE_A), 'fitting':[{'layers':layers}]*2}
+        source = self.folder / 'model.json'
+        for widths, warned in (([16, 16], True), ([16], True), ([32, 32], True), ([8, 16], True), ([24, 24, 48], True),
+                               ([8, 8], False), ([24, 24, 24], False), ([24, 12], False), ([8], False), ([48, 48], False)):
+            for timesteps in (False, True):
+                with self.subTest(widths=widths, timesteps=timesteps):
+                    source.write_text(json.dumps(fitted(widths, timesteps)))
+                    code, _, err = run(export_deepmd, source, self.folder / f'{widths}-{timesteps}.yaml', '--min-nbor-dist', '0.85')
+                    self.assertEqual((code, 'do not convert this model to .pb' in err, len(err.splitlines())), (0, warned, int(warned)))
 
     @needs('yaml')
     def test_says_when_compression_will_need_the_data(self):

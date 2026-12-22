@@ -13,13 +13,18 @@ Every command writes REPORT.json, prints it, and returns 1 if a limit is passed.
         Exports a native model, makes graph.pth, graph-compress.pth and model.pb of it
         with the `dp` commands of CONVERSION.md, and compares them on FRAMES (one
         contract Frame per line) with OMNIMD, what `omnimd-native-gpu-eval NATIVE <
-        FRAMES` printed. --deepmd: a model DeepMD-kit trained and compressed; its
-        compression error is reported beside, and it makes the round trip as well.
+        FRAMES` printed. The compression error is reported and must be finite; it is
+        judged only with --deepmd, a model DeepMD-kit trained and compressed, by the
+        error of that one, which makes the round trip as well. It is never judged for a
+        model with timesteps in the embedding nets, which the compression leaves out.
     check_export_deepmd.py errors GRAPH.pth SCORE.json REPORT.json SYSTEM...
         `dp --pt test` on DeepMD systems against what `omnimd-native-gpu-test` printed.
-    check_export_deepmd.py lammps MODEL FRAMES OMNIMD INDEX WORK REPORT.json [--steps N]
+    check_export_deepmd.py lammps MODEL FRAMES OMNIMD INDEX WORK REPORT.json [--steps N] [--exact GRAPH.pth]
         LAMMPS with `pair_style deepmd MODEL` on one frame, a short NVT run at 300 K:
         step 0 against omniMD, every step against DeepMD-kit's Python interface.
+        --exact: the uncompressed model, for a MODEL that is not equal to it (compressed,
+        or a .pb with radii that float32 does not hold): what MODEL differs from it on the
+        frame is allowed at step 0, and GRAPH.pth itself is held to omniMD.
 """
 import argparse
 from copy import deepcopy
@@ -160,6 +165,12 @@ def compress(frozen, target, shortest):
     torch.jit.save(torch.jit.script(model), str(target))
 
 
+def embedding_timesteps(tree):
+    """Whether an exported model has the timesteps that `dp --pt compress` 3.1.3 leaves out."""
+    script = tree['model_def_script']['descriptor']
+    return any(part['resnet_dt'] for part in script.get('list', [script]))
+
+
 def repository(args):
     import importlib
     import deepmd.dpmodel.utils.serialization as serialization
@@ -202,8 +213,7 @@ def repository(args):
             small = path.with_name(path.stem + '-compress.pth')
             compress(path, small, 0.8)
             errors.append(worst(evaluate(small, on), exact))
-        script = load_data(stem.with_suffix('.dp'))['model_def_script']['descriptor']
-        if any(part['resnet_dt'] for part in script.get('list', [script])):
+        if embedding_timesteps(load_data(stem.with_suffix('.dp'))):
             report.note(f'{name}: compressed model, wrong without its timesteps', errors[0])
         else:
             report.within(f'{name}: compressed model', errors[0], dict.fromkeys(ROUNDING, COMPRESSED))
@@ -217,7 +227,8 @@ def model(args):
     work.mkdir()
     frames, omnimd = read_lines(args.frames), [arrays(e) for e in read_lines(args.omnimd)]
     frozen, small, tensorflow = work / 'graph.pth', work / 'graph-compress.pth', work / 'model.pb'
-    dp(sys.executable, TOOLS / 'export_deepmd.py', args.native, work / 'model.dp', '--min-nbor-dist', repr(args.min_nbor_dist))
+    said = dp(sys.executable, TOOLS / 'export_deepmd.py', args.native, work / 'model.dp', '--min-nbor-dist', repr(args.min_nbor_dist))
+    report.note('the exporter said', said.splitlines())
     dp('dp', 'convert-backend', work / 'model.dp', frozen)
     dp('dp', '--pt', 'compress', '-i', frozen, '-o', small)
     dp('dp', 'convert-backend', frozen, tensorflow)
@@ -226,13 +237,16 @@ def model(args):
     report.within('DeepMD-kit against omniMD', worst(exact, omnimd), ROUNDING)
     compressed = evaluate(small, frames)
     error = worst(compressed, exact)
+    report.hold('the compression error is finite', all(np.isfinite(v) for v in error.values()))
     report.note('compression error by frame', [worst([a], [b]) for a, b in zip(compressed, exact)])
+    timesteps = embedding_timesteps(load_data(work / 'model.dp'))
+    if timesteps: report.note('compressed model, wrong without its timesteps', error)
     if args.deepmd:
         graph, graph_small = args.deepmd
         theirs = evaluate(graph, frames)
         own = worst(evaluate(graph_small, frames), theirs)
         report.note("compression error of DeepMD-kit's own model", own)
-        report.within('compression error', error, {k:10*v for k,v in own.items()})
+        if not timesteps: report.within('compression error', error, {k:10*v for k,v in own.items()})
         dp('dp', 'convert-backend', graph, work / 'source.dp')
         result = round_trip(work / 'source.dp', work / 'round-trip')
         report.hold("round trip of DeepMD-kit's own model: parameters", result['first_difference'] is None, result)
@@ -242,8 +256,8 @@ def model(args):
         report.hold("round trip of DeepMD-kit's own model: state dict", not differ, {'tensors':len(one), 'different':differ[:5]})
         same = worst(evaluate(work / 'round-trip.pth', frames), theirs)
         report.hold("round trip of DeepMD-kit's own model: evaluations", not any(same.values()), same)
-    else:
-        report.note('compression error', error)
+    elif not timesteps:
+        report.note('compression error, not judged without --deepmd', error)
     report.within('TensorFlow model against the PyTorch one', worst(evaluate(tensorflow, frames), exact), CONVERT_TOLERANCE)
     return report.finish(args.report)
 
@@ -323,10 +337,16 @@ def lammps(args):
     apart = [worst([a], [b]) for a, b in zip(seen, python)]
     report.within('every step against DeepMD-kit in Python', worst(seen, python), LAMMPS_TOLERANCE)
     report.note('steps with forces off', [{'step':i, **a} for i, a in enumerate(apart) if a['force'] > LAMMPS_TOLERANCE['force']])
-    own = worst(evaluate(args.model, [frame]), [omnimd])
-    report.note('this model against omniMD on the frame, in Python', own)
+    here, allowed = evaluate(args.model, [frame]), dict.fromkeys(LAMMPS_TOLERANCE, 0.0)
+    report.note('this model against omniMD on the frame, in Python', worst(here, [omnimd]))
+    if args.exact:
+        exact, name = evaluate(args.exact, [frame]), 'this model against the exact one on the frame, in Python'
+        report.within('the exact model against omniMD on the frame, in Python', worst(exact, [omnimd]), ROUNDING)
+        allowed = worst(here, exact)
+        if args.model.suffix == '.pb': report.within(name, allowed, CONVERT_TOLERANCE)
+        else: report.note(name, allowed)
     report.within('step 0 against omniMD', worst([{**seen[0], 'forces':seen[0]['forces'] @ turn}], [omnimd]),
-                  {k:own[k] + v for k, v in LAMMPS_TOLERANCE.items()})
+                  {k:allowed[k] + v for k, v in LAMMPS_TOLERANCE.items()})
     return report.finish(args.report)
 
 
@@ -346,6 +366,7 @@ def main():
     for name in ('model', 'frames', 'omnimd'): p.add_argument(name, type=Path)
     p.add_argument('index', type=int); p.add_argument('work', type=Path); p.add_argument('report', type=Path)
     p.add_argument('--steps', type=int, default=200)
+    p.add_argument('--exact', type=Path, metavar='GRAPH')
     args = parser.parse_args()
     if args.report.exists(): raise SystemExit(f'{args.report} exists already')
     return args.run(args)

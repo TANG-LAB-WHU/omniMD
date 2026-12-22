@@ -2,7 +2,8 @@
 convert_deepmd.py, for se_e2_a, se_e2_r, se_e3 and hybrids of them.
 
 Writes DeepMD-kit's own interchange format. DeepMD-kit then makes the frozen
-model that LAMMPS loads, and compresses it:
+model that LAMMPS loads, and compresses it (which of them to give to LAMMPS:
+CONVERSION.md, "Faults of DeePMD-kit 3.1.3 to know about"):
 
     python export_deepmd.py model.native.json model.dp --min-nbor-dist 0.85
     dp convert-backend model.dp graph.pth
@@ -10,8 +11,8 @@ model that LAMMPS loads, and compresses it:
 
 Reads and writes data only: no DeepMD-kit, no checkpoints, no pickle. .dp
 requires h5py, .yaml/.yml requires PyYAML, as in the importer. What DeepMD-kit
-cannot express is refused, and what was written is read back by the importer
-and must be the native model again.
+cannot express is refused, and the importer must turn the result into the native
+model again before anything is written.
 """
 import argparse
 import datetime
@@ -123,6 +124,9 @@ def descriptor(d, types, where):
          f'{where}.embedding: expected a network per pair of types')
     need(isinstance(sel, list) and len(sel) == nt and all(type(n) is int and n >= 0 for n in sel) and 0 < sum(sel) <= 65536,
          f'{where}.sel: expected a capacity per type')
+    need(kind == 'se_e2_a' or all(sel),
+         f'{where}.sel: no capacity for {", ".join(t for t, n in zip(types, sel) if not n)} is unsupported in {kind}: '
+         'DeepMD-kit 3.1.3 divides by the capacity of every type there (NaN); train with 1 or more')
     need(isinstance(d['normalization'], list) and len(d['normalization']) == nt, f'{where}.normalization: expected an entry per type')
     need(kind != 'se_e2_r' or one_side,
          f'{where}: se_e2_r with a net per pair of types is unsupported: DeepMD-kit 3.1.3 has one per neighbor type (type_one_side)')
@@ -246,6 +250,15 @@ def export(native, min_nbor_dist=None):
     return data
 
 
+def without_tensorflow_residuals(fitting):
+    """Whether DeepMD-kit's TensorFlow backend computes something else of this serialized
+    fitting: its net has a residual, and the timestep in it, only from one hidden layer to
+    the next of the same width (3.1.3, tf/fit/ener.py), the PyTorch net and the native one
+    also from the descriptor to the first layer and where a width doubles."""
+    first, widths = fitting['dim_descrpt'], fitting['neuron']
+    return widths[0] in (first, 2*first) or any(b == 2*a for a, b in zip(widths, widths[1:]))
+
+
 def save_data(data, path):
     """Write a new .dp or .yaml file as DeepMD-kit does; nothing is left behind if that fails."""
     path = Path(path)
@@ -253,7 +266,12 @@ def save_data(data, path):
     if path.suffix != '.dp':
         import yaml
         text = yaml.safe_dump(data)
-        with path.open('x', encoding='utf-8', newline='\n') as out: out.write(text)
+        out = path.open('x', encoding='utf-8', newline='\n')
+        try:
+            with out: out.write(text)
+        except BaseException:
+            path.unlink()
+            raise
         return
     import h5py
     import numpy as np
@@ -294,6 +312,9 @@ def main():
     except (ConversionError, ValueError, TypeError, KeyError, OSError, ImportError, RecursionError, OverflowError) as exc:
         print(f'export failed: {exc}', file=sys.stderr)
         return 1
+    if without_tensorflow_residuals(data['model']['fitting']):
+        print('warning: the TensorFlow backend of DeepMD-kit 3.1.3 leaves out residuals of these fitting nets without a word: '
+              'do not convert this model to .pb', file=sys.stderr)
     script = data['model_def_script']['descriptor']
     if any(part['resnet_dt'] for part in script.get('list', [script])):
         print('warning: the embedding nets have timesteps (resnet_dt), which dp --pt compress 3.1.3 leaves out without a word: '
