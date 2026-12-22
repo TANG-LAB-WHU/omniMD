@@ -4,7 +4,8 @@ The omnimd-gpu runtime (`native-gpu`) was built and tested on Linux x86_64 at
 `eb1bde05402842047c235bb88c4de78ba2401871` (shawn_dev f288a76 plus the bounds of #58). The record below this one
 covers the older `native-cuda` path at `06439f1` and is not replaced by it.
 
-The acceptance rule was written before the build. The source was an archive of the commit without line-ending
+The acceptance rule was written before the build and amended once, after the first evaluation; no criterion changed.
+The raw logs are kept outside the repository. The source was an archive of the commit without line-ending
 conversion; its tree hash equals the commit's (`0438d516...`), and the test runs changed no source file.
 
 | Component | Value |
@@ -13,9 +14,9 @@ conversion; its tree hash equals the commit's (`0438d516...`), and the test runs
 | GPU / driver | RTX 4090 (sm_89) / NVIDIA 617.42 |
 | CUDA libraries | NVRTC 12.9.86 and cuBLAS 12.9.1.4 of the image, found through `LD_LIBRARY_PATH=/opt/deepmd-kit/lib` |
 | Toolchain | Rust 1.99.0, GCC 13.3.0 as the linker, `--locked` |
-| Windows side | Rust 1.99.0 (windows-gnu), CUDA 12.8 toolkit, same card and driver |
+| Windows side | Rust 1.99.0 (windows-gnu), CUDA 12.8 toolkit, same card; suites and evaluator of 2026-12-05 from the sources of `3ae06dd`, from which `eb1bde0` differs by a comment and ROADMAP.md; the driver of those suites is not recorded |
 
-No source change was needed. The CUDA libraries have to be on the loader's path; no toolkit is needed to build.
+No source change was needed. The CUDA libraries have to be on the loader's path.
 
 ## Suites, with `OMNIMD_REQUIRE_GPU=1`
 
@@ -29,12 +30,14 @@ No source change was needed. The CUDA libraries have to be on the loader's path;
 | `test -p omnimd-mlmd --features native-gpu`, debug | 106 | 0 | 2 | 106 |
 
 The one test missing on Linux is `public_windows_handle_denies_mutation_and_replacement`, which is
-`#[cfg(windows)]`. The ignored tests are the cost probes and long runs that Windows ignores as well. With the GPU hidden
-the device tests fail, so none of these passes is a skip.
+`#[cfg(windows)]`. The ignored tests are the cost probes and long runs that Windows ignores as well. The tests of
+the `cuda` feature were not run. With the GPU hidden, the 28 tests of `gpu/tests/device.rs` fail, as `OMNIMD_REQUIRE_GPU`
+asks; the other device tests have the same rule in their source and were not run that way.
 
 ## Trained models against DeePMD-kit
 
-Four trained se_e2_a models (five types, sel 212) on 123 labelled frames of 54 to 224 atoms, converted in the container
+Four se_e2_a models of the HAP pipeline (iteration 4, trained with DeePMD-kit, not qualified for production; five types,
+sel 212) on 123 labelled frames of 54 to 224 atoms, converted in the container
 and compared with `DeepPot` of DeePMD-kit 3.1.3 in the same container (PyTorch, CPU, float64). Largest difference over
 all models, frames, atoms and components:
 
@@ -60,11 +63,11 @@ energies and virials of these frames repeat.
 | float64, tables | energy same bits, virial within 3.5e-12 eV | 8.7e-15 eV/Å | 6.5e-13 eV/Å |
 | float32, tables | energy same bits, virial within 1.1e-9 eV | 8.9e-15 eV/Å | 3.2e-10 eV/Å |
 
-With exact networks the two builds give the same numbers. With tables they differ beyond their own spread, by far less
-than a table differs from its net. The tables are fitted on the host, and the C libraries' `tanh` differ: in 8% of a
+By the rule, the exact networks pass "same numbers". The tables fail it and pass only the wider tolerance between
+platforms: they differ beyond their own spread, by far less than a table differs from its net. The tables are fitted on the host, and the C libraries' `tanh` differ: in 8% of a
 million arguments, by at most two units in the last place (44,104 pieces on Linux, 44,096 on Windows for the
-float64 tables). The kernels are not the cause: NVRTC 12.9 and 12.8 write the same PTX but for its version header, and
-exchanging the PTX files of the two builds changes nothing.
+float64 tables). `tanh` is the likely cause; it was not isolated. The kernels are not: the seven PTX files of these runs differ
+between NVRTC 12.9 and 12.8 only in version lines, and exchanging them changes nothing beyond the spread of repeated runs.
 
 ## Not covered
 

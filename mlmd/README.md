@@ -82,7 +82,7 @@ in October 2026:
 
 - [validation/VALIDATION.md](validation/VALIDATION.md),
   [validation/LINUX_CUDA_VALIDATION.md](validation/LINUX_CUDA_VALIDATION.md)
-  (its evidence in [validation/linux-cuda-06439f1/](validation/linux-cuda-06439f1/)),
+  (the evidence of its older record in [validation/linux-cuda-06439f1/](validation/linux-cuda-06439f1/)),
   [validation/PHYSICAL_DATA_VALIDATION.md](validation/PHYSICAL_DATA_VALIDATION.md).
 - [deepmd/BACKEND_VALIDATION.md](deepmd/BACKEND_VALIDATION.md),
   [deepmd/CUDA_VALIDATION.md](deepmd/CUDA_VALIDATION.md).
