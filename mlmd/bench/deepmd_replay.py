@@ -16,13 +16,19 @@ large learning rate amplifies the last digits).
   `train.log` and `model.native.json`, the trained model converted for
   omniMD.
 - The order of the frames is DeePMD-kit's own record of it,
-  `Sample_rank_0.txt`: the system and the frame of every step, which it
+  `Sample_rank_0.txt`: the system and the frames of every step, which it
   writes with the environment variable `SAMPLER_RECORD=1`. It is read from
   the run, or from `--record FILE`: DeePMD-kit's order follows from the
   training seed, the systems and the device, not from the model, so the
   record of any run with those (a small model, for a run that was not
   recorded) is the order of this one. The first step tells: the two
   trainers must have the same errors there, or the replay stops.
+- A step of several frames is replayed as the batch it was. DeePMD-kit takes
+  a batch from one system, so omniMD's own batches, which mix the systems, are
+  not what a replay tests. The last batch of a system may have fewer frames;
+  omniMD's batches all have one size, so the frames of such a batch are given
+  several times over. The mean over them is the same (up to rounding), and a
+  batch whose size does not divide the full one is refused.
 - `INITIAL.native.json` is DeePMD-kit's model before the first step: the
   same request with `numb_steps` 1 and both learning rates at 1e-12, run
   through `deepmd_train.py` (DeePMD-kit draws the same networks and takes
@@ -36,7 +42,7 @@ large learning rate amplifies the last digits).
 
 `omnimd-native-gpu-train` visits its frames in shuffled epochs and loads at
 most 10,000 of them. So the replay goes in parts of `--part` steps. The
-dataset of a part holds one frame per step, placed so that the shuffle of
+dataset of a part holds the frames of its steps, placed so that the shuffle of
 the part's one epoch (SplitMix64 and Fisher-Yates from the training seed
 and the part's first step, pinned by a unit test of the trainer) visits
 them in DeePMD-kit's order. A part ends with the snapshot the trainer writes
@@ -119,6 +125,34 @@ def parts(model):
     return found
 
 
+def recorded_batches(text, of_system, batch):
+    """The frames of every step from DeePMD-kit's record of its sampler, `batch` of them each: a
+    batch with fewer (the last one of a system) is repeated, which leaves its mean as it is."""
+    steps = []
+    for line in text.splitlines():
+        match = re.fullmatch(r'Step (\d+): sample system(\d+)\s+frame\[(\d+(?:,\s*\d+)*)\]', line.strip())
+        if not match or int(match.group(1)) != len(steps):
+            raise SystemExit(f'not the line of step {len(steps)}: {line!r}')
+        rows = [int(row) for row in match.group(3).split(',')]
+        if batch % len(rows) != 0:
+            raise SystemExit(f'step {len(steps)} has {len(rows)} frames: omniMD cannot take them as a batch of {batch}')
+        names = of_system[int(match.group(2))]
+        steps.append([names[row] for row in rows] * (batch // len(rows)))
+    return steps
+
+
+def placed(batches, first, seed):
+    """The file order of the frames of a part that begins at step `first`, so that the trainer visits
+    them batch after batch. It seeds the frame order of a run from its seed and its first step, and visits
+    file position order[k] as the k-th frame of the run: that position holds the k-th frame here."""
+    visited = [name for names in batches for name in names]
+    order = first_epoch(len(visited), seed ^ ((first * GOLDEN) & MASK))
+    names = [None] * len(visited)
+    for name, position in zip(visited, order):
+        names[position] = name
+    return names
+
+
 def schedule(lr, steps):
     """The learning rate of every step of a run of `steps`, as the trainer has it (its `Schedule`),
     and the decay period in use: one no shorter than the run is replaced."""
@@ -160,15 +194,12 @@ def main():
     parser.add_argument('--record', type=Path, help="DeePMD-kit's Sample_rank_0.txt, when the run has none")
     parser.add_argument('--precision', default='float64', choices=['float64', 'float32'])
     parser.add_argument('--seed', type=int, default=5)
-    parser.add_argument('--part', type=int, default=5000, help='steps per part, at most 10000')
+    parser.add_argument('--part', type=int, default=5000, help='steps per part; its frames are at most 10000')
     parser.add_argument('--test', type=Path)
     parser.add_argument('--share-card', action='store_true', help='never stop a trainer by force')
     args = parser.parse_args()
     # The order the trainer's unit test pins (`frame_order_is_a_reproducible_permutation`).
     assert first_epoch(12, 5) == [7, 1, 8, 10, 6, 9, 0, 5, 11, 3, 4, 2]
-    if not 0 < args.part <= 10000:
-        raise SystemExit('--part is 1 to 10000 steps: the trainer loads at most 10000 frames')
-
     header, frames = None, {}
     with args.dataset.open(encoding='utf-8') as handle:
         for line in handle:
@@ -180,16 +211,19 @@ def main():
     # DeePMD-kit numbers the systems in the order deepmd_train.py gave them, sorted by path, and the
     # frames of a system as dataset_to_deepmd.py wrote them: in the order of the dataset.
     systems = sorted({name.split('/')[0] for name in frames})
-    of_system = {system: [name for name in frames if name.split('/')[0] == system] for system in systems}
+    of_system = [[name for name in frames if name.split('/')[0] == system] for system in systems]
     config = json.loads((args.run / 'input.json').read_text(encoding='utf-8'))
     total = config['training']['numb_steps']
-    steps = []
+    listed = [Path(path).name for path in config['training']['training_data']['systems']]
+    if listed != systems:
+        raise SystemExit(f'the run has the systems {listed}, the dataset {systems}: not the same data or order')
+    batch = config['training']['training_data']['batch_size']
+    if not isinstance(batch, int) or batch < 1:
+        raise SystemExit(f'batch_size {batch!r}: the replay needs one number for every system')
+    if not 0 < args.part * batch <= 10000:
+        raise SystemExit(f'--part is 1 to {10000 // batch} steps of {batch} frames: the trainer loads at most 10000 frames')
     record_file = args.record or args.run / 'Sample_rank_0.txt'
-    for line in record_file.read_text(encoding='utf-8').splitlines():
-        match = re.match(r'Step (\d+): sample system(\d+)\s+frame\[(\d+)\]', line.strip())
-        if not match:
-            raise SystemExit(f'not a line of one frame per step: {line!r}')
-        steps.append(of_system[systems[int(match.group(2))]][int(match.group(3))])
+    steps = recorded_batches(record_file.read_text(encoding='utf-8'), of_system, batch)
     if len(steps) < total:
         raise SystemExit(f'{len(steps)} recorded steps for a run of {total}')
     steps = steps[:total]
@@ -209,23 +243,18 @@ def main():
     ours, model, state = {}, args.initial.resolve(), None
     for number, first in enumerate(range(0, total, args.part)):
         last = min(first + args.part, total)
-        # The trainer seeds the frame order of a run from its seed and its first step, and visits file
-        # position order[k] at the k-th step of the run: that position holds the frame of that step.
-        order = first_epoch(last - first, args.seed ^ ((first * GOLDEN) & MASK))
-        placed = [None] * (last - first)
-        for step, position in enumerate(order):
-            placed[position] = steps[first + step]
+        names = placed(steps[first:last], first, args.seed)
         dataset = out / f'part-{number}.jsonl'
         with dataset.open('w', encoding='utf-8', newline='\n') as handle:
             handle.write(json.dumps(header) + '\n')
-            for index, name in enumerate(placed):
+            for index, name in enumerate(names):
                 record = json.loads(frames[name])
                 # An id of its own for every line; the group (up to the first '/') stays the system.
                 record['data'].update(index=index, id=f'{name}#{index}')
                 handle.write(json.dumps(record) + '\n')
-            handle.write(json.dumps({'kind': 'completed', 'frames': last - first, 'source_sha256': {}}) + '\n')
+            handle.write(json.dumps({'kind': 'completed', 'frames': len(names), 'source_sha256': {}}) + '\n')
         output = out / ('model.native.json' if last == total else f'part-{number}.native.json')
-        training = {'numb_steps': total, 'batch_size': 1, 'seed': args.seed, 'disp_freq': 1,
+        training = {'numb_steps': total, 'batch_size': batch, 'seed': args.seed, 'disp_freq': 1,
                     'disp_file': (out / f'part-{number}.lcurve.out').as_posix()}
         if state is not None:
             training['optimizer_state'] = state.as_posix()
@@ -288,7 +317,7 @@ def main():
     omnimd = json.loads((out / 'model.native.json').read_text(encoding='utf-8'))
     initial = json.loads(args.initial.read_text(encoding='utf-8'))
     report = {'deepmd_run': args.run.as_posix(), 'record': record_file.as_posix(), 'steps': total,
-              'steps_per_part': args.part, 'trainers_stopped_by_force': not args.share_card,
+              'batch_size': batch, 'steps_per_part': args.part, 'trainers_stopped_by_force': not args.share_card,
               'precision': args.precision, 'learning_rate': request['learning_rate'],
               'loss': request['loss'], 'displayed_steps': shown, 'parameters': {}}
     start = parts(initial)
