@@ -2,8 +2,7 @@
 //! Fallible velocity-Verlet molecular dynamics using one combined model evaluation.
 use super::Thermostat;
 use omnimd_core::{
-    consts::K_BOLTZMANN, units, DegreesOfFreedom, Matrix3, ParticleKind, System, UnitCell,
-    Vector3D,
+    consts::K_BOLTZMANN, units, DegreesOfFreedom, Matrix3, ParticleKind, System, UnitCell, Vector3D,
 };
 use omnimd_ml_contract::{Error, Evaluation, Frame, ModelMetadata, Potential, Result, Units};
 
@@ -47,12 +46,8 @@ pub trait Barostat {
     /// Whether the move just tried stands, given the pressure tensor and
     /// volume after it and the change of kinetic plus potential energy (eV).
     /// A refused move leaves the state as it was before the move.
-    fn accept(
-        &mut self,
-        pressure: &[[f64; 3]; 3],
-        volume: f64,
-        energy_change: f64,
-    ) -> Result<bool>;
+    fn accept(&mut self, pressure: &[[f64; 3]; 3], volume: f64, energy_change: f64)
+        -> Result<bool>;
 }
 
 /// Energy the controls of one step delivered to the system (eV).
@@ -202,8 +197,7 @@ fn pressure_tensor(
     let pressure = std::array::from_fn(|a| {
         std::array::from_fn(|b| (kinetic[a][b] + evaluation.virial[a][b]) / volume)
     });
-    if !(volume.is_finite() && volume > 0.0) || pressure.iter().flatten().any(|p| !p.is_finite())
-    {
+    if !(volume.is_finite() && volume > 0.0) || pressure.iter().flatten().any(|p| !p.is_finite()) {
         return Err(Error("pressure tensor is nonfinite".into()));
     }
     Ok((pressure, volume))
@@ -215,9 +209,7 @@ fn deform(system: &mut System, d: &[[f64; 3]; 3]) -> Result<()> {
     let determinant = d.determinant();
     if d.iter().flatten().any(|x| !x.is_finite()) || !(determinant.is_finite() && determinant > 0.0)
     {
-        return Err(Error(
-            "cell deformation must be finite with a positive determinant".into(),
-        ));
+        return Err(Error("cell deformation must be finite with a positive determinant".into()));
     }
     if system.cell.is_infinite() {
         return Err(Error("cell deformation requires a periodic cell".into()));
@@ -612,11 +604,7 @@ impl<'a> StateView<'a> {
     /// angstrom^3: `(sum_i m_i v_i v_i^T + virial) / volume`. An error for an
     /// infinite cell.
     pub fn pressure_tensor(&self) -> Result<([[f64; 3]; 3], f64)> {
-        pressure_tensor(
-            &self.replica.system,
-            &self.replica.evaluation,
-            self.ev_to_internal,
-        )
+        pressure_tensor(&self.replica.system, &self.replica.evaluation, self.ev_to_internal)
     }
     /// The Boltzmann constant times a temperature in kelvin, in eV, with the
     /// constants this integrator uses for the kinetic temperature.
@@ -744,11 +732,7 @@ impl<P: Potential> MlipDynamics<P> {
 
     /// The state to read, as the replicas of [`MlipReplicas`] give theirs.
     pub fn view(&self) -> StateView<'_> {
-        self.replica.view(
-            self.potential.metadata(),
-            self.timestep,
-            self.ev_to_internal,
-        )
+        self.replica.view(self.potential.metadata(), self.timestep, self.ev_to_internal)
     }
 
     /// Current system (read-only so cached model outputs cannot become stale).
@@ -857,10 +841,7 @@ impl<P: Potential> MlipReplicas<P> {
         let mut replicas = Vec::with_capacity(systems.len());
         for (index, system) in systems.into_iter().enumerate() {
             let replica = Replica::new(system).map_err(of_replica(index))?;
-            let _ = replica
-                .input
-                .type_ids(potential.metadata())
-                .map_err(of_replica(index))?;
+            let _ = replica.input.type_ids(potential.metadata()).map_err(of_replica(index))?;
             replicas.push(replica);
         }
         let inputs: Vec<&Frame> = replicas.iter().map(|replica| &replica.input).collect();
@@ -897,11 +878,7 @@ impl<P: Potential> MlipReplicas<P> {
 
     /// The state of system `index`.
     pub fn view(&self, index: usize) -> StateView<'_> {
-        self.replicas[index].view(
-            self.potential.metadata(),
-            self.timestep,
-            self.ev_to_internal,
-        )
+        self.replicas[index].view(self.potential.metadata(), self.timestep, self.ev_to_internal)
     }
 
     /// Metadata of the selected backend.
@@ -945,9 +922,7 @@ impl<P: Potential> MlipReplicas<P> {
     fn advance(&mut self, controls: &mut [Controls<'_>]) -> Result<Vec<Exchange>> {
         let (timestep, ev_to_internal) = (self.timestep, self.ev_to_internal);
         for (index, replica) in self.replicas.iter_mut().enumerate() {
-            replica
-                .begin(timestep, ev_to_internal)
-                .map_err(of_replica(index))?;
+            replica.begin(timestep, ev_to_internal).map_err(of_replica(index))?;
         }
         let inputs: Vec<&Frame> = self.replicas.iter().map(|r| &r.input).collect();
         let all: Vec<usize> = (0..self.replicas.len()).collect();
@@ -976,15 +951,12 @@ impl<P: Potential> MlipReplicas<P> {
             }
         }
         if !moving.is_empty() {
-            let inputs: Vec<&Frame> = moving
-                .iter()
-                .map(|&(index, _)| &self.replicas[index].input)
-                .collect();
+            let inputs: Vec<&Frame> =
+                moving.iter().map(|&(index, _)| &self.replicas[index].input).collect();
             let held: Vec<usize> = moving.iter().map(|&(index, _)| index).collect();
             let moved = evaluate_all(&mut self.potential, &inputs, &held)?;
-            let moved_truncated: Vec<bool> = (0..moving.len())
-                .map(|k| truncated_at(&self.potential, k))
-                .collect();
+            let moved_truncated: Vec<bool> =
+                (0..moving.len()).map(|k| truncated_at(&self.potential, k)).collect();
             for ((&(index, before), moved), moved_truncated) in
                 moving.iter().zip(moved).zip(moved_truncated)
             {
@@ -992,13 +964,7 @@ impl<P: Potential> MlipReplicas<P> {
                     return Err(Error("a barostat went missing during its move".into()));
                 };
                 let (accepted, work) = self.replicas[index]
-                    .settle(
-                        &mut evaluated[index],
-                        moved,
-                        before,
-                        ev_to_internal,
-                        barostat,
-                    )
+                    .settle(&mut evaluated[index], moved, before, ev_to_internal, barostat)
                     .map_err(of_replica(index))?;
                 // As in `MlipDynamics`: the step's flag stays.
                 if accepted {
@@ -1009,11 +975,8 @@ impl<P: Potential> MlipReplicas<P> {
             }
         }
         // Every system is checked before any of them keeps its step.
-        for (index, (replica, evaluated)) in self.replicas.iter_mut().zip(&evaluated).enumerate()
-        {
-            replica
-                .check(evaluated, ev_to_internal)
-                .map_err(of_replica(index))?;
+        for (index, (replica, evaluated)) in self.replicas.iter_mut().zip(&evaluated).enumerate() {
+            replica.check(evaluated, ev_to_internal).map_err(of_replica(index))?;
         }
         let kept = self.replicas.iter_mut().zip(evaluated).zip(truncated);
         for ((replica, evaluated), truncated) in kept {

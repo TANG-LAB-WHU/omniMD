@@ -69,7 +69,10 @@ impl BoltzmannVelocities {
     /// The caller sets the correct degrees of freedom and validates finite,
     /// positive masses/temperature before calling.
     pub fn init_unconstrained(
-        &mut self, system: &mut System, remove_translation: bool, rescale: bool,
+        &mut self,
+        system: &mut System,
+        remove_translation: bool,
+        rescale: bool,
     ) {
         self.sample(system);
         if remove_translation {
