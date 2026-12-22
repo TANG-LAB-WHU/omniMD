@@ -209,10 +209,11 @@ with exported ones:
 - `pair_style deepmd` with a `.pth` needs `neighbor 0.0 bin`. With a skin of
   2 Å the forces were wrong by several eV/Å, for a compressed model at 0.3 Å
   already. A `.pb` is right with a skin.
-- `pair_style deepmd` with a `.pth`, compressed or not, is wrong even without a
-  skin when an atom has more neighbors of one type than its `sel`: the list of
-  LAMMPS is not sorted by distance, so the neighbors kept need not be the
-  nearest. On the CPU the forces were off by 8e-4 eV/Å at step 0 for a frame
+- `pair_style deepmd` with a `.pth` of a single descriptor (seen for
+  `se_e2_a`), compressed or not, is wrong even without a skin when an atom has
+  more neighbors of one type than its `sel`: the list of LAMMPS is not sorted by
+  distance, so the neighbors kept need not be the nearest. For a hybrid
+  DeePMD-kit sorts the list, and a small one was right. On the CPU the forces were off by 8e-4 eV/Å at step 0 for a frame
   with 21 neighbors against a `sel` of 20, and by up to 5e-3 eV/Å in 200 steps
   for one with 22. The `.pb` was right at every step of 200 from both frames.
 - `pair_style deepmd` with a compressed `.pth` can be wrong at single steps
@@ -235,8 +236,8 @@ with exported ones:
 
 For LAMMPS the uncompressed `.pb` is the choice that has none of these, unless
 the exporter warns that the model must not be converted to `.pb`. For such a
-model only the uncompressed `.pth` is left, with `neighbor 0.0 bin` and a `sel`
-that no atom exceeds.
+model only the uncompressed `.pth` is left, with `neighbor 0.0 bin` and, unless
+it is a hybrid, a `sel` that no atom exceeds.
 
 Of a model without that warning, the `.pb` equals the `.pth` to rounding under
 two conditions. The `.pb` stores the two radii as float32 (see the top of this
