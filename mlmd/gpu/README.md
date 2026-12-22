@@ -554,11 +554,20 @@ the tests skip: cargo counts them as passed, but each writes a line
 `SKIPPED DEVICE TEST` with its name and the number skipped so far to the log
 (`src/testing.rs`). `OMNIMD_REQUIRE_GPU=1` turns a missing device into a
 failure; with a device, anything else that goes wrong (no NVRTC, a kernel that
-does not compile) always is one.
+does not compile) always is one. The exception is a cuBLAS older than 12.5,
+which has no grouped products: `grouped_network_matches_cpu_value_and_gradient`
+then skips on a device too, whatever the variable says, and some checks of
+`omnimd-native`'s `gpu_parity.rs` compare the same path twice (item 10 of the
+[open items](../../ROADMAP.md#open-items)).
 
-That the kernels compile needs no device, only the NVRTC library on the
-library path. The tests that check it, for every module of this crate and of
-`omnimd-native`, are ignored by default and run in CI:
+That the kernels compile needs no device, only the NVRTC library: on the
+library path for the modules of this crate and of `omnimd-native`'s `gpu`
+feature. Those of its `cuda` feature do not search that path: they take
+`OMNIMD_NVRTC_LIBRARY` (the library's absolute path), or else the toolkit in
+`CUDA_PATH`, on Linux by default `/usr/local/cuda`
+([native/CUDA.md](../native/CUDA.md)). The tests that check it, for every
+module of this crate and of `omnimd-native`, are ignored by default and run in
+CI:
 
 ```sh
 cargo test --lib -p omnimd-gpu -p omnimd-native --features omnimd-native/gpu,omnimd-native/cuda \

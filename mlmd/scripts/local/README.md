@@ -10,7 +10,7 @@ as arguments and environment variables.
 | `wt_suites.sh` | The suites, in release and debug, and the format check, through `cargo-wt.ps1`; one record with what it was run with |
 | `wt_fmt_check.ps1` | `cargo fmt --check` of the mlmd packages |
 | `same_numbers.py` | Whether two builds of the evaluator give the same energies, virials and forces |
-| `provenance.py` | What a run was made with (commit and changes, device, driver, NVRTC, cuBLAS, rustc, environment, sha256 of programs), as JSON; the two above call it |
+| `provenance.py` | What a run was made with (commit and changes, device, driver, NVRTC, cuBLAS, rustc, environment, sha256 of programs), as JSON; `wt_suites.sh` and `same_numbers.py` call it |
 | `affine.py` | Runs a script or program held to some of the processors, for timings |
 | `windows-link-gnu/` | The patched crate |
 

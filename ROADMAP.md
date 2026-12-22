@@ -440,12 +440,13 @@ gpu_model.rs. What that report leaves out is item 6 below.
 
 ### Open items
 
-Counted and checked against the source at c5090d1 on 2026-12-21. Every open
-item is planned, with its unit in [PLAN](mlmd/PLAN.md#next-units), or an
-accepted risk, with the reason; a closed one keeps its number. The
-dispositions were taken by the assistant under the maintainer's instruction of
-2026-12-21 to decide autonomously, and await review. An accepted risk is looked
-at again when the code it concerns changes.
+Counted and checked against the source at c5090d1 on 2026-12-21; items 9 to 12
+and 16 to 18 were brought up to date after that day's changes to the device
+tests, CI and the local scripts. Every open item is planned, with its unit in
+[PLAN](mlmd/PLAN.md#next-units), or an accepted risk, with the reason; a closed
+one keeps its number. The dispositions were taken by the assistant under the
+maintainer's instruction of 2026-12-21 to decide autonomously, and await
+review. An accepted risk is looked at again when the code it concerns changes.
 
 Risks:
 
@@ -515,25 +516,36 @@ Tests and CI:
    and with `OMNIMD_REQUIRE_GPU` unset, 117 tests return early: 35 of
    `omnimd-gpu` (28 in `tests/device.rs`, 7 in `nlist.rs`), 73 of
    `omnimd-native` (41 in `gpu_parity.rs` besides an ignored one, 26 in
-   `gpu_train.rs`, 6 in `gpu_train_cli.rs`) and 9 of the engine. The engine's 9
-   (6 in `gpu_runtime.rs`, one each in `hybrid.rs`, `se_e2_r.rs` and
-   `se_e3.rs`) return early too when the model or its kernels fail to build. No
-   workflow sets the variable, so a green CI says nothing about the kernels.
-   *Planned (unit 3), in progress* on the branch `ci/visible-gpu-skips`.
+   `gpu_train.rs`, 6 in `gpu_train_cli.rs`) and 9 of the engine (6 in
+   `gpu_runtime.rs`, one each in `hybrid.rs`, `se_e2_r.rs` and `se_e3.rs`).
+   Since "tests: name the device tests that skip, and skip only without a
+   device" each names itself in the log, CI puts their number on the run's
+   page, and with a device a potential that does not build fails the engine's
+   tests, which used to skip then. *Accepted risk* for the rest: cargo still
+   counts the 117 as passed and no workflow sets the variable, since no CI
+   machine has a GPU, so a green CI says of the kernels that they compile
+   (item 12) and not that they are right. That takes a local run.
 10. **An older cuBLAS hides checks even with the variable set.** One device test
     (`grouped_network_matches_cpu_value_and_gradient`) returns before cuBLAS
     12.5, four checks of `gpu_parity.rs` then compare the same path twice, and
     `one_potential_serves_frames_of_different_sizes_in_turn` leaves out its
-    comparison of the grouped products. They say so on standard error only.
-    *Accepted risk:* the local runs use CUDA 12.8; whoever runs the tests on an
-    older one must read their output.
-11. **The suites' records do not say what they ran on.** Their lines name
-    neither the variable (the local runners set it) nor the driver and cuBLAS
-    versions. *Planned (unit 4):* the runner writes them.
-12. **No job compiles the kernels' CUDA sources.** They are compiled when a
-    program first runs, so CI cannot see a syntax error in them. The tests
-    behind the `cuda` features are compiled, not run (#55). *Planned (unit 3):*
-    a job that compiles the sources to PTX without a device.
+    comparison of the grouped products. The first names itself among the
+    skipped tests; the others say so on standard error, which cargo shows only
+    with `--nocapture` or when the test fails. *Accepted risk:* the local runs
+    use CUDA 12.8; whoever runs the tests on an older one must read their
+    output.
+11. **The suites' records did not say what they ran on.** *Closed 2026-12-21*
+    by "scripts: the local Windows build, suite and comparison tools": the
+    runner (`mlmd/scripts/local/wt_suites.sh`) sets the variable and starts its
+    record with the `OMNIMD_*` variables, the commit, the device, the driver
+    and the NVRTC and cuBLAS versions (`provenance.py`). Older records stay as
+    they are.
+12. **No job compiled the kernels' CUDA sources.** *Closed 2026-12-21* by "ci:
+    compile the CUDA kernels, run the slow CPU tests weekly, read-only tokens":
+    a job of `mlmd.yml` compiles every kernel module of `omnimd-gpu` and
+    `omnimd-native` with NVRTC, without a device, for compute capabilities 7.5,
+    8.9 and 12.0. It runs no kernel, and the other tests behind the `cuda`
+    features are still only compiled there (#55).
 13. **No test runs `omnimd-native-gpu-eval`,** the program behind the
     evaluator's timings and comparisons of builds. *Planned (unit 9):* a test
     of the program like `gpu_train_cli.rs`, with item 9's rule for a missing
@@ -549,22 +561,27 @@ Tests and CI:
     features only. No job that runs on `shawn_dev` checks the format or lints of
     `omnimd-core`, `omnimd-sim`, `omnimd-input` and the root crate, whose tests
     run in `root-tests.yml` (`rust.yml` and `rust-ubuntu-24.yml` do, for `main`
-    and `dev` only). *Planned (unit 3):* a format check, and clippy as advice.
-17. **No job runs an ignored test.** There are 31: 20 need a GPU and an operator,
-    9 are the timing probes of `costs.rs`, one is the engine's timing probe, and
-    one is the only NPT check of an interacting crystal
-    (`mlmd/engine/tests/npt.rs`, about four minutes in a release build).
-    *Planned (unit 3):* a weekly release build that runs the last. *Accepted*
-    for the other 30: 29 are run by hand on a free card, and the engine's probe
-    times the host and needs a quiet CPU.
-18. **CI does not repeat itself.** It builds in debug only, no workflow has a
-    schedule, the Rust toolchain is the current stable, `chemfiles` follows a
-    branch, and the root workspace has no committed `Cargo.lock`; so a green run
-    ages without notice. It has happened once: PyTorch was not pinned, and by
+    and `dev` only). Six files of `omnimd-core` and `omnimd-sim` do not pass
+    `cargo fmt --check`. *Planned (unit 3):* a format check, and clippy as
+    advice.
+17. **Most ignored tests run in no job.** There are 34, and CI runs five since
+    the change named in item 12: the three that compile the kernels, in
+    `mlmd.yml`, and two in the release build of `mlmd-weekly.yml`, the only NPT
+    check of an interacting crystal (`mlmd/engine/tests/npt.rs`, about four
+    minutes) and the engine's timing probe (`step_cost.rs`), the latter only so
+    that it keeps running: its times on a shared runner mean nothing.
+    *Accepted* for the other 29, which are run by hand on a free card: 20 need
+    a GPU and an operator, and 9 are the timing probes of `costs.rs`.
+18. **CI repeats itself only in part.** `mlmd-weekly.yml`, of the same change,
+    builds and tests the mlmd workspace (its default features) in release every
+    Monday, with the stable Rust of that day. The root workspace has no such
+    run: its tests build with the current stable Rust, `chemfiles` follows a
+    branch, and there is no committed `Cargo.lock`; so a green run there ages
+    without notice. It has happened once: PyTorch was not pinned, and by
     2026-12-21 its version 2.16.0 stopped the root tests from building, until
-    #59 pinned `torch` and `tch` to versions that match. *Planned (unit 3):* the
-    schedule of item 17. Locking the root workspace waits for the review of
-    PLAN's provisional decision to keep it in use.
+    #59 pinned `torch` and `tch` to versions that match. *Accepted risk* until
+    PLAN's provisional decision to keep the root workspace in use is reviewed;
+    locking it waits for that.
 
 ### Found after the audit
 
@@ -601,8 +618,8 @@ Work goes from a feature branch through a pull request and CI into
 `shawn_dev`, the repository's default branch. The request states what changed,
 how it was checked and what was not. It is merged when CI has finished on its
 final head (#48 to #54 were merged before that) and the branch is deleted.
-A green CI covers the host's side only (item 9 above), so a change to the GPU
-runtime also names its local device run.
+A green CI covers the host's side and that the kernels compile (items 9 and 12
+above), so a change to the GPU runtime also names its local device run.
 
 The repository is public: pushing any branch publishes it. Private research
 data, models and logs are never committed, which is checked before the first
