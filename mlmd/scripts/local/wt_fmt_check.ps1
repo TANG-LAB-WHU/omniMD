@@ -4,8 +4,9 @@
 param([Parameter(Mandatory = $true)][string]$Repo, [string]$ToolchainRoot = $env:OMNIMD_TOOLCHAIN_ROOT)
 if (-not $ToolchainRoot) { [Console]::Error.WriteLine('set OMNIMD_TOOLCHAIN_ROOT to the isolated toolchain'); exit 2 }
 . (Join-Path $PSScriptRoot '..\windows-env.ps1') -ToolchainRoot $ToolchainRoot *> $null
+# Still under Stop: without it a path that does not exist would leave the check to the caller's own directory.
+Set-Location -LiteralPath $Repo
 $ErrorActionPreference = 'Continue'
-Set-Location $Repo
 $check = & cargo fmt --manifest-path mlmd/Cargo.toml -p omnimd-mlmd -p omnimd-native -p omnimd-deepmd -p omnimd-ml-contract -p omnimd-gpu -- --check 2>&1
 $code = $LASTEXITCODE
 "fmt check: exit $code, $(@($check).Count) lines"

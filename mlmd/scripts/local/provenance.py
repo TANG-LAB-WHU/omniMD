@@ -5,9 +5,10 @@ libraries that the library path finds (the ones the programs would load), rustc,
 the environment variables that change what runs, and the sha256 of every program named. wt_suites.sh and
 same_numbers.py put it at the head of what they record. Nothing is timed and no CUDA context is opened.
 
-Neither the host's nor the user's name is recorded: the records may be published. Paths below the home directory
-start with ~. A thing that cannot be found out is recorded as null, not left out. Untracked files are named among the
-changes but are not in the hash of the diff.
+The records may be published, so the home directory, which holds the user's name, is written ~ however its path is
+spelled (see tidy), and the host's name is not asked for. A name that stands anywhere else, in a branch or in a
+variable's value, is not looked for. A thing that cannot be found out is recorded as null, not left out. Untracked files
+are named among the changes but are not in the hash of the diff.
 """
 import argparse
 import ctypes
@@ -18,6 +19,7 @@ import json
 import os
 import pathlib
 import platform
+import re
 import subprocess
 import sys
 
@@ -25,11 +27,19 @@ VARIABLES = ('CUDA_PATH', 'CUDA_VISIBLE_DEVICES', 'CARGO_BUILD_JOBS', 'RUSTFLAGS
 
 
 def tidy(text):
-    """`text` without the home directory (either way its separators are written)."""
-    home = str(pathlib.Path.home())
-    for form in (home, home.replace('\\', '/'), home.replace('\\', '\\\\')):
-        text = text.replace(form, '~')
-    return text
+    """`text` with ~ for the home directory, in any letter case, with any run of / and \\ between the names (JSON doubles
+    the \\) and with a drive C: also written /c, /mnt/c or /cygdrive/c. A longer last name is another directory. What
+    stands before does not matter: it may be an option, as in -L/c/..."""
+    drive, path = os.path.splitdrive(str(pathlib.Path.home()))
+    start = ''
+    if re.fullmatch('[A-Za-z]:', drive):
+        start = rf'(?:{drive}|(?:[\\/]+(?:mnt|cygdrive))?[\\/]+{drive[0]})'
+    else:
+        path = drive + path
+    names = [re.escape(name) for name in re.split(r'[\\/]+', path) if name]
+    if not names:
+        return text
+    return re.sub(start + ''.join(rf'[\\/]+{name}' for name in names) + r'(?!\w)', '~', text, flags=re.IGNORECASE)
 
 
 def output(command, env=None):
@@ -93,14 +103,14 @@ def cuda():
     nvrtc, path = library(['nvrtc64_120_0.dll'] if os.name == 'nt' else ['libnvrtc.so', 'libnvrtc.so.12'])
     major, minor = ctypes.c_int(), ctypes.c_int()
     found = nvrtc and nvrtc.nvrtcVersion(ctypes.byref(major), ctypes.byref(minor)) == 0
-    record['nvrtc'] = {'version': f'{major.value}.{minor.value}', 'library': tidy(path)} if found else None
+    record['nvrtc'] = {'version': f'{major.value}.{minor.value}', 'library': path} if found else None
 
     blas, path = library(['cublas64_12.dll'] if os.name == 'nt' else ['libcublas.so', 'libcublas.so.12'])
     parts = []
     for which in range(3):  # major, minor, patch level
         if blas and blas.cublasGetProperty(which, ctypes.byref(value)) == 0:
             parts.append(value.value)
-    record['cublas'] = {'version': '.'.join(map(str, parts)), 'library': tidy(path)} if len(parts) == 3 else None
+    record['cublas'] = {'version': '.'.join(map(str, parts)), 'library': path} if len(parts) == 3 else None
     return record
 
 
@@ -138,12 +148,13 @@ def describe(repo=None, toolchain=None, programs=None):
         'rustc': rustc(toolchain),
         'os': platform.platform(),
         'processor': processor(),
-        'environment': {name: tidy(os.environ[name]) for name in [*VARIABLES, *names] if name in os.environ},
+        'environment': {name: os.environ[name] for name in [*VARIABLES, *names] if name in os.environ},
     }
     if programs:
-        record['programs'] = {label: {'file': tidy(str(path)), 'sha256': sha256(path)}
+        record['programs'] = {label: {'file': str(path), 'sha256': sha256(path)}
                               for label, path in programs.items()}
-    return record
+    # Over the finished text, so that no field is missed.
+    return json.loads(tidy(json.dumps(record, ensure_ascii=False)))
 
 
 def main():
