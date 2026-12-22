@@ -136,7 +136,7 @@ LAMMPS loads (`pair_style deepmd`), and compress that:
 ```sh
 python mlmd/native/tools/export_deepmd.py model.native.json model.dp --min-nbor-dist 0.85
 dp convert-backend model.dp graph.pth                      # frozen, PyTorch backend
-dp convert-backend graph.pth model.pb                      # optional: TensorFlow backend
+dp convert-backend graph.pth model.pb                      # optional: TensorFlow backend, see the faults below
 dp --pt compress -i graph.pth -o graph-compress.pth        # optional, see the faults below
 ```
 
@@ -171,6 +171,10 @@ it:
   model would change there without a word;
 - `se_e2_r` with a net per pair of types: DeePMD-kit 3.1.3 has one per neighbor
   type only;
+- a zero in the `sel` of an `se_e2_r` or `se_e3` descriptor, alone or in a
+  hybrid. DeePMD-kit divides by the slots of every type there and gives NaN;
+  omniMD does not. `"sel": "auto"` sets a zero for a type that is never found
+  within the cutoff. `se_e2_a` may have one;
 - any field or value that does not read back. The exporter converts its own
   output with `convert_deepmd.py` before it writes, and the result must be the
   native model again.
@@ -205,14 +209,40 @@ with exported ones:
 - `pair_style deepmd` with a `.pth` needs `neighbor 0.0 bin`. With a skin of
   2 Å the forces were wrong by several eV/Å, for a compressed model at 0.3 Å
   already. A `.pb` is right with a skin.
-- `pair_style deepmd` with a compressed `.pth` on the CPU can be wrong for a
-  single step even so: in a run of 200 steps one atom's energy was 0.9 eV off,
-  at the step at which a neighbor stood 7e-6 Å inside the cutoff. The
-  uncompressed `.pth` and the `.pb` are right in the same state.
+- `pair_style deepmd` with a `.pth`, compressed or not, is wrong even without a
+  skin when an atom has more neighbors of one type than its `sel`: the list of
+  LAMMPS is not sorted by distance, so the neighbors kept need not be the
+  nearest. On the CPU the forces were off by 8e-4 eV/Å at step 0 for a frame
+  with 21 neighbors against a `sel` of 20, and by up to 5e-3 eV/Å in 200 steps
+  for one with 22. The `.pb` was right at every step of 200 from both frames.
+- `pair_style deepmd` with a compressed `.pth` can be wrong at single steps
+  besides, when a neighbor stands so close to the cutoff (within about 1e-5 Å)
+  that its weight rounds to zero. In a run of 200 steps one atom's energy was
+  0.9 eV off, with a neighbor 7e-6 Å inside the cutoff; in states made for the
+  test, forces were off by up to 9 eV/Å. Longer runs will meet it again. This
+  was seen on the CPU; two runs of 200 steps on a GPU did not show it, which
+  does not exclude it there. The uncompressed `.pth` was right in all these
+  states, and the `.pb` in that of the run.
+- `dp convert-backend` to `.pb` leaves out residuals of some fitting nets
+  without a message. The fitting net of the TensorFlow backend has a residual,
+  and the timestep in it, only between hidden layers of the same width; the
+  PyTorch backend and omniMD have one also where the first hidden layer is as
+  wide as the descriptor output or twice as wide, and where a later layer is
+  twice as wide as the one before. Small models of these shapes with random
+  weights were off by 3e-3 to 0.7 eV per atom, and in the forces by about as
+  much as the forces themselves. The exporter warns about such a model; its
+  `.pth` is right.
 
-For LAMMPS the uncompressed `.pb` is the choice that has none of these. It
-stores the two radii as float32 (see the top of this page), so it equals the
-`.pth` to rounding for radii such as 0.5 and 6.0, not for one such as 2.1.
+For LAMMPS the uncompressed `.pb` is the choice that has none of these, unless
+the exporter warns that the model must not be converted to `.pb`. For such a
+model only the uncompressed `.pth` is left, with `neighbor 0.0 bin` and a `sel`
+that no atom exceeds.
+
+Of a model without that warning, the `.pb` equals the `.pth` to rounding under
+two conditions. The `.pb` stores the two radii as float32 (see the top of this
+page), so they must be exact there, such as 0.5 and 6.0, not 2.1. And no atom
+may have more neighbors in all than the sum of `sel`: beyond that the two
+backends keep different neighbors, and omniMD follows the `.pth`.
 
 ### Checks
 
@@ -232,8 +262,15 @@ python $T/check_export_deepmd.py repository WORK report.json
 omnimd-native-gpu-eval model.native.json < frames.jsonl > omnimd.jsonl         # on the host
 python $T/check_export_deepmd.py model model.native.json frames.jsonl omnimd.jsonl WORK report.json --min-nbor-dist 0.85
 python $T/check_export_deepmd.py errors graph.pth score.json report.json SYSTEM...
-python $T/check_export_deepmd.py lammps graph-compress.pth frames.jsonl omnimd.jsonl INDEX WORK report.json
+python $T/check_export_deepmd.py lammps model.pb frames.jsonl omnimd.jsonl INDEX WORK report.json
+python $T/check_export_deepmd.py lammps graph-compress.pth frames.jsonl omnimd.jsonl INDEX WORK report.json --exact graph.pth
 ```
+
+`model` reports the error of the compressed model and judges it only beside that
+of a model DeePMD-kit trained and compressed (`--deepmd GRAPH.pth
+GRAPH-COMPRESS.pth`). `lammps` allows no difference from omniMD but rounding;
+for a compressed model `--exact` names the uncompressed one, and what the two
+differ by on the frame is allowed at step 0.
 
 Results of 2026-12-21 (DeePMD-kit 3.1.3, PyTorch 2.10), all in float64, the
 largest differences over all frames and components:
@@ -246,19 +283,25 @@ largest differences over all frames and components:
 | for comparison, a model DeePMD-kit trained on the same data, compressed against uncompressed | 4.5e-8 | 4.1e-6 | 3.7e-5 |
 
 `dp test` of the exported model gives, for each of the 18 systems those frames
-come from, the energy, force and virial errors that `omnimd-native-gpu-test`
-gave, to the seven digits it prints. The model DeePMD-kit trained went to the
-native format and back with every one of its 456 tensors the same, and
-evaluates to the same bits. So do the nine small models of `repository`,
-except for the last bit of the energy of one, whose two biases become one.
+come from, the energy and force errors that `omnimd-native-gpu-test` gave, and
+for the 16 of them that have virials the virial error, to the seven digits it
+prints. The model DeePMD-kit trained went to the native format and back with
+every one of its 456 tensors the same, and evaluates to the same bits. So do the
+nine small models of `repository`, except for the last bit of the energy of one,
+whose two biases become one.
 
-LAMMPS ran an 88-atom crystal for 200 steps of NVT with the exported `.pb` and
-with the uncompressed `.pth`, on the CPU and on the GPU: at every step its
-forces are DeePMD-kit's in Python to 2e-13 eV/Å, and at step 0 omniMD's to
-2e-13. The compressed `.pth` does the same on the GPU, 2.9e-7 from omniMD's
+LAMMPS ran an 88-atom crystal, in which no atom has more neighbors of a type
+than its `sel`, for 200 steps of NVT with the exported `.pb` and with the
+uncompressed `.pth`. On the CPU its energy and forces are DeePMD-kit's in Python
+at every step, and at step 0 omniMD's, to 2e-13 eV per atom and 2e-13 eV/Å. On
+the GPU its forces are DeePMD-kit's in Python at every step to 2e-13 eV/Å (the
+energy was not compared at every step), and at step 0 omniMD's to 2e-13 for the
+`.pb`; the uncompressed `.pth` was not compared with omniMD in LAMMPS there. The
+compressed `.pth` does the same as the `.pb` on the GPU, 2.9e-7 from omniMD's
 exact forces; on the CPU it fails this check at one of the 200 steps, as
-DeePMD-kit's own compressed model does in the same state (the last of the
-faults above).
+DeePMD-kit's own compressed model does in the same state (see the faults above).
+Not checked in LAMMPS: pressure and NPT, several models in one `pair_style`,
+slabs.
 
 This is agreement of two programs on one set of parameters, not a statement
 about the potential.
