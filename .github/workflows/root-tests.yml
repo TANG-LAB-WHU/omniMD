@@ -16,6 +16,35 @@ env:
   LIBTORCH_USE_PYTORCH: 1
 
 jobs:
+  fmt:
+    name: Format of the root workspace
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - run: cargo fmt --all -- --check
+
+  clippy:
+    name: Clippy of the root workspace (advisory)
+    runs-on: ubuntu-24.04
+    # Reports without blocking until the existing warnings are cleared, as in mlmd.yml.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install PyTorch (CPU)
+        # The version the pinned tch revision (omnimd-core/Cargo.toml) accepts
+        run: pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo clippy --workspace --all-targets
+
   test:
     name: Test root workspace (ubuntu-24.04)
     runs-on: ubuntu-24.04

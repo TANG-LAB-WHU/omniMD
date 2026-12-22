@@ -557,13 +557,9 @@ Tests and CI:
 15. **`download_into`'s arm for a buffer of another context runs in no test.**
     *Accepted risk:* it takes two contexts, in practice two devices; the engine
     opens one.
-16. **Lints and format.** The mlmd clippy job is advisory and lints default
-    features only. No job that runs on `shawn_dev` checks the format or lints of
-    `omnimd-core`, `omnimd-sim`, `omnimd-input` and the root crate, whose tests
-    run in `root-tests.yml` (`rust.yml` and `rust-ubuntu-24.yml` do, for `main`
-    and `dev` only). Six files of `omnimd-core` and `omnimd-sim` do not pass
-    `cargo fmt --check`. *Planned (unit 3):* a format check, and clippy as
-    advice.
+16. **Lints.** *Closed for the format:* `root-tests.yml` checks it for the root
+    workspace, as `mlmd.yml` does for mlmd. Clippy runs in both, as advice and
+    with default features only; its warnings are not cleared. *Accepted.*
 17. **Most ignored tests run in no job.** There are 34, and CI runs five since
     the change named in item 12: the three that compile the kernels, in
     `mlmd.yml`, and two in the release build of `mlmd-weekly.yml`, the only NPT

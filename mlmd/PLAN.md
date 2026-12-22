@@ -57,10 +57,10 @@ busy; units 7 and 8 need a quiet machine.
 2. 100 ps of NVE against DeePMD-kit in LAMMPS. The other half of this unit, the
    first validation of the GPU runtime on Linux with a device, was done on
    2026-12-21 ([record](validation/LINUX_CUDA_VALIDATION.md)).
-3. CI for the root crates (ROADMAP item 16): a format check and advisory
-   clippy. The rest of this unit was delivered on 2026-12-21 (items 9, 12 and
-   17): device tests that name themselves when they skip, a job that compiles
-   the CUDA sources, and a weekly release run with the ignored NPT test.
+3. Delivered on 2026-12-21: CI for the root crates, a format check and advisory
+   clippy (ROADMAP item 16); and for items 9, 12 and 17 device tests that name
+   themselves when they skip, a job that compiles the CUDA sources, and a weekly
+   release run with the ignored NPT test.
 4. Delivered on 2026-12-21: local build and comparison tools in the repository
    ([scripts/local](scripts/local/README.md)); their runner sets
    `OMNIMD_REQUIRE_GPU` and records the driver and cuBLAS versions (item 11).

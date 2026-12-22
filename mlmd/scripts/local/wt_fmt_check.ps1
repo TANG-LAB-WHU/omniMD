@@ -1,6 +1,6 @@
 # wt_fmt_check.ps1 <repo>: cargo fmt --check of the mlmd workspace's own packages in a checkout. Prints the exit code
 # and the first lines of the difference, and exits with that code. (`cargo fmt --all` would take in omnimd-core and
-# omnimd-sim, which are path dependencies and not held to this format.) Reads OMNIMD_TOOLCHAIN_ROOT.
+# omnimd-sim, path dependencies that the root workspace's own check covers in root-tests.yml.) Reads OMNIMD_TOOLCHAIN_ROOT.
 param([Parameter(Mandatory = $true)][string]$Repo, [string]$ToolchainRoot = $env:OMNIMD_TOOLCHAIN_ROOT)
 if (-not $ToolchainRoot) { [Console]::Error.WriteLine('set OMNIMD_TOOLCHAIN_ROOT to the isolated toolchain'); exit 2 }
 . (Join-Path $PSScriptRoot '..\windows-env.ps1') -ToolchainRoot $ToolchainRoot *> $null
