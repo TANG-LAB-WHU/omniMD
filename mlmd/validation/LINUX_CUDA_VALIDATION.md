@@ -1,3 +1,76 @@
+# Linux validation of the GPU runtime at `eb1bde0` (2026-12-21)
+
+The omnimd-gpu runtime (`native-gpu`) was built and tested on Linux x86_64 at
+`eb1bde05402842047c235bb88c4de78ba2401871` (shawn_dev f288a76 plus the bounds of #58). The record below this one
+covers the older `native-cuda` path at `06439f1` and is not replaced by it.
+
+The acceptance rule was written before the build. The source was an archive of the commit without line-ending
+conversion; its tree hash equals the commit's (`0438d516...`), and the test runs changed no source file.
+
+| Component | Value |
+| --- | --- |
+| Container | image `sha256:9c1be5f6...` built on `ghcr.io/deepmodeling/deepmd-kit:3.1.3_cuda129`; Ubuntu 24.04.4, glibc 2.39, WSL2 kernel 5.15.167.4 |
+| GPU / driver | RTX 4090 (sm_89) / NVIDIA 617.42 |
+| CUDA libraries | NVRTC 12.9.86 and cuBLAS 12.9.1.4 of the image, found through `LD_LIBRARY_PATH=/opt/deepmd-kit/lib` |
+| Toolchain | Rust 1.99.0, GCC 13.3.0 as the linker, `--locked` |
+| Windows side | Rust 1.99.0 (windows-gnu), CUDA 12.8 toolkit, same card and driver |
+
+No source change was needed. The CUDA libraries have to be on the loader's path; no toolkit is needed to build.
+
+## Suites, with `OMNIMD_REQUIRE_GPU=1`
+
+| Suite | Passed | Failed | Ignored | Windows |
+| --- | ---: | ---: | ---: | ---: |
+| `test --release --workspace` | 261 | 0 | 11 | 262 |
+| `test --release -p omnimd-mlmd --features native-gpu` | 106 | 0 | 2 | 106 |
+| `test --release -p omnimd-gpu -p omnimd-native --features omnimd-native/gpu` | 220 | 0 | 10 | 221 |
+| the same with `OMNIMD_DEVICE_PACK_ATOMS=0` | 220 | 0 | 10 | not recorded for this commit |
+| the same in debug | 220 | 0 | 10 | 221 |
+| `test -p omnimd-mlmd --features native-gpu`, debug | 106 | 0 | 2 | 106 |
+
+The one test missing on Linux is `public_windows_handle_denies_mutation_and_replacement`, which is
+`#[cfg(windows)]`. The ignored tests are the cost probes and long runs that Windows ignores as well. With the GPU hidden
+the device tests fail, so none of these passes is a skip.
+
+## Trained models against DeePMD-kit
+
+Four trained se_e2_a models (five types, sel 212) on 123 labelled frames of 54 to 224 atoms, converted in the container
+and compared with `DeepPot` of DeePMD-kit 3.1.3 in the same container (PyTorch, CPU, float64). Largest difference over
+all models, frames, atoms and components:
+
+| Networks | Energy (eV/atom) | Force (eV/Å) | Virial (eV) |
+| --- | ---: | ---: | ---: |
+| float64 | 1.8e-13 | 5.6e-13 | 1.1e-12 |
+| float32 | 3.4e-07 | 8.4e-06 | 1.1e-04 |
+| float64, tables | 1.8e-13 | 7.8e-11 | 3.5e-10 |
+| float32, tables | 2.9e-07 | 6.4e-06 | 5.0e-05 |
+
+The rule asked for at most 1e-11 / 1e-11 / 1e-10 in float64 and 1e-6 / 5e-5 / 5e-4 in float32; the tables were only
+reported. Three frames have more neighbors than `sel` in the cutoff; both codes keep the nearest, and they agree there too.
+
+## Linux against Windows
+
+One model, the same 123 frames, three runs of each build. Forces are summed with atomics and differ from run to run;
+energies and virials of these frames repeat.
+
+| Networks | Energy, virial | Force, within Windows | Force, Linux against Windows |
+| --- | --- | ---: | ---: |
+| float64 | same bits | 1.0e-14 eV/Å | 1.6e-14 eV/Å |
+| float32 | same bits | 1.1e-14 eV/Å | 1.0e-14 eV/Å |
+| float64, tables | energy same bits, virial within 3.5e-12 eV | 8.7e-15 eV/Å | 6.5e-13 eV/Å |
+| float32, tables | energy same bits, virial within 1.1e-9 eV | 8.9e-15 eV/Å | 3.2e-10 eV/Å |
+
+With exact networks the two builds give the same numbers. With tables they differ beyond their own spread, by far less
+than a table differs from its net. The tables are fitted on the host, and the C libraries' `tanh` differ: in 8% of a
+million arguments, by at most two units in the last place (44,104 pieces on Linux, 44,096 on Windows for the
+float64 tables). The kernels are not the cause: NVRTC 12.9 and 12.8 write the same PTX but for its version header, and
+exchanging the PTX files of the two builds changes nothing.
+
+## Not covered
+
+One Linux system, under WSL2, one GPU. No bare-metal driver, no other GPU, no ARM64, no several GPUs. The trainer ran only in
+its test suites. No timing: the CPU was loaded by another job. CI has no GPU, so a green CI run says nothing about any of this.
+
 # Linux native CUDA validation
 
 The exact integrated candidate `06439f1cf91306b4d19c570e20abaeb7e140adf6`

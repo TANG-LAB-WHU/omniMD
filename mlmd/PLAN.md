@@ -54,9 +54,9 @@ busy; units 7 and 8 need a quiet machine.
 
 1. Export of native models to DeePMD-kit checkpoints, checked in DeePMD-kit
    and LAMMPS.
-2. First validation of the GPU runtime on Linux with a device (at 06439f1 only
-   the older bounded CUDA path had run there), and 100 ps of NVE against
-   DeePMD-kit in LAMMPS.
+2. 100 ps of NVE against DeePMD-kit in LAMMPS. The other half of this unit, the
+   first validation of the GPU runtime on Linux with a device, was done on
+   2026-12-21 ([record](validation/LINUX_CUDA_VALIDATION.md)).
 3. CI for the root crates (ROADMAP item 16): a format check and advisory
    clippy. The rest of this unit was delivered on 2026-12-21 (items 9, 12 and
    17): device tests that name themselves when they skip, a job that compiles
