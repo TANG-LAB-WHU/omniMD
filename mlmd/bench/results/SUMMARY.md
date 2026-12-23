@@ -30,9 +30,12 @@ DeePMD-kit displays (three digits, every 80 steps) agree there to the printed di
 after the second eighth of the run, grow no further. They do not start at the one-frame batches. In
 seed 2 of `ch4` the displayed errors part at step 239.
 
-**Why seed 2 of `ch4` parts: the run forks, and rounding decides the branch.** Looked at in seven
-parts, each with a rule written before its runs; all of it is after the fact and none of it
-changes the table. Distances are rms over all 1,027,082 trained numbers.
+**Why seed 2 of `ch4` parts: the run forks, and a change in the 14th digit decides the branch.** Looked at in
+seven parts, each with a rule written before its runs. Two looks at files came in between under no
+rule: at the first gradients, which found item 1, and at the distances of the full runs, for
+which the search went on after its fifth rule had called it ended. All of it is after the fact and none of it
+changes the table. Distances are rms over all 1,027,082 trained numbers. "The scratch build" is
+omniMD with the prefactors of the loss rounded as DeePMD-kit does (item 1).
 
 1. *One difference between the programs was found.* DeePMD-kit 3.1.3 multiplies the
    prefactors of the loss with a NumPy float32 flag (`find_energy`, `find_force`), and with the NumPy 2.4 of its image
@@ -48,28 +51,32 @@ changes the table. Distances are rms over all 1,027,082 trained numbers.
    the frames within each step makes of omniMD against itself: both grow together, from 2.4e-12 at step 100 to 1.8e-5 at
    step 1000, and nothing new enters. Seed 1 does not amplify so: over the steps 20 to 400 a
    change grows twice there, 57,000 times in seed 2.
-4. *Near step 1000 the run forks.* Changes that are small enough die out: another order of the frames
+4. *Near step 1000 the run forks.* Changes that are small enough stay small: another order of the frames
    ends within 0.02%, and DeePMD-kit's own repeat of the run within 0.003%. Larger ones go on to
    another end. The scratch build started from numbers changed once by a relative 1e-14, four draws:
-   all four end 11 to 14% from the unchanged run, and within 0.5% of DeePMD-kit. Of two draws of
+   all four end 11 to 14% from the unchanged run and within 0.5% of DeePMD-kit's errors, their
+   parameters 7e-6 to 1.5e-4 from DeePMD-kit's, the unchanged run's 1.1e-3. Of two draws of
    1e-15 one stays (0.02%) and one goes over (14 and 12%).
 
 So a change in the 14th digit moves that build in seed 2 as far as it was from DeePMD-kit, and to
-DeePMD-kit's end. By the rule of the last part the miss is **explained**; the parts before it ended
+DeePMD-kit's end. omniMD as it is (float64 prefactors) is kept from it by the prefactors: from the exact start it ends
+-2.9 and -1.9% away, whatever the rounding, and a change of 1e-12, about what the
+prefactors make by step 20, moves its end by 12 and 9%. By the rule of the last part the miss is **explained**; the parts before it ended
 "not explained", "not confirmed", "amplification, no defect shown", "not explained" and "open", part
 five having no criterion. The verdict of `ch4` stays: its rule asked for 1% in all four seeds.
 
-omniMD's prefactors were left in float64: the difference is far below what a seed or
+omniMD's prefactors were left in float64 (decided by the assistant, awaiting the maintainer's review): the difference is far below what a seed or
 the order of the frames does, and float64 is what the input says.
 
 **What this shows.** The training step for batches of several frames of one system, for frames without a
 cell and for runs over several systems is DeePMD-kit's by the criterion. For nets per pair of types
-three full runs agree, and the fourth differs by what its own rounding does. No defect of
+three full runs agree, and the fourth differs by no more than a change in the 14th digit makes once the prefactors are the same. No defect of
 omniMD was found.
 
 **Not shown.** DeePMD-kit draws every batch from one system; omniMD's own runs mix the
 systems within a batch, which has no counterpart to replay. No virial term, no float32
-networks. The judged replays of water and of both cases here used the 1e-12 start. Where the 1e-4 of
+networks. The judged replays of water and of both cases here used the 1e-12 start. The changes of 1e-14 were
+made in the scratch build only, not in omniMD as it is. Where the 1e-4 of
 `nopbc` come from was not looked at.
 
 `bench/deepmd_replay.py` gained the batches; its test (`bench/test_deepmd_replay.py`, in CI, no device)

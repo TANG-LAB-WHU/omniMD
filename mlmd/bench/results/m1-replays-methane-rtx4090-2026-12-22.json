@@ -2,7 +2,7 @@
  "date": "2026-12-22",
  "device": "RTX 4090, shared with other work: no speed measured",
  "what": "replays in omniMD of the four DeePMD-kit runs of ch4 and of nopbc of M1, and why seed 2 of ch4 parts",
- "decision": "asked for by the maintainer on 2026-12-22; the verdict of M1, missed, is not changed by it",
+ "decision": "the replays were asked for by the maintainer on 2026-12-22; the diagnosis of ch4 seed 2 and leaving the loss prefactors in float64 are decisions taken by the assistant under the instruction of 2026-12-21 to decide autonomously, awaiting review. The verdict of M1, missed, is not changed by any of it",
  "builds": {
   "omnimd": "06cf919",
   "trainer_sha256": "78c2d327e46bf9af47101d32967b4f9b39f43f3575a1799a97c136d539326173",
@@ -2183,6 +2183,20 @@
     0.05935878818041096
    ]
   },
+  "distances_of_part_seven": {
+   "what": "rms distance of all trained numbers from the judged DeePMD-kit run of seed 2 at step 10,000",
+   "A": 0.00012597657440898395,
+   "A64": 0.00012598524318459226,
+   "C": 0.00012605892727430247,
+   "B": 0.0011571311010810166,
+   "F32": 0.0010774757362806088,
+   "kick1e-14-1": 6.9337605526975075e-06,
+   "kick1e-14-2": 0.00014381038968834585,
+   "kick1e-14-3": 0.00015223639521173366,
+   "kick1e-14-4": 0.00011333267466008368,
+   "kick1e-15-1": 0.0010780185619359453,
+   "kick1e-15-2": 7.253972373665532e-06
+  },
   "numpy_of_the_deepmd_kit_image": "2.4.3",
   "scratch_build": {
    "change": [
@@ -2213,7 +2227,7 @@
   "replay-methane/deepmd_replay.py": "1148a3053708f58f0fc1c7f4bcf23832248de62cc2e5ae8a046b1d3625eb36d2",
   "replay-methane/drive.sh": "9090b89d8723ba39e8b764b225e289d6e7ef0b4c2844b09478e66207843bd176",
   "replay-methane/judge.py": "2d74b1cbab6f965c7786717f888757a1239b92c81d12d20db963b6035b4185a7",
-  "replay-methane/make_record.py": "8b219541b4ff2ad45da88be006f0d803180c5a1d235702fe3f5c073ec89eff09",
+  "replay-methane/make_record.py": "cc38fb37c1daabd1debf08e23bc5fa9fcd41532ed6ea8557950cf57764816638",
   "replay-methane/result.json": "b951f94c643a26c1fa43d70f39f89743fdfb369b8e860541a7c5670aa881b804",
   "replay-methane/rule.txt": "960f21a5f22beff1e48b48514531d299070d4a591eb1054386fb958aed379ac9",
   "replay-methane/run.py": "6f7f6ce2589884d838b9ccec682c874e47507d43bde90a34cf3456b4e2f7110f",
@@ -2233,6 +2247,8 @@
   "ch4-seed2-diagnosis/diag7.py": "2f2e35f17f73ddbd2c0c36c2b31f120dbc5269943f3f48b7ed3eb455489305f6",
   "ch4-seed2-diagnosis/distances.json": "e0076d04004344fa5fd854488b267e3461680530a0d1ba5aff7a896247783fc7",
   "ch4-seed2-diagnosis/distances.py": "263d2e1040a5e5c95f51ae4d315477b41dbbcb1f09fd33a4b825405d34857080",
+  "ch4-seed2-diagnosis/distances7.json": "978e9bd5b9bc69f884c9dd06911225e029280b24d59cbbf3d6d0050b0e6b2793",
+  "ch4-seed2-diagnosis/distances7.py": "5e31a5adfb14ab73b14218b699a17bb438b01f4223886f43ac17c79159537a64",
   "ch4-seed2-diagnosis/find_flag.log": "afdb9c3188c6bd5f59f920640fcd9192261d04ec3f63de8c030d8e489ae95113",
   "ch4-seed2-diagnosis/find_flag.py": "4beeea3244218dde92d32917dc5510b4a04f7e91152087271031a5f06a23002a",
   "ch4-seed2-diagnosis/grad_look.py": "7714954b8ee1b2ea75af1984515053febc6e16610ed1815ddfead6a6363a67ae",
