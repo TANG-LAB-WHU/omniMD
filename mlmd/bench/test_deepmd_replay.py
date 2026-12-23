@@ -13,12 +13,11 @@ import contextlib
 import io
 import json
 import math
-import re
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
-from unittest import mock
 
 import numpy as np
 
@@ -173,7 +172,7 @@ class Replay(unittest.TestCase):
         """The largest distance of a trained number from the run's, over how far the run moved it."""
         out = self.work / f'out-{len(list(self.work.glob("out-*")))}'
         command = ['deepmd_replay.py', run, self.work / 'data.jsonl', self.work / 'initial.json', self.work, out, '--share-card', *more]
-        with mock.patch.object(replay.subprocess, 'Popen', Trainer), mock.patch.object(sys, 'argv', [str(c) for c in command]), \
+        with unittest.mock.patch.object(replay.subprocess, 'Popen', Trainer), unittest.mock.patch.object(sys, 'argv', [str(c) for c in command]), \
                 contextlib.redirect_stdout(io.StringIO()):
             replay.main()
         parts = json.loads((out / 'replay.json').read_text(encoding='utf-8'))['parameters'].values()
