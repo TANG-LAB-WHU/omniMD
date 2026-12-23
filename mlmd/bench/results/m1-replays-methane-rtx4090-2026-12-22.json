@@ -1805,6 +1805,385 @@
     }
    }
   },
+  "part_6": {
+   "rule": [
+    "Sixth part. Written 2026-12-22 22:29:35 -0600, before its runs. rule5.txt said the diagnosis ends with part five; it goes on because a review and a look at files that",
+    "existed (distances.py, distances.json) contradict what was about to be written, \"after equal prefactors only rounding is left\":",
+    "- at step 400 omniMD with float32 prefactors is 2.6e-10 (rms of all trained numbers) from DeePMD-kit's short run D1, omniMD with float64 prefactors 2.7e-7;",
+    "- at step 2000 the first is 8.7e-4 from the judged DeePMD-kit run, the second 1.5e-4, while other rounding alone (C over A) makes 1.3e-6.",
+    "So something else enters after step 400, or the judged DeePMD-kit run is not what D1 is, or DeePMD-kit does not repeat itself. Nobody has repeated a DeePMD-kit run over the full length.",
+    "",
+    "RUNS, seed 2: D3, the judged DeePMD-kit run once more, its input unchanged but for save_freq 100 and max_ckpt_keep (10,000 steps, same recorded frames or it does not count).",
+    "X32 and X64, omniMD from the exact start over 1,400 steps, with float32 and float64 prefactors, snapshots every 100. X32C, as X32 with the frames of every step in another order.",
+    "READING (rms of all trained numbers; final errors by dp test's converted model as before):",
+    "(a) D3 against the judged run at steps 2000 to 10,000: if it is above 1e-5 (ten times what C makes), DeePMD-kit does not repeat its own run of seed 2, and if its final errors are beyond 1 % too,",
+    "    no replay can meet the criterion for this seed: the parting is explained by that.",
+    "(b) else, D3 against X32 every 100 steps shows where they part. If the ratio to X32C over X32 jumps by more than 30 from one snapshot to the next, a difference of the programs enters there, to be looked for;",
+    "    until it is found the text says: a second difference exists, not found.",
+    "(c) else: open, said so."
+   ],
+   "result": {
+    "D3 over judged": {
+     "2000": 8.836010415777407e-08,
+     "4000": 8.721968723425276e-08,
+     "6000": 8.708436521501479e-08,
+     "8000": 8.707367743644955e-08,
+     "10000": 8.70716290561225e-08
+    },
+    "D3 over D1": {
+     "100": 1.160969504105269e-16,
+     "200": 3.207854791726231e-16,
+     "300": 1.6011319813386478e-13,
+     "400": 5.101355922586922e-13
+    },
+    "steps": [
+     100,
+     200,
+     300,
+     400,
+     500,
+     600,
+     700,
+     800,
+     900,
+     1000,
+     1100,
+     1200,
+     1300,
+     1400
+    ],
+    "D3-X32": [
+     2.355495397825518e-12,
+     6.394532791056643e-12,
+     9.107765709386395e-11,
+     2.9056309752516363e-10,
+     1.0256321342764947e-09,
+     1.5716732615254853e-09,
+     1.0878558093230988e-09,
+     1.765797437671022e-09,
+     9.541478533259537e-07,
+     1.8484982865017958e-05,
+     2.5978285121202203e-05,
+     0.00010439733914873508,
+     0.00023946662821748915,
+     0.0003762888867895455
+    ],
+    "D3-X64": [
+     4.4178418701045853e-10,
+     1.220799425771865e-09,
+     8.403172563818964e-08,
+     2.6624406008931114e-07,
+     9.378681250352197e-07,
+     1.4558017382750852e-06,
+     9.820693345641729e-07,
+     1.487090641423162e-06,
+     0.00010573396722779293,
+     0.00020518170521952882,
+     0.00025346423962069336,
+     0.000322050915824431,
+     0.0002767096075020672,
+     0.00025474850377595585
+    ],
+    "X32-X32C": [
+     1.3694772707994546e-13,
+     3.718997115797944e-13,
+     4.91201626013937e-12,
+     1.5665220610332432e-11,
+     5.5293189511613835e-11,
+     8.473622286274995e-11,
+     5.865136124058026e-11,
+     9.52009105404854e-11,
+     5.182513855233414e-08,
+     1.2293526198476947e-06,
+     1.112532300486286e-06,
+     2.0942859982427192e-06,
+     2.7932017693095306e-06,
+     3.0371522817050485e-06
+    ],
+    "X32-X64": [
+     4.4413763175401004e-10,
+     1.2271725867152624e-09,
+     8.394148573923852e-08,
+     2.659538491156578e-07,
+     9.368426295796263e-07,
+     1.4542360374024823e-06,
+     9.8099410799255e-07,
+     1.4853963866708154e-06,
+     0.00010504316889115675,
+     0.00019671513294490327,
+     0.0002508574267340408,
+     0.0004054695231051872,
+     0.0004934488097815645,
+     0.0005980642536851788
+    ],
+    "final errors, D3 over judged, both DeePMD-kit": {
+     "energy_rmse_per_atom": 2.07881381297792e-05,
+     "force_rmse": 1.4177214662014492e-05
+    }
+   }
+  },
+  "part_7": {
+   "rule": [
+    "Seventh part. Written 2026-12-22 22:45:59 -0600, after result6.json, before its runs.",
+    "SIXTH PART BY ITS RULE: (a) no: DeePMD-kit repeats its run of seed 2 (8.7e-8 rms at the end, final errors within 2.1e-5). (b) no jump: D3-X32 over X32-X32C is 15 to 19 from step 100 to",
+    "1000, then 24, 49, 86, 127; no factor of 30 from one snapshot to the next. So (c), open. What it shows: from step 100 to 1000 the difference between DeePMD-kit and omniMD with equal",
+    "prefactors grows by the same factors as rounding does within omniMD, so nothing enters in that stretch; it starts about 17 times larger and at step 1000 is 1.8e-5 against 1.2e-6.",
+    "After that the larger one grows and the smaller does not. The kick of part three (1e-4 at step 1000) also went on growing, within omniMD.",
+    "GUESS: a difference of about 1e-5 at step 1000 is past what the run damps; then two runs of omniMD that far apart there end as far apart as DeePMD-kit and omniMD do.",
+    "TEST: omniMD with float32 prefactors (F32), seed 2, 10,000 steps, every trained number of the exact start changed once by a relative normal 1e-14 (four draws) and 1e-15 (two draws), against F32 unchanged.",
+    "READING, on the four draws of 1e-14: comparable if the rms distance at step 1000 is within a factor 10 of 1.8e-5 for at least three.",
+    "Explained if they are comparable and at least two of the four end beyond 1 % in one of the two errors. Then DeePMD-kit and omniMD differ in seed 2 by no more than omniMD does from itself after a change in the 14th digit.",
+    "Not explained if none ends beyond 1 %. Anything else: open. All six are reported. No further part on this seed after this one, and the verdict of ch4 stays \"not the same by the criterion\"."
+   ],
+   "result": {
+    "f32-kick1e-14-1": {
+     "over_F32": {
+      "energy_rmse_per_atom": -0.13728200682241554,
+      "force_rmse": -0.11549533502446085
+     },
+     "over_DeePMD-kit": {
+      "energy_rmse_per_atom": -0.001678387376013779,
+      "force_rmse": -0.0011417501835715438
+     },
+     "rms_distance_from_F32": {
+      "1000": 1.6665177644349704e-05,
+      "2000": 0.0008673954903749079,
+      "4000": 0.0010688209257407708,
+      "10000": 0.0010780722115075517
+     }
+    },
+    "f32-kick1e-14-2": {
+     "over_F32": {
+      "energy_rmse_per_atom": -0.13793234017450362,
+      "force_rmse": -0.11492103066717785
+     },
+     "over_DeePMD-kit": {
+      "energy_rmse_per_atom": -0.002430941334472858,
+      "force_rmse": -0.000493196628239656
+     },
+     "rms_distance_from_F32": {
+      "1000": 2.987189117474516e-05,
+      "2000": 0.0009818968432335662,
+      "4000": 0.0011650749585289787,
+      "10000": 0.001173741265741064
+     }
+    },
+    "f32-kick1e-14-3": {
+     "over_F32": {
+      "energy_rmse_per_atom": -0.13199737783775067,
+      "force_rmse": -0.1113416240543228
+     },
+     "over_DeePMD-kit": {
+      "energy_rmse_per_atom": 0.004436889425688539,
+      "force_rmse": 0.0035489751841573103
+     },
+     "rms_distance_from_F32": {
+      "1000": 9.893380674450819e-05,
+      "2000": 0.0009758819278614014,
+      "4000": 0.0011785646984870065,
+      "10000": 0.0011879299493683627
+     }
+    },
+    "f32-kick1e-14-4": {
+     "over_F32": {
+      "energy_rmse_per_atom": -0.13820001413528538,
+      "force_rmse": -0.11578561700349743
+     },
+     "over_DeePMD-kit": {
+      "energy_rmse_per_atom": -0.0027406887864772633,
+      "force_rmse": -0.001469561399289443
+     },
+     "rms_distance_from_F32": {
+      "1000": 5.954995509714907e-05,
+      "2000": 0.0009531252088036117,
+      "4000": 0.0011530588277051145,
+      "10000": 0.001162279175578302
+     }
+    },
+    "f32-kick1e-15-1": {
+     "over_F32": {
+      "energy_rmse_per_atom": -0.0001626368460738714,
+      "force_rmse": -0.00014263143590353966
+     },
+     "over_DeePMD-kit": {
+      "energy_rmse_per_atom": 0.15699366031430118,
+      "force_rmse": 0.12912437975396363
+     },
+     "rms_distance_from_F32": {
+      "1000": 5.338585390677364e-07,
+      "2000": 2.3610823056958844e-06,
+      "4000": 2.3061764988792885e-06,
+      "10000": 2.303912196097263e-06
+     }
+    },
+    "f32-kick1e-15-2": {
+     "over_F32": {
+      "energy_rmse_per_atom": -0.13735230554597955,
+      "force_rmse": -0.11554433243433215
+     },
+     "over_DeePMD-kit": {
+      "energy_rmse_per_atom": -0.0017597357837539906,
+      "force_rmse": -0.0011970822456935926
+     },
+     "rms_distance_from_F32": {
+      "1000": 1.667297112194558e-05,
+      "2000": 0.0008675561276893118,
+      "4000": 0.0010689191352527263,
+      "10000": 0.0010781678666254204
+     }
+    },
+    "comparable_at_step_1000": 4,
+    "beyond_1_percent": 4,
+    "reading": "explained"
+   }
+  },
+  "distances_of_the_full_runs": {
+   "steps": [
+    1000,
+    2000,
+    3000,
+    4000,
+    5000,
+    6000,
+    7000,
+    8000,
+    9000,
+    10000
+   ],
+   "A-A64": [
+    2.594220279604904e-07,
+    3.50498149591776e-07,
+    3.1738023521982226e-07,
+    3.1275302963318e-07,
+    3.1183925740606164e-07,
+    3.116286488083202e-07,
+    3.1156553464414894e-07,
+    3.115429483735476e-07,
+    3.1153248373095247e-07,
+    3.115271166712256e-07
+   ],
+   "A-C": [
+    1.0102661076817934e-06,
+    1.2864531036052924e-06,
+    1.1717595991922697e-06,
+    1.1562437105283224e-06,
+    1.1532049204112572e-06,
+    1.1525057796609905e-06,
+    1.1522955313794788e-06,
+    1.1522205335982117e-06,
+    1.1521857935205536e-06,
+    1.152167962882223e-06
+   ],
+   "A-B": [
+    0.00010069722355817314,
+    0.0010040412454643838,
+    0.0011466343630365339,
+    0.0011743416967692365,
+    0.0011805043587757834,
+    0.001181881958792413,
+    0.001182293821084048,
+    0.0011824439488209843,
+    0.0011825129732210616,
+    0.0011825490508210934
+   ],
+   "A-F32": [
+    0.0001981515394619897,
+    0.0009508831510239303,
+    0.0010865513183573867,
+    0.001113128900318529,
+    0.0011190010530158234,
+    0.0011203049579298116,
+    0.00112069773421279,
+    0.001120840408150878,
+    0.0011209061140692908,
+    0.0011209401084642217
+   ],
+   "DeePMD-kit-A": [
+    null,
+    0.0001548914830538278,
+    null,
+    0.00012690113125798412,
+    null,
+    0.00012605189985936133,
+    null,
+    0.00012598844657273037,
+    null,
+    0.00012597657440898395
+   ],
+   "DeePMD-kit-F32": [
+    null,
+    0.0008657071500686826,
+    null,
+    0.0010681786827146616,
+    null,
+    0.001076719118624356,
+    null,
+    0.0010773568633587324,
+    null,
+    0.0010774757362806088
+   ],
+   "DeePMD-kit-B": [
+    null,
+    0.0009473426833938558,
+    null,
+    0.0011478136639386253,
+    null,
+    0.0011563728660703508,
+    null,
+    0.0011570115731205767,
+    null,
+    0.0011571311010810166
+   ],
+   "step force error A64 over A": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    9.837223463593503e-07,
+    0.0,
+    9.91375037173725e-07,
+    1.8836222808182868e-06,
+    0.000303722870698131
+   ],
+   "step force error C over A": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    9.837223463593503e-07,
+    1.139287981732906e-07,
+    9.91375037173725e-07,
+    4.709055702489806e-06,
+    0.0011886962701674886
+   ],
+   "step force error B over A": [
+    4.647658671252941e-07,
+    4.934937780642912e-07,
+    1.4862714959873458e-05,
+    2.4593459422850295e-05,
+    1.665917004001205e-05,
+    0.001290719732299328,
+    6.471155734733003e-05,
+    8.251087467536777e-05,
+    0.007672935361617839,
+    0.032522981929121064
+   ],
+   "step force error F32 over A": [
+    4.647658671252941e-07,
+    5.169885006761632e-07,
+    0.0001548199474974421,
+    0.00025502348140715725,
+    0.00017870746043069374,
+    0.013072931763328466,
+    0.0012263635156517516,
+    0.001432792795533766,
+    0.059443074749789826,
+    0.05935878818041096
+   ]
+  },
+  "numpy_of_the_deepmd_kit_image": "2.4.3",
   "scratch_build": {
    "change": [
     "diff --git a/mlmd/native/src/bin/omnimd-native-gpu-train.rs b/mlmd/native/src/bin/omnimd-native-gpu-train.rs",
@@ -1834,11 +2213,12 @@
   "replay-methane/deepmd_replay.py": "1148a3053708f58f0fc1c7f4bcf23832248de62cc2e5ae8a046b1d3625eb36d2",
   "replay-methane/drive.sh": "9090b89d8723ba39e8b764b225e289d6e7ef0b4c2844b09478e66207843bd176",
   "replay-methane/judge.py": "2d74b1cbab6f965c7786717f888757a1239b92c81d12d20db963b6035b4185a7",
-  "replay-methane/make_record.py": "7f36d1448eb6231194dca647d34d3e7d42a14b8a4d3cc8e0198ce95fa43e9c00",
+  "replay-methane/make_record.py": "8b219541b4ff2ad45da88be006f0d803180c5a1d235702fe3f5c073ec89eff09",
   "replay-methane/result.json": "b951f94c643a26c1fa43d70f39f89743fdfb369b8e860541a7c5670aa881b804",
   "replay-methane/rule.txt": "960f21a5f22beff1e48b48514531d299070d4a591eb1054386fb958aed379ac9",
   "replay-methane/run.py": "6f7f6ce2589884d838b9ccec682c874e47507d43bde90a34cf3456b4e2f7110f",
   "replay-methane/test_deepmd_replay.py": "1150f71199ac16edafbc10dfa73121a9b15d3b777934b3b8059b78ab12ec6ea7",
+  "ch4-seed2-diagnosis/adam_probe.log": "1cd68f8d7f0f49cc08c9afe487a96e4f5a9b703256af815e1116f694c9e3d8b9",
   "ch4-seed2-diagnosis/adam_probe.py": "f1ee74fd5d23dabe351178917273ddb4fd7526ca54f8b9cb3deaf2729014c302",
   "ch4-seed2-diagnosis/compare.first.py": "c8d938a8df3bf0e7def0543d0ffcc8cf63dbc4c37969afd7943e5e3553975139",
   "ch4-seed2-diagnosis/compare.py": "c0cb61d43b84d310f675c3152338f89dd86e48c4b170b578f11c44a8d0378dfd",
@@ -1849,19 +2229,31 @@
   "ch4-seed2-diagnosis/diag3.py": "5c02ab2c6352207489d55f8aac1c13e916d9a4eba093974ce21d61dd3f0c3b97",
   "ch4-seed2-diagnosis/diag4.py": "d86f2b451c11615a17d6db00c44d9cd63000452c2288f7ad455682028d36cf22",
   "ch4-seed2-diagnosis/diag5.py": "40ee99efdf1a721572d18335c80e86e95a15302d60990983c9a9875dba7b55eb",
+  "ch4-seed2-diagnosis/diag6.py": "73cddad5c32d9d8051bffb2d56c5dda7f36f2c91c1d56948f815eccb429eddbc",
+  "ch4-seed2-diagnosis/diag7.py": "2f2e35f17f73ddbd2c0c36c2b31f120dbc5269943f3f48b7ed3eb455489305f6",
+  "ch4-seed2-diagnosis/distances.json": "e0076d04004344fa5fd854488b267e3461680530a0d1ba5aff7a896247783fc7",
+  "ch4-seed2-diagnosis/distances.py": "263d2e1040a5e5c95f51ae4d315477b41dbbcb1f09fd33a4b825405d34857080",
+  "ch4-seed2-diagnosis/find_flag.log": "afdb9c3188c6bd5f59f920640fcd9192261d04ec3f63de8c030d8e489ae95113",
   "ch4-seed2-diagnosis/find_flag.py": "4beeea3244218dde92d32917dc5510b4a04f7e91152087271031a5f06a23002a",
   "ch4-seed2-diagnosis/grad_look.py": "7714954b8ee1b2ea75af1984515053febc6e16610ed1815ddfead6a6363a67ae",
+  "ch4-seed2-diagnosis/lr_probe.log": "529d3728db16873a156d3965823e3cdcf14a15a86ec95d5c6c90da185840780c",
   "ch4-seed2-diagnosis/lr_probe.py": "b9f5c641261a7e4026e916266aca5b92247abad06da3ef2287b9b121fdb01571",
+  "ch4-seed2-diagnosis/numpy_version.log": "e4cf0f13257be2accc4bcb9613548624c13b7f1857229ed43e967fce34171b9a",
   "ch4-seed2-diagnosis/result.json": "938c2839863ed43329ceef76f06077ec13b2c64f9768251fceaed023c6653848",
   "ch4-seed2-diagnosis/result2.json": "063662fa42d4a2db2edc6ab76a6429cd8b4e76f083bed19ab248428e2077873c",
   "ch4-seed2-diagnosis/result3.json": "b1d8e870c5dae39ec65d126e9e9f2f5ab3e6d232b81fa45e8ccd6af364432ce1",
   "ch4-seed2-diagnosis/result4.json": "bd5397cc05d2c402c748ef109ccceefce95ac00814a5a7e2cc8be213a86d2f65",
   "ch4-seed2-diagnosis/result5.json": "4a2b8a4d6767911e99a82419282964dfdac70f362e93a66981843e3e80c87544",
+  "ch4-seed2-diagnosis/result6.json": "064c6fe5ed61bc81f50344e10b9735b1811b517dec33ff7b93c399d84bae17d8",
+  "ch4-seed2-diagnosis/result7.json": "3e874a17ac086fc124133711c9a0ba476f5f758aa52ba0910dd1236218ee9178",
   "ch4-seed2-diagnosis/rule.txt": "f4ccceb6e3f6ac54ac471d60b7c7cb1d7aab99cc23017ffdc81032de25a6546f",
   "ch4-seed2-diagnosis/rule2.txt": "79df490a1963e2da50db55a9d89c3454912732d25cb0c5b537d9e8f8433cccb0",
   "ch4-seed2-diagnosis/rule3.txt": "631baf00451fa137c79609872f7b2c9cf51915d7915a7dc3e6f20db58c3df7a4",
   "ch4-seed2-diagnosis/rule4.txt": "dbb745d2a9fcbf6012adacc820b274938d72127949e952d5d1e956d8278cebb5",
   "ch4-seed2-diagnosis/rule5.txt": "605f3a656898aed8aabaa7d2ac65d917b94e988d9808acc3d5d28f3b36045665",
+  "ch4-seed2-diagnosis/rule6.txt": "b0e82bd4b8d745230be97d4a48dcb4876cb3139f22d894a5e7b7c62326299f94",
+  "ch4-seed2-diagnosis/rule7.txt": "288f3831817a357c6acb7b112a4ec599dc7a7a5eb6b257e13228868a81ae06f0",
+  "ch4-seed2-diagnosis/weights_f32.diff": "9b213ecfa0fa1a48acb965d2e9a5ab87f89d7619ff460f270af4c37e606c2de1",
   "ch4-seed2-diagnosis/weights_f32.patch.txt": "72e3c46f8067c2878d654bd969a8d6c0487b2b9c128d0a3063a67c7b4fb7c8f7"
  }
 }

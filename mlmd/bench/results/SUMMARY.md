@@ -25,46 +25,57 @@ Relative difference of the final errors, omniMD's replay over the DeePMD-kit run
 
 About 100 steps of every `nopbc` run have one frame instead of four (the last
 batch of a system); they were replayed as that frame four times. The errors
-DeePMD-kit displays (three digits, every 80 steps) differ there by at most 9 units of
-the last digit; the differences come and go and do not grow along the run.
+DeePMD-kit displays (three digits, every 80 steps) agree there to the printed digits for the first
+1,300 steps or more; then differences of up to 9 units of the last digit appear in all four seeds and,
+after the second eighth of the run, grow no further. They do not start at the one-frame batches. In
+seed 2 of `ch4` the displayed errors part at step 239.
 
-**Why seed 2 of `ch4` parts.** Looked at in five steps, each written down before it ran; all
-of it is after the fact and none of it changes the table.
+**Why seed 2 of `ch4` parts: the run forks, and rounding decides the branch.** Looked at in seven
+parts, each with a rule written before its runs; all of it is after the fact and none of it
+changes the table. Distances are rms over all 1,027,082 trained numbers.
 
-1. The run amplifies small differences. omniMD against itself, with every trained number
-   changed once by a relative 1e-12, ends 12% (energy) and 9% (force) apart in seed 2.
-   From step 20 to step 400 a change grows 57,000 times in seed 2 and twice in seed 1.
-2. The replay's own recipe brought a difference in. The initial model was saved after a step at a learning
-   rate of 1e-12, and Adam's first step moves every number by the learning rate.
-   That shift alone, omniMD against omniMD, makes 13 and 14%. The recipe now uses
-   1e-30. From the exact start seeds 1, 3 and 4 end within 1.6e-8 of DeePMD-kit,
-   seed 2 at -2.9 and -1.9%: still outside.
-3. The programs differ in one place. DeePMD-kit 3.1.3 multiplies the
-   prefactors of the loss with a NumPy float32 flag (`find_energy`, `find_force`), and under NumPy 2 the
-   product is float32; omniMD keeps float64. At the first step that is 2.2e-8 of the energy
+1. *One difference between the programs was found.* DeePMD-kit 3.1.3 multiplies the
+   prefactors of the loss with a NumPy float32 flag (`find_energy`, `find_force`), and with the NumPy 2.4 of its image
+   the product is float32; omniMD keeps float64. At the first step that is 2.2e-8 of the energy
    term. A scratch build of omniMD that rounds the same way gives DeePMD-kit's
-   first gradient, 1,027,082 numbers, to 4e-16 and 7e-16 (rms over rms, seeds 1 and 2),
-   and its parameters after 400 steps to 2e-16 in seed 1 and 2.6e-10 in seed 2,
-   where a change of 1e-14 makes 4.7e-10 of omniMD against itself.
-4. Over the full 10,000 steps that build still ends 16 and 13% from DeePMD-kit in seed 2.
-   By the rule of that step the parting is **not fully explained**: up to step
-   400 nothing but rounding is left, but no run shows how the rest of the way adds up.
+   first gradient to 4e-16 and 7e-16 (rms over rms, seeds 1 and 2),
+   and its parameters after 400 steps to 2e-16 in seed 1 and 2.6e-10 in seed 2.
+2. *The replay's recipe brought another in.* The initial model was saved after a step at a learning
+   rate of 1e-12, and Adam's first step moves every number by the learning rate. The recipe now uses
+   1e-30. From that exact start seeds 1, 3 and 4 end within 1.6e-8 of DeePMD-kit, seed 2 at
+   -2.9% (energy) and -1.9% (force), and with the prefactors rounded too at +16 and +13%: still outside.
+3. *Seed 2 amplifies.* Up to step 1000 the distance of that build from DeePMD-kit stays 15 to 19 times what another order of
+   the frames within each step makes of omniMD against itself: both grow together, from 2.4e-12 at step 100 to 1.8e-5 at
+   step 1000, and nothing new enters. Seed 1 does not amplify so: over the steps 20 to 400 a
+   change grows twice there, 57,000 times in seed 2.
+4. *Near step 1000 the run forks.* Changes that are small enough die out: another order of the frames
+   ends within 0.02%, and DeePMD-kit's own repeat of the run within 0.003%. Larger ones go on to
+   another end. The scratch build started from numbers changed once by a relative 1e-14, four draws:
+   all four end 11 to 14% from the unchanged run, and within 0.5% of DeePMD-kit. Of two draws of
+   1e-15 one stays (0.02%) and one goes over (14 and 12%).
+
+So a change in the 14th digit moves that build in seed 2 as far as it was from DeePMD-kit, and to
+DeePMD-kit's end. By the rule of the last part the miss is **explained**; the parts before it ended
+"not explained", "not confirmed", "amplification, no defect shown", "not explained" and "open", part
+five having no criterion. The verdict of `ch4` stays: its rule asked for 1% in all four seeds.
 
 omniMD's prefactors were left in float64: the difference is far below what a seed or
 the order of the frames does, and float64 is what the input says.
 
-**What this shows.** Several frames a step, frames without a cell and several systems in
-one run are trained as DeePMD-kit does. For nets per pair of types three full runs, and the
-first gradient in the two seeds looked at, agree. No defect of omniMD was found, and seed 2 of `ch4`
-cannot meet a criterion of 1% on its final errors that omniMD does not meet against itself.
+**What this shows.** The training step for batches of several frames of one system, for frames without a
+cell and for runs over several systems is DeePMD-kit's by the criterion. For nets per pair of types
+three full runs agree, and the fourth differs by what its own rounding does. No defect of
+omniMD was found.
 
 **Not shown.** DeePMD-kit draws every batch from one system; omniMD's own runs mix the
 systems within a batch, which has no counterpart to replay. No virial term, no float32
-networks. The replays of water and those above used the 1e-12 start; the ones that agree do so with it.
+networks. The judged replays of water and of both cases here used the 1e-12 start. Where the 1e-4 of
+`nopbc` come from was not looked at.
 
 `bench/deepmd_replay.py` gained the batches; its test (`bench/test_deepmd_replay.py`, in CI, no device)
 replays a stand-in for the trainer and must see a wrong order, two steps exchanged and one short batch
-filled wrongly. The rules, all numbers and the hashes are in
+filled wrongly. A record of another run is now taken only when the settings its order follows from agree;
+with validation data `disp_freq` is one of them, which the first try of part one ran into. The rules, all numbers and the hashes are in
 `m1-replays-methane-rtx4090-2026-12-22.json`.
 
 # Training against DeePMD-kit on its own examples (M1): missed by its rule, the training step the same for water, 2026-12-22

@@ -179,9 +179,9 @@ trainers. DeePMD-kit writes the system and the frame of every step when it
 runs with `SAMPLER_RECORD=1`; omniMD then starts from DeePMD-kit's initial
 model and is given those frames in that order, batch by batch, with the run's schedule and
 loss, and the script reports how far its parameters end from DeePMD-kit's
-and the errors of both models on a test set. A run of more than 10,000
-steps goes in parts, each continued from the snapshot of the one before
-(the trainer loads at most 10,000 frames). Run it with nothing else on the
+and the errors of both models on a test set. A longer run than one
+part (`--part`) goes in parts, each continued from the snapshot of the one before
+(the trainer loads at most 10,000 frames, so 10,000 steps of one frame or 2,500 of four). Run it with nothing else on the
 card: the trainer of a part is stopped by force once its snapshot is
 written, and a DeePMD-kit training in Docker that was running beside one
 such stop ended with a device error. With `--share-card` no trainer is

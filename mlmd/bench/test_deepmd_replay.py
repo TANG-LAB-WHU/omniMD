@@ -127,6 +127,7 @@ def sampler(steps, batch, seed=3):
 
 
 def write_record(path, record):
+    path.parent.mkdir(exist_ok=True)
     path.write_text(''.join(f'Step {n}: sample system{k}  frame{rows}\n' for n, (k, rows) in enumerate(record)))
 
 
@@ -159,6 +160,14 @@ class Replay(unittest.TestCase):
                     'index': 0, 'id': name, 'frame': {'x': features(name).tolist()}, 'labels': {}}}) + '\n')
         (self.work / 'omnimd-native-gpu-train').write_text('')
         return run
+
+    def other(self, run, record, **changed):
+        """A record outside the run, beside the input of a run like it but for what is `changed`."""
+        write_record(self.work / 'other/record.txt', record)
+        config = json.loads((run / 'input.json').read_text())
+        config['training'].update(changed)
+        (self.work / 'other/input.json').write_text(json.dumps(config))
+        return self.work / 'other/record.txt'
 
     def replay(self, run, *more):
         """The largest distance of a trained number from the run's, over how far the run moved it."""
@@ -194,20 +203,43 @@ class Replay(unittest.TestCase):
         filled[short] = (record[short][0], [record[short][1][0], 0, 1, 2])
         for what, wrong in (('all steps after the first', [record[0]] + [record[n] for n in later]),
                             ('two steps', swapped), ('one short batch', filled)):
-            write_record(self.work / 'wrong.txt', wrong)
-            self.assertGreater(self.replay(run, '--part', '64', '--record', self.work / 'wrong.txt'), 1e-6, what)
+            self.assertGreater(self.replay(run, '--part', '64', '--record', self.other(run, wrong)), 1e-6, what)
 
     def test_a_wrong_first_step_stops_the_replay(self):
         record = sampler(50, 4)
         run = self.run_directory(record, 4)
         wrong = next(b for b in record if b[0] != record[0][0])
-        write_record(self.work / 'wrong.txt', [wrong] + record[1:])
         with self.assertRaisesRegex(SystemExit, 'the first step differs'):
-            self.replay(run, '--part', '30', '--record', self.work / 'wrong.txt')
+            self.replay(run, '--part', '30', '--record', self.other(run, [wrong] + record[1:]))
+
+    def test_the_record_of_another_run_must_have_its_order(self):
+        record = sampler(200, 4)
+        run = self.run_directory(record, 4)
+        self.assertLess(self.replay(run, '--record', self.other(run, record)), 1e-12)
+        for change in ({'seed': 8}, {'training_data': {'systems': ['/w/A'], 'batch_size': 4}},
+                       {'validation_data': {'systems': ['/w/V']}, 'disp_freq': 20}):
+            with self.assertRaisesRegex(SystemExit, 'another order of the frames'):
+                self.replay(run, '--record', self.other(run, record, **change))
+        validated = {'validation_data': {'systems': ['/w/V']}, 'disp_freq': 20}
+        config = json.loads((run / 'input.json').read_text())
+        config['training'].update(validated)
+        (run / 'input.json').write_text(json.dumps(config))
+        self.assertLess(self.replay(run, '--record', self.other(run, record)), 1e-12)
+        with self.assertRaisesRegex(SystemExit, 'another order of the frames'):
+            self.replay(run, '--record', self.other(run, record, disp_freq=1))
+        (self.work / 'other/input.json').unlink()
+        with self.assertRaisesRegex(SystemExit, 'nothing tells'):
+            self.replay(run, '--record', self.work / 'other/record.txt')
 
     def test_what_cannot_be_replayed_is_refused(self):
         with self.assertRaisesRegex(SystemExit, 'step 1 has 3 frames'):
-            replay.recorded_batches('Step 0: sample system0  frame[1]\nStep 1: sample system0  frame[1, 2, 0]', [['a', 'b', 'c']], 4)
+            replay.recorded_batches('Step 0: sample system1  frame[1, 2, 0, 3]\nStep 1: sample system0  frame[1, 2, 0]',
+                                    [['a', 'b', 'c'], ['d', 'e', 'f', 'g']], 4)
+        with self.assertRaisesRegex(SystemExit, 'not the record of this run'):  # a run of one frame a step
+            replay.recorded_batches('Step 0: sample system0  frame[1]', [['a', 'b', 'c', 'd', 'e', 'f']], 4)
+        for line in ('Step 0: sample system0  frame[2]', 'Step 0: sample system1  frame[0]'):
+            with self.assertRaisesRegex(SystemExit, 'the dataset has not'):
+                replay.recorded_batches(line, [['a', 'b']], 1)
         with self.assertRaisesRegex(SystemExit, 'not the line of step 1'):
             replay.recorded_batches('Step 0: sample system0  frame[1]\nStep 2: sample system0  frame[1]', [['a', 'b']], 1)
         run = self.run_directory(sampler(50, 4), 4)

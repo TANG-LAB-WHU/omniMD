@@ -1,7 +1,7 @@
 """Replay a DeePMD-kit training run in omniMD, frame for frame (host, needs numpy).
 
     python bench/deepmd_replay.py DEEPMD_RUN_DIR DATASET.jsonl INITIAL.native.json <target>/release OUT_DIR
-                                  [--record FILE] [--precision float64] [--seed 5] [--part 5000] [--test TEST.jsonl]
+                                  [--record FILE] [--precision float64] [--seed 5] [--part STEPS] [--test TEST.jsonl]
 
 The two trainers draw their own random numbers, so the models they train
 from one request differ like two seeds of one trainer do. This takes the
@@ -19,10 +19,13 @@ large learning rate amplifies the last digits).
   `Sample_rank_0.txt`: the system and the frames of every step, which it
   writes with the environment variable `SAMPLER_RECORD=1`. It is read from
   the run, or from `--record FILE`: DeePMD-kit's order follows from the
-  training seed, the systems and the device, not from the model, so the
-  record of any run with those (a small model, for a run that was not
-  recorded) is the order of this one. The first step tells: the two
-  trainers must have the same errors there, or the replay stops.
+  training seed, the systems, the batch size and the device, not from the
+  model, so the record of a run with those (a small model, for a run that was
+  not recorded) is the order of this one. With `validation_data` it follows
+  from that and from `disp_freq` too: the validation frames come from the same
+  random numbers. The `input.json` beside FILE must agree in all of these.
+  The two trainers must have the same errors at the first step, or the replay
+  stops; that alone does not show that the later steps are the right ones.
 - A step of several frames is replayed as the batch it was. DeePMD-kit takes
   a batch from one system, so omniMD's own batches, which mix the systems, are
   not what a replay tests. The last batch of a system may have fewer frames;
@@ -38,9 +41,10 @@ large learning rate amplifies the last digits).
   can end elsewhere for that alone.
 - DeePMD-kit 3.1.3 rounds the prefactors of the loss to float32 (under NumPy 2),
   omniMD does not. So the two losses differ by up to 6e-8 of a prefactor
-  even when all else is the same. Before a difference at the end is read as a
-  defect, see how far the run amplifies a change of that size: replay it from
-  an initial model changed by 1e-12.
+  even when all else is the same. A run can amplify that, and mere rounding
+  too, to percents of the final errors. So before a difference at the end is
+  read as a defect, replay the run from initial models whose numbers are changed by a
+  relative 1e-14 and by 1e-12, and see where those end.
 - The new `OUT_DIR` receives the requests and learning curves of the
   replay, omniMD's model, and `replay.json`: how far DeePMD-kit moved the
   parameters of every part of the model, how far omniMD's are from
@@ -63,7 +67,8 @@ the next, so that every step has the learning rate of the whole run (to the
 last digits). That needs a first part longer than `decay_steps`, which the
 trainer would replace in a shorter run; the script compares the rates of all
 steps before it starts and refuses the rest. A dataset file may have 128 MiB,
-which can ask for a smaller `--part` (5,000 for frames of 192 atoms).
+which can ask for a smaller `--part` (about 5,000 frames of 192 atoms, so 5,000
+steps of one frame or 1,250 of four).
 """
 import argparse
 import json
@@ -133,6 +138,19 @@ def parts(model):
     return found
 
 
+def order_settings(config):
+    """What DeePMD-kit's order of the frames follows from, of a run's `input.json`."""
+    training = config['training']
+
+    def data(section):
+        systems = section['systems']
+        return {**section, 'systems': [Path(path).name for path in ([systems] if isinstance(systems, str) else systems)]}
+    settings = {'seed': training.get('seed'), 'training_data': data(training['training_data'])}
+    if training.get('validation_data'):
+        settings |= {'validation_data': data(training['validation_data']), 'disp_freq': training.get('disp_freq')}
+    return settings
+
+
 def recorded_batches(text, of_system, batch):
     """The frames of every step from DeePMD-kit's record of its sampler, `batch` of them each: a
     batch with fewer (the last one of a system) is repeated, which leaves its mean as it is."""
@@ -141,10 +159,15 @@ def recorded_batches(text, of_system, batch):
         match = re.fullmatch(r'Step (\d+): sample system(\d+)\s+frame\[(\d+(?:,\s*\d+)*)\]', line.strip())
         if not match or int(match.group(1)) != len(steps):
             raise SystemExit(f'not the line of step {len(steps)}: {line!r}')
-        rows = [int(row) for row in match.group(3).split(',')]
+        system, rows = int(match.group(2)), [int(row) for row in match.group(3).split(',')]
+        if system >= len(of_system) or max(rows) >= len(of_system[system]):
+            raise SystemExit(f'step {len(steps)} has a system or a frame that the dataset has not: {line!r}')
+        names = of_system[system]
+        if len(rows) not in (min(batch, len(names)), len(names) % batch):
+            raise SystemExit(f'step {len(steps)} has {len(rows)} frames, neither a batch of {batch} nor what is left of '
+                             f'the {len(names)} frames of its system: not the record of this run')
         if batch % len(rows) != 0:
             raise SystemExit(f'step {len(steps)} has {len(rows)} frames: omniMD cannot take them as a batch of {batch}')
-        names = of_system[int(match.group(2))]
         steps.append([names[row] for row in rows] * (batch // len(rows)))
     return steps
 
@@ -202,7 +225,7 @@ def main():
     parser.add_argument('--record', type=Path, help="DeePMD-kit's Sample_rank_0.txt, when the run has none")
     parser.add_argument('--precision', default='float64', choices=['float64', 'float32'])
     parser.add_argument('--seed', type=int, default=5)
-    parser.add_argument('--part', type=int, default=5000, help='steps per part; its frames are at most 10000')
+    parser.add_argument('--part', type=int, help='steps per part; its frames are at most 10000 (default: 5000 steps, or as many as that allows)')
     parser.add_argument('--test', type=Path)
     parser.add_argument('--share-card', action='store_true', help='never stop a trainer by force')
     args = parser.parse_args()
@@ -222,15 +245,27 @@ def main():
     of_system = [[name for name in frames if name.split('/')[0] == system] for system in systems]
     config = json.loads((args.run / 'input.json').read_text(encoding='utf-8'))
     total = config['training']['numb_steps']
-    listed = [Path(path).name for path in config['training']['training_data']['systems']]
+    listed = config['training']['training_data']['systems']
+    if isinstance(listed, str):
+        raise SystemExit(f'the run gives its systems as one path, {listed!r}: the replay needs the list of them')
+    listed = [Path(path).name for path in listed]
     if listed != systems:
         raise SystemExit(f'the run has the systems {listed}, the dataset {systems}: not the same data or order')
-    batch = config['training']['training_data']['batch_size']
-    if not isinstance(batch, int) or batch < 1:
+    batch = config['training']['training_data'].get('batch_size')
+    if type(batch) is not int or not 1 <= batch <= 10000:
         raise SystemExit(f'batch_size {batch!r}: the replay needs one number for every system')
+    if args.part is None:
+        args.part = min(5000, 10000 // batch)
     if not 0 < args.part * batch <= 10000:
         raise SystemExit(f'--part is 1 to {10000 // batch} steps of {batch} frames: the trainer loads at most 10000 frames')
     record_file = args.record or args.run / 'Sample_rank_0.txt'
+    if args.record:
+        beside = args.record.parent / 'input.json'
+        if not beside.exists():
+            raise SystemExit(f'--record: {beside} is missing, so nothing tells that the record has the order of this run')
+        other, own = order_settings(json.loads(beside.read_text(encoding='utf-8'))), order_settings(config)
+        if other != own:
+            raise SystemExit(f'--record is of a run with another order of the frames: {other} against {own}')
     steps = recorded_batches(record_file.read_text(encoding='utf-8'), of_system, batch)
     if len(steps) < total:
         raise SystemExit(f'{len(steps)} recorded steps for a run of {total}')
