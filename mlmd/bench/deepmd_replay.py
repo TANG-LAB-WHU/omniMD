@@ -30,9 +30,17 @@ large learning rate amplifies the last digits).
   several times over. The mean over them is the same (up to rounding), and a
   batch whose size does not divide the full one is refused.
 - `INITIAL.native.json` is DeePMD-kit's model before the first step: the
-  same request with `numb_steps` 1 and both learning rates at 1e-12, run
+  same request with `numb_steps` 1 and both learning rates at 1e-30, run
   through `deepmd_train.py` (DeePMD-kit draws the same networks and takes
-  the same statistics for the same seeds).
+  the same statistics for the same seeds). Adam's first step moves every
+  number by the learning rate: 1e-30 is lost in rounding, but the 1e-12 used
+  here until 2026-12-22 is not, and a run that amplifies small differences
+  can end elsewhere for that alone.
+- DeePMD-kit 3.1.3 rounds the prefactors of the loss to float32 (under NumPy 2),
+  omniMD does not. So the two losses differ by up to 6e-8 of a prefactor
+  even when all else is the same. Before a difference at the end is read as a
+  defect, see how far the run amplifies a change of that size: replay it from
+  an initial model changed by 1e-12.
 - The new `OUT_DIR` receives the requests and learning curves of the
   replay, omniMD's model, and `replay.json`: how far DeePMD-kit moved the
   parameters of every part of the model, how far omniMD's are from

@@ -1,0 +1,1867 @@
+{
+ "date": "2026-12-22",
+ "device": "RTX 4090, shared with other work: no speed measured",
+ "what": "replays in omniMD of the four DeePMD-kit runs of ch4 and of nopbc of M1, and why seed 2 of ch4 parts",
+ "decision": "asked for by the maintainer on 2026-12-22; the verdict of M1, missed, is not changed by it",
+ "builds": {
+  "omnimd": "06cf919",
+  "trainer_sha256": "78c2d327e46bf9af47101d32967b4f9b39f43f3575a1799a97c136d539326173",
+  "tester_sha256": "9116fb1465b69f2df5d50ebcf98f8a4b9d715417347ce753c848af51bf27bd17",
+  "deepmd_kit": "3.1.3 (PyTorch 2.10)"
+ },
+ "rule": [
+  "Replays of the two methane cases of M1. Written 2026-12-22 17:49:04 -0600, before any replayed step and before looking at any initial network of",
+  "these cases. The user chose this on 2026-12-22 (\"补做甲烷回放\") instead of a comparison with more seeds. Nothing here replaces a judged run",
+  "or changes the verdict of M1, which stays \"missed\".",
+  "",
+  "QUESTION",
+  "Is omniMD's training step the same as DeePMD-kit's also for what the water replays did not have?",
+  "",
+  "CASES AND THE PATH EACH COVERS",
+  "- ch4 (161 training frames of one methane molecule in a periodic box, 10,000 steps of 7 frames): (1) several frames per step; (3) one net",
+  "  per PAIR of types, type_one_side = false.",
+  "- nopbc (1,650 training frames of three systems of 7, 8 and 10 atoms, 40,000 steps of 4 frames): (1) several frames per step; (2) frames without",
+  "  a cell; and several systems of different size and composition in one run. Its nets are per neighbor type (type_one_side = true), as in water.",
+  "Both: float64, energy and force terms, no virial term.",
+  "",
+  "THE ORDER OF THE FRAMES",
+  "Read from the judged runs' own records (Sample_rank_0.txt); only the lengths of the batches were looked at so far.",
+  "- DeePMD-kit makes every batch from ONE system. The replay therefore feeds omniMD batches of one system. omniMD's own training mixes the systems within",
+  "  a batch; DeePMD-kit has no counterpart to that, so a replay cannot test it. This is to be said with the result.",
+  "- An incomplete last batch of a system has 1 frame (C1H4O2 and C3H3O4; about 100 of the 40,000 steps of nopbc). omniMD's batch size is fixed. Such a step",
+  "  is given as the one frame 4 times: the mean over four equal frames is the gradient of the one frame, up to rounding.",
+  "- The order inside a batch enters only through rounding.",
+  "",
+  "RUNS",
+  "All four DeePMD-kit runs of each case (seeds 1 to 4): initial model from its input with one step at a learning rate of 1e-12, its recorded frames, all steps,",
+  "float64, bench/deepmd_replay.py with --share-card (no trainer is stopped by force). Parts of at most 10,000 frames: 1,000 steps for ch4, 2,500 for nopbc.",
+  "",
+  "MEASURE AND CRITERION, as for water",
+  "Final energy RMSE per atom and force RMSE on the case's validation frames (40 and 412), replay over the judged DeePMD-kit run of the same seed.",
+  "- \"The training step is the same\" for a case if in all four seeds both RMSEs agree within 1 %. Given per case; one case does not speak for the other.",
+  "- Otherwise it is said as such, with the seeds that agree and those that do not, and with the step at which the displayed errors part. Rounding can grow",
+  "  until a replay is like another seed: a smooth growth from the last digits is reported as that, a jump at some step (above all one with an incomplete",
+  "  batch) is a lead to a defect. In both cases no agreement is claimed.",
+  "",
+  "CONTROLS THAT MUST FAIL",
+  "- Before the judged replays, without a GPU: a stand-in for the trainer that visits a part's frames by the trainer's own order. It must see",
+  "  DeePMD-kit's batch at every step, and the check must report a wrong order.",
+  "- Before the judged replays, on the card: a short DeePMD-kit run per case made for this (seed 99, never judged; ch4 1,000 steps, nopbc 2,000), replayed",
+  "  with its order (must agree within 1 %) and with the steps after the first in a wrong order (must miss 1 % in at least one of the two errors).",
+  "- With the judged runs: seed 1 of each case once more over the full length with the steps after the first in a wrong order. If this control stays within",
+  "  1 % in both errors, the criterion does not tell a wrong order from the right one for that case, and no agreement is claimed for it.",
+  "If a short run shows a fault of the script, it is corrected and said; a judged replay is not repeated because of its result.",
+  "",
+  "COST, estimated before queueing",
+  "Lane seconds a step from the probes of rule.txt: omniMD 0.020 (ch4), 0.007 (nopbc); DeePMD-kit 0.098 and 0.056.",
+  "Judged replays 4 x 200 s + 4 x 280 s = 32 min; controls 8 min; short runs with their replays about 7 min; 10 initial models about 1 min each; the start of the",
+  "76 parts about 5 s each. Together about 65 min of the lane gpu-omnimd, in holds of at most about 10 min.",
+  "HAP has the card first: before every hold the driver waits while a training of the HAP pipeline (container dp-train-*) runs. A replay that is",
+  "running then is not stopped by force; it ends within minutes.",
+  "",
+  "REPORTED ONLY, afterwards: the distance of the parameters, the displayed training errors along the runs.",
+  "",
+  "AMENDMENT 1, 2026-12-22 17:51:07 -0600, before any run (no criterion changed): the judged replays and their two controls have 130 parts, not 76 as written",
+  "under COST (10 a run for ch4, 16 for nopbc); at about 5 s a start that is about 5 minutes more, together about 70 min.",
+  "",
+  "AMENDMENT 2, 2026-12-22 17:51:29 -0600, before any run (scheduling only): three holds of the lane (short runs about 10 min, ch4 about 25, nopbc about 35)",
+  "instead of one a run, because the lane's other job holds it for about an hour at a time. The check for a HAP training stays before every run."
+ ],
+ "result": {
+  "criterion": "both final RMSEs within 1 % in all four seeds, and the wrong order of seed 1 past 1 % in at least one",
+  "ch4": {
+   "short_run_seed_99": {
+    "steps": 1000,
+    "steps_with_an_incomplete_batch": 0,
+    "right_order": {
+     "steps": 1000,
+     "steps_per_part": 500,
+     "batch_size": 7,
+     "energy_rmse_per_atom": {
+      "deepmd": 0.031086967033422796,
+      "omnimd": 0.03108696775632003,
+      "relative_difference": 2.325402914671315e-08
+     },
+     "force_rmse": {
+      "deepmd": 0.2153001516317647,
+      "omnimd": 0.21530015251910037,
+      "relative_difference": 4.12138900784953e-09
+     },
+     "displayed": {
+      "lines": 501,
+      "largest_difference_in_units_of_the_last_printed_digit": 0.499,
+      "first_step_past_0.6_units": null
+     },
+     "parameters": {
+      "embedding nets of descriptor 0 (se_e2_a)": {
+       "numbers": 25800,
+       "mean_change_by_deepmd": 0.00637413439972798,
+       "mean_difference": 1.0043602430457432e-11,
+       "largest_difference": 2.556499525963041e-10
+      },
+      "fitting nets": {
+       "numbers": 1001282,
+       "mean_change_by_deepmd": 0.004688578403437688,
+       "mean_difference": 1.4100809690931319e-11,
+       "largest_difference": 7.8131293587691e-09
+      }
+     },
+     "within_1_percent": {
+      "energy_rmse_per_atom": true,
+      "force_rmse": true
+     }
+    },
+    "wrong_order": {
+     "steps": 1000,
+     "steps_per_part": 500,
+     "batch_size": 7,
+     "energy_rmse_per_atom": {
+      "deepmd": 0.031086967033422796,
+      "omnimd": 0.017007407374683554,
+      "relative_difference": -0.45290875895360794
+     },
+     "force_rmse": {
+      "deepmd": 0.2153001516317647,
+      "omnimd": 0.21718494156021412,
+      "relative_difference": 0.008754243386103422
+     },
+     "displayed": {
+      "lines": 501,
+      "largest_difference_in_units_of_the_last_printed_digit": 379.36,
+      "first_step_past_0.6_units": 3
+     },
+     "parameters": {
+      "embedding nets of descriptor 0 (se_e2_a)": {
+       "numbers": 25800,
+       "mean_change_by_deepmd": 0.00637413439972798,
+       "mean_difference": 0.00010907361007076783,
+       "largest_difference": 0.002789728648532677
+      },
+      "fitting nets": {
+       "numbers": 1001282,
+       "mean_change_by_deepmd": 0.004688578403437688,
+       "mean_difference": 0.0001227573582900928,
+       "largest_difference": 0.013465677624701397
+      }
+     },
+     "within_1_percent": {
+      "energy_rmse_per_atom": false,
+      "force_rmse": true
+     }
+    }
+   },
+   "seeds": {
+    "1": {
+     "steps": 10000,
+     "steps_per_part": 1000,
+     "batch_size": 7,
+     "energy_rmse_per_atom": {
+      "deepmd": 0.0004970212137596089,
+      "omnimd": 0.0004970211968461152,
+      "relative_difference": -3.4029721929229595e-08
+     },
+     "force_rmse": {
+      "deepmd": 0.03077930094065365,
+      "omnimd": 0.030779299722565902,
+      "relative_difference": -3.9574899690641985e-08
+     },
+     "judged_run_scores_again": 2.220446049250313e-16,
+     "displayed": {
+      "lines": 501,
+      "largest_difference_in_units_of_the_last_printed_digit": 0.5,
+      "first_step_past_0.6_units": null
+     },
+     "parameters": {
+      "embedding nets of descriptor 0 (se_e2_a)": {
+       "numbers": 25800,
+       "mean_change_by_deepmd": 0.007065982615965288,
+       "mean_difference": 9.635298560243544e-11,
+       "largest_difference": 2.489220424228833e-08
+      },
+      "fitting nets": {
+       "numbers": 1001282,
+       "mean_change_by_deepmd": 0.005807696621801269,
+       "mean_difference": 8.149439914926441e-11,
+       "largest_difference": 3.8359493859108085e-08
+      }
+     },
+     "within_1_percent": {
+      "energy_rmse_per_atom": true,
+      "force_rmse": true
+     },
+     "steps_with_an_incomplete_batch": 0
+    },
+    "2": {
+     "steps": 10000,
+     "steps_per_part": 1000,
+     "batch_size": 7,
+     "energy_rmse_per_atom": {
+      "deepmd": 0.0007879565250945189,
+      "omnimd": 0.0008653151843826259,
+      "relative_difference": 0.09817630392594001
+     },
+     "force_rmse": {
+      "deepmd": 0.041038254569635696,
+      "omnimd": 0.045777194694937934,
+      "relative_difference": 0.11547616181533682
+     },
+     "judged_run_scores_again": 0.0,
+     "displayed": {
+      "lines": 501,
+      "largest_difference_in_units_of_the_last_printed_digit": 3877.754,
+      "first_step_past_0.6_units": 239
+     },
+     "parameters": {
+      "embedding nets of descriptor 0 (se_e2_a)": {
+       "numbers": 25800,
+       "mean_change_by_deepmd": 0.005850280028834473,
+       "mean_difference": 0.0004726238820525429,
+       "largest_difference": 0.009255173396778137
+      },
+      "fitting nets": {
+       "numbers": 1001282,
+       "mean_change_by_deepmd": 0.005659862371381188,
+       "mean_difference": 0.00024293789646132592,
+       "largest_difference": 0.3062247701635324
+      }
+     },
+     "within_1_percent": {
+      "energy_rmse_per_atom": false,
+      "force_rmse": false
+     },
+     "steps_with_an_incomplete_batch": 0
+    },
+    "3": {
+     "steps": 10000,
+     "steps_per_part": 1000,
+     "batch_size": 7,
+     "energy_rmse_per_atom": {
+      "deepmd": 0.0008055794855973533,
+      "omnimd": 0.0008055796677832229,
+      "relative_difference": 2.2615505090861632e-07
+     },
+     "force_rmse": {
+      "deepmd": 0.04471713438333581,
+      "omnimd": 0.04471714360813968,
+      "relative_difference": 2.0629237518221544e-07
+     },
+     "judged_run_scores_again": 1.1102230246251565e-16,
+     "displayed": {
+      "lines": 501,
+      "largest_difference_in_units_of_the_last_printed_digit": 0.5,
+      "first_step_past_0.6_units": null
+     },
+     "parameters": {
+      "embedding nets of descriptor 0 (se_e2_a)": {
+       "numbers": 25800,
+       "mean_change_by_deepmd": 0.006854579538727938,
+       "mean_difference": 5.860750169021601e-10,
+       "largest_difference": 3.957114441677234e-08
+      },
+      "fitting nets": {
+       "numbers": 1001282,
+       "mean_change_by_deepmd": 0.005331759497618708,
+       "mean_difference": 1.4449540304762927e-09,
+       "largest_difference": 3.574357680586476e-05
+      }
+     },
+     "within_1_percent": {
+      "energy_rmse_per_atom": true,
+      "force_rmse": true
+     },
+     "steps_with_an_incomplete_batch": 0
+    },
+    "4": {
+     "steps": 10000,
+     "steps_per_part": 1000,
+     "batch_size": 7,
+     "energy_rmse_per_atom": {
+      "deepmd": 0.0007212222417960216,
+      "omnimd": 0.0007212222455262288,
+      "relative_difference": 5.1720634441920765e-09
+     },
+     "force_rmse": {
+      "deepmd": 0.04456872104707,
+      "omnimd": 0.04456872120113668,
+      "relative_difference": 3.4568343743046626e-09
+     },
+     "judged_run_scores_again": 2.220446049250313e-16,
+     "displayed": {
+      "lines": 501,
+      "largest_difference_in_units_of_the_last_printed_digit": 0.499,
+      "first_step_past_0.6_units": null
+     },
+     "parameters": {
+      "embedding nets of descriptor 0 (se_e2_a)": {
+       "numbers": 25800,
+       "mean_change_by_deepmd": 0.006734817843087143,
+       "mean_difference": 7.126186705032605e-11,
+       "largest_difference": 3.3177711411536137e-09
+      },
+      "fitting nets": {
+       "numbers": 1001282,
+       "mean_change_by_deepmd": 0.00564518543223052,
+       "mean_difference": 4.8888620848721394e-11,
+       "largest_difference": 6.23417600320586e-08
+      }
+     },
+     "within_1_percent": {
+      "energy_rmse_per_atom": true,
+      "force_rmse": true
+     },
+     "steps_with_an_incomplete_batch": 0
+    }
+   },
+   "control_wrong_order_seed_1": {
+    "steps": 10000,
+    "steps_per_part": 1000,
+    "batch_size": 7,
+    "energy_rmse_per_atom": {
+     "deepmd": 0.0004970212137596089,
+     "omnimd": 0.00041057033516583976,
+     "relative_difference": -0.17393800546224225
+    },
+    "force_rmse": {
+     "deepmd": 0.030779300940653634,
+     "omnimd": 0.027913773597473587,
+     "relative_difference": -0.09309916910410487
+    },
+    "judged_run_scores_again": 4.440892098500626e-16,
+    "displayed": {
+     "lines": 501,
+     "largest_difference_in_units_of_the_last_printed_digit": 3707.793,
+     "first_step_past_0.6_units": 19
+    },
+    "parameters": {
+     "embedding nets of descriptor 0 (se_e2_a)": {
+      "numbers": 25800,
+      "mean_change_by_deepmd": 0.007065982615965288,
+      "mean_difference": 0.0004718631878671097,
+      "largest_difference": 0.04877465809073815
+     },
+     "fitting nets": {
+      "numbers": 1001282,
+      "mean_change_by_deepmd": 0.005807696621801269,
+      "mean_difference": 0.0005211341470044866,
+      "largest_difference": 0.22482068191675378
+     }
+    },
+    "within_1_percent": {
+     "energy_rmse_per_atom": false,
+     "force_rmse": false
+    }
+   },
+   "control_seen": true,
+   "verdict": "not the same by the criterion"
+  },
+  "nopbc": {
+   "short_run_seed_99": {
+    "steps": 2000,
+    "steps_with_an_incomplete_batch": 5,
+    "right_order": {
+     "steps": 2000,
+     "steps_per_part": 500,
+     "batch_size": 4,
+     "energy_rmse_per_atom": {
+      "deepmd": 0.9099254891650044,
+      "omnimd": 0.909925489111797,
+      "relative_difference": -5.847433648398237e-11
+     },
+     "force_rmse": {
+      "deepmd": 2.7848983784625183,
+      "omnimd": 2.7848983875134237,
+      "relative_difference": 3.2499949398356875e-09
+     },
+     "displayed": {
+      "lines": 501,
+      "largest_difference_in_units_of_the_last_printed_digit": 0.5,
+      "first_step_past_0.6_units": null
+     },
+     "parameters": {
+      "embedding nets of descriptor 0 (se_e2_a)": {
+       "numbers": 58050,
+       "mean_change_by_deepmd": 0.014172888993745665,
+       "mean_difference": 1.0222358089241029e-10,
+       "largest_difference": 1.9860125627380043e-09
+      },
+      "fitting nets": {
+       "numbers": 1213923,
+       "mean_change_by_deepmd": 0.012402644572889997,
+       "mean_difference": 2.0234071617554522e-10,
+       "largest_difference": 1.0505653206399623e-07
+      }
+     },
+     "within_1_percent": {
+      "energy_rmse_per_atom": true,
+      "force_rmse": true
+     }
+    },
+    "wrong_order": {
+     "steps": 2000,
+     "steps_per_part": 500,
+     "batch_size": 4,
+     "energy_rmse_per_atom": {
+      "deepmd": 0.9099254891650044,
+      "omnimd": 0.9843661406725258,
+      "relative_difference": 0.08180961231873174
+     },
+     "force_rmse": {
+      "deepmd": 2.7848983784625183,
+      "omnimd": 2.3933541815277213,
+      "relative_difference": -0.14059550609202487
+     },
+     "displayed": {
+      "lines": 501,
+      "largest_difference_in_units_of_the_last_printed_digit": 2344.907,
+      "first_step_past_0.6_units": 3
+     },
+     "parameters": {
+      "embedding nets of descriptor 0 (se_e2_a)": {
+       "numbers": 58050,
+       "mean_change_by_deepmd": 0.014172888993745665,
+       "mean_difference": 0.00924399957975244,
+       "largest_difference": 0.10587691447130404
+      },
+      "fitting nets": {
+       "numbers": 1213923,
+       "mean_change_by_deepmd": 0.012402644572889997,
+       "mean_difference": 0.010035773100539484,
+       "largest_difference": 0.2069859095767096
+      }
+     },
+     "within_1_percent": {
+      "energy_rmse_per_atom": false,
+      "force_rmse": false
+     }
+    }
+   },
+   "seeds": {
+    "1": {
+     "steps": 40000,
+     "steps_per_part": 2500,
+     "batch_size": 4,
+     "energy_rmse_per_atom": {
+      "deepmd": 0.16114789587580788,
+      "omnimd": 0.16115853797131963,
+      "relative_difference": 6.603930789106371e-05
+     },
+     "force_rmse": {
+      "deepmd": 0.6485996537733469,
+      "omnimd": 0.6486117165239649,
+      "relative_difference": 1.8598145324011384e-05
+     },
+     "judged_run_scores_again": 0.0,
+     "displayed": {
+      "lines": 501,
+      "largest_difference_in_units_of_the_last_printed_digit": 1.686,
+      "first_step_past_0.6_units": 4079
+     },
+     "parameters": {
+      "embedding nets of descriptor 0 (se_e2_a)": {
+       "numbers": 58050,
+       "mean_change_by_deepmd": 0.03173673023448839,
+       "mean_difference": 6.21429873927627e-06,
+       "largest_difference": 0.00011720403013354419
+      },
+      "fitting nets": {
+       "numbers": 1213923,
+       "mean_change_by_deepmd": 0.03059370509476468,
+       "mean_difference": 1.6487824196669087e-05,
+       "largest_difference": 0.02659105820328011
+      }
+     },
+     "within_1_percent": {
+      "energy_rmse_per_atom": true,
+      "force_rmse": true
+     },
+     "steps_with_an_incomplete_batch": 102
+    },
+    "2": {
+     "steps": 40000,
+     "steps_per_part": 2500,
+     "batch_size": 4,
+     "energy_rmse_per_atom": {
+      "deepmd": 0.17338973513216874,
+      "omnimd": 0.17335432794233024,
+      "relative_difference": -0.00020420580152280543
+     },
+     "force_rmse": {
+      "deepmd": 0.6435684463172937,
+      "omnimd": 0.6434626795033478,
+      "relative_difference": -0.00016434431263856464
+     },
+     "judged_run_scores_again": 2.220446049250313e-16,
+     "displayed": {
+      "lines": 501,
+      "largest_difference_in_units_of_the_last_printed_digit": 8.862,
+      "first_step_past_0.6_units": 2799
+     },
+     "parameters": {
+      "embedding nets of descriptor 0 (se_e2_a)": {
+       "numbers": 58050,
+       "mean_change_by_deepmd": 0.0340325445787361,
+       "mean_difference": 1.884873716861519e-05,
+       "largest_difference": 0.0001997081689277258
+      },
+      "fitting nets": {
+       "numbers": 1213923,
+       "mean_change_by_deepmd": 0.0312771980286905,
+       "mean_difference": 8.432982943633353e-05,
+       "largest_difference": 0.02889164614299691
+      }
+     },
+     "within_1_percent": {
+      "energy_rmse_per_atom": true,
+      "force_rmse": true
+     },
+     "steps_with_an_incomplete_batch": 97
+    },
+    "3": {
+     "steps": 40000,
+     "steps_per_part": 2500,
+     "batch_size": 4,
+     "energy_rmse_per_atom": {
+      "deepmd": 0.17713647407398453,
+      "omnimd": 0.17713457371375485,
+      "relative_difference": -1.0728226581324662e-05
+     },
+     "force_rmse": {
+      "deepmd": 0.6618283880277538,
+      "omnimd": 0.6618260236205276,
+      "relative_difference": -3.572538242568868e-06
+     },
+     "judged_run_scores_again": 0.0,
+     "displayed": {
+      "lines": 501,
+      "largest_difference_in_units_of_the_last_printed_digit": 1.379,
+      "first_step_past_0.6_units": 28239
+     },
+     "parameters": {
+      "embedding nets of descriptor 0 (se_e2_a)": {
+       "numbers": 58050,
+       "mean_change_by_deepmd": 0.03207875122846077,
+       "mean_difference": 3.269278180429194e-07,
+       "largest_difference": 2.7464055110948404e-06
+      },
+      "fitting nets": {
+       "numbers": 1213923,
+       "mean_change_by_deepmd": 0.031059547623923496,
+       "mean_difference": 5.421690684812439e-07,
+       "largest_difference": 0.00011491025604903199
+      }
+     },
+     "within_1_percent": {
+      "energy_rmse_per_atom": true,
+      "force_rmse": true
+     },
+     "steps_with_an_incomplete_batch": 103
+    },
+    "4": {
+     "steps": 40000,
+     "steps_per_part": 2500,
+     "batch_size": 4,
+     "energy_rmse_per_atom": {
+      "deepmd": 0.1817658025395554,
+      "omnimd": 0.18178366966096363,
+      "relative_difference": 9.829748587786291e-05
+     },
+     "force_rmse": {
+      "deepmd": 0.6467018520434951,
+      "omnimd": 0.6466975334539791,
+      "relative_difference": -6.6778678650125656e-06
+     },
+     "judged_run_scores_again": 2.220446049250313e-16,
+     "displayed": {
+      "lines": 501,
+      "largest_difference_in_units_of_the_last_printed_digit": 2.531,
+      "first_step_past_0.6_units": 3759
+     },
+     "parameters": {
+      "embedding nets of descriptor 0 (se_e2_a)": {
+       "numbers": 58050,
+       "mean_change_by_deepmd": 0.035647925509090024,
+       "mean_difference": 3.821161970357366e-06,
+       "largest_difference": 4.6585237035787295e-05
+      },
+      "fitting nets": {
+       "numbers": 1213923,
+       "mean_change_by_deepmd": 0.029277843885643612,
+       "mean_difference": 1.0996669433486542e-05,
+       "largest_difference": 0.0014207943827542618
+      }
+     },
+     "within_1_percent": {
+      "energy_rmse_per_atom": true,
+      "force_rmse": true
+     },
+     "steps_with_an_incomplete_batch": 100
+    }
+   },
+   "control_wrong_order_seed_1": {
+    "steps": 40000,
+    "steps_per_part": 2500,
+    "batch_size": 4,
+    "energy_rmse_per_atom": {
+     "deepmd": 0.16114789587580788,
+     "omnimd": 0.17800904710784476,
+     "relative_difference": 0.10463153204948639
+    },
+    "force_rmse": {
+     "deepmd": 0.6485996537733469,
+     "omnimd": 0.6471546260070669,
+     "relative_difference": -0.0022279194228262966
+    },
+    "judged_run_scores_again": 0.0,
+    "displayed": {
+     "lines": 501,
+     "largest_difference_in_units_of_the_last_printed_digit": 26666.65,
+     "first_step_past_0.6_units": 79
+    },
+    "parameters": {
+     "embedding nets of descriptor 0 (se_e2_a)": {
+      "numbers": 58050,
+      "mean_change_by_deepmd": 0.03173673023448839,
+      "mean_difference": 0.022385138269122473,
+      "largest_difference": 0.3223510916832727
+     },
+     "fitting nets": {
+      "numbers": 1213923,
+      "mean_change_by_deepmd": 0.03059370509476468,
+      "mean_difference": 0.028319841071968062,
+      "largest_difference": 1.269747142803052
+     }
+    },
+    "within_1_percent": {
+     "energy_rmse_per_atom": false,
+     "force_rmse": true
+    }
+   },
+   "control_seen": true,
+   "verdict": "the training step is the same"
+  }
+ },
+ "largest_displayed_difference_per_eighth_of_the_run_in_units_of_the_last_printed_digit": {
+  "ch4 seed 1": [
+   0.49,
+   0.49,
+   0.5,
+   0.5,
+   0.5,
+   0.5,
+   0.5,
+   0.5
+  ],
+  "ch4 seed 2": [
+   1434.75,
+   1179.04,
+   3877.75,
+   1086.64,
+   200.38,
+   168.23,
+   168.14,
+   199.22
+  ],
+  "ch4 seed 3": [
+   0.5,
+   0.5,
+   0.5,
+   0.5,
+   0.5,
+   0.5,
+   0.5,
+   0.49
+  ],
+  "ch4 seed 4": [
+   0.49,
+   0.5,
+   0.5,
+   0.5,
+   0.49,
+   0.5,
+   0.49,
+   0.5
+  ],
+  "nopbc seed 1": [
+   0.71,
+   1.69,
+   0.67,
+   0.7,
+   1.02,
+   1.41,
+   0.72,
+   0.6
+  ],
+  "nopbc seed 2": [
+   0.65,
+   8.86,
+   3.61,
+   3.32,
+   1.47,
+   3.07,
+   1.85,
+   2.3
+  ],
+  "nopbc seed 3": [
+   0.49,
+   0.49,
+   0.48,
+   0.53,
+   0.49,
+   1.38,
+   0.52,
+   0.49
+  ],
+  "nopbc seed 4": [
+   2.53,
+   0.61,
+   0.64,
+   1.18,
+   0.74,
+   0.82,
+   0.59,
+   0.63
+  ]
+ },
+ "diagnosis_of_ch4_seed_2": {
+  "part_1": {
+   "rule": [
+    "Why does the replay of ch4 seed 2 part from DeePMD-kit? Written 2026-12-22 19:31:52 -0600, after seeing: replays of seeds 1, 3 and 4 end 1e-9 to 2e-7",
+    "(relative) from DeePMD-kit's errors, seed 2 ends 10 and 11 % away; its displayed errors agree to every printed digit up to step 219 and part at step 239.",
+    "This changes nothing of the verdict: ch4 is \"not the same by the criterion\" (3 of 4 seeds), and no judged replay is repeated.",
+    "",
+    "TWO EXPLANATIONS: (a) rounding: this run passes a stretch where tiny differences grow fast, whatever program computes it; (b) a defect: one of the",
+    "programs computes something else in a state or for a frame that only this run meets.",
+    "",
+    "RUNS, the first 401 steps with the learning rates, frames and initial models of the judged runs (float64); parameters kept every 20 steps:",
+    "- D1, D2: DeePMD-kit twice, the same input. O1, O2: omniMD twice, the same request.",
+    "- P14, P10: omniMD from the initial model with every trained number changed by a random relative 1e-14 and 1e-10.",
+    "Seed 2, and seed 1 for comparison. DeePMD-kit's recorded frames must be those of the judged run, else the diagnosis stops.",
+    "",
+    "MEASURE: root mean square difference of all trained numbers at steps 20, 40, ..., 400 for D1-D2, O1-O2, O1-P14, O1-P10 and D1-O1; and the displayed errors of every step.",
+    "",
+    "READING",
+    "- (a) if in seed 2 omniMD parts from ITSELF in the same way: O1-P14 or O1-P10 grows by a factor of at least 100 more than in seed 1 between steps 200 and 400",
+    "  and reaches at least a tenth of D1-O1 at step 400; the same for D1-D2 would support it from DeePMD-kit's side.",
+    "- (b) is followed up if D1-O1 grows and none of the others does: then the step where it starts is looked at frame by frame.",
+    "- Neither pattern: \"not explained\".",
+    "Even (a) does not turn the verdict of ch4 into \"the same\"; it says why the criterion cannot be met by a run of this length for that seed.",
+    "",
+    "COST about 10 min of the lane gpu-omnimd; waits for HAP trainings and games as the replays do.",
+    "",
+    "AMENDMENT 1, 2026-12-22 20:30:35 -0600, before any comparison (no criterion changed): the first run D1 of seed 2 was stopped by the check of the frames. With an",
+    "error line for every step DeePMD-kit draws validation frames more often from the same random numbers, and takes other training frames from the 93rd step on.",
+    "DeePMD-kit's runs now show their errors every 20 steps, as the judged runs did; the displayed errors of every step exist for omniMD only.",
+    "The stopped run is kept as s2-D1.other-frames, diag.py before the change as diag.first.py."
+   ],
+   "result": {
+    "seed 2": {
+     "numbers": 1027080,
+     "moved_rms_D1": [
+      0.00469264596204758,
+      0.005425078565981862,
+      0.005621493077047122,
+      0.005864449311049972,
+      0.005972827692048624,
+      0.006026653202803891,
+      0.006052266208347435,
+      0.006086359061412332,
+      0.006121486788877355,
+      0.006165387336562949,
+      0.006216867357444078,
+      0.006263493319845924,
+      0.006307304785805733,
+      0.006350954277290101,
+      0.006403480800363774,
+      0.006444793733988911,
+      0.00649669200970443,
+      0.006548811340634903,
+      0.006590775380573598,
+      0.006636891936137028
+     ],
+     "D1-D2": [
+      7.351130115514038e-18,
+      9.261048079176288e-18,
+      1.0924704060199105e-17,
+      3.3811634687357256e-17,
+      3.5435285010524865e-16,
+      7.928341233860023e-16,
+      9.17860447284558e-16,
+      9.305779980754267e-16,
+      9.169552162461382e-16,
+      9.544153352856504e-16,
+      9.61907463617382e-16,
+      9.817460610444189e-16,
+      2.061064963731474e-15,
+      2.0617731426905073e-15,
+      2.7889618736112277e-14,
+      4.3246674597293915e-14,
+      7.204461016921772e-14,
+      6.653268956579809e-14,
+      7.693320100418074e-14,
+      8.900802585987676e-14
+     ],
+     "O1-O2": [
+      2.348807224944082e-18,
+      5.119011250717602e-18,
+      2.884740778926534e-17,
+      2.1696689090273721e-16,
+      2.9060063402390414e-15,
+      6.820257002221157e-15,
+      7.750216308449509e-15,
+      9.14385732818074e-15,
+      8.065055636388468e-15,
+      8.246654558750794e-15,
+      1.0455010639707834e-14,
+      1.3457513709789047e-14,
+      7.828722711536692e-14,
+      1.26242126222021e-13,
+      2.4617749484675923e-13,
+      1.647613755311065e-13,
+      2.5762184812857795e-13,
+      3.10466474857306e-13,
+      3.431922482338525e-13,
+      3.2545210556778026e-13
+     ],
+     "O1-P14": [
+      6.829225186945057e-15,
+      1.3934163401452151e-14,
+      9.504084404925527e-14,
+      3.584690084166422e-13,
+      4.788287462951163e-12,
+      1.1211212893937327e-11,
+      1.276574962263058e-11,
+      1.5124215905703154e-11,
+      1.328299208805529e-11,
+      1.3573013097739358e-11,
+      1.588020329589181e-11,
+      1.9677957343592115e-11,
+      1.1410169457359717e-10,
+      1.8598754426191968e-10,
+      3.578204646659336e-10,
+      2.3992272607183507e-10,
+      3.716654119174225e-10,
+      4.472317143907154e-10,
+      4.958698183853757e-10,
+      4.695869347416588e-10
+     ],
+     "O1-P10": [
+      5.060695302477722e-11,
+      9.796598627196316e-11,
+      6.323997048787027e-10,
+      2.3977319578460533e-09,
+      3.205884908776554e-08,
+      7.507230810043062e-08,
+      8.548159941891469e-08,
+      1.0131805598976167e-07,
+      8.894012594302087e-08,
+      9.087570430191628e-08,
+      1.0642644917532353e-07,
+      1.3198022073449827e-07,
+      7.864090459928249e-07,
+      1.283795261685262e-06,
+      2.297773484836315e-06,
+      1.6157811884552124e-06,
+      2.4483360801178565e-06,
+      3.128962593443187e-06,
+      3.1372372120936315e-06,
+      2.900852190008617e-06
+     ],
+     "D1-O1": [
+      7.4500518739160155e-09,
+      1.6067081441359544e-08,
+      1.1395915939487754e-07,
+      4.2047007047387734e-07,
+      5.060123289944294e-06,
+      1.1636095193768946e-05,
+      1.3411663781489453e-05,
+      1.4751409386202113e-05,
+      1.3800795651372632e-05,
+      1.4345150028740007e-05,
+      1.4299230139723786e-05,
+      1.4752878306766083e-05,
+      4.029762287608407e-05,
+      0.00010951732385442817,
+      0.00023842570165958746,
+      0.0003047169771020209,
+      0.00026372558229058736,
+      0.0003015331862625619,
+      0.00027963930672014856,
+      0.0003015761366586519
+     ],
+     "D2-O1": [
+      7.4500518743227435e-09,
+      1.6067081441104557e-08,
+      1.1395915939209016e-07,
+      4.2047007044252336e-07,
+      5.060123289600647e-06,
+      1.1636095192997248e-05,
+      1.3411663780592866e-05,
+      1.4751409385311529e-05,
+      1.3800795650478826e-05,
+      1.4345150027811662e-05,
+      1.4299230138792825e-05,
+      1.4752878305828066e-05,
+      4.02976228769235e-05,
+      0.00010951732385384348,
+      0.0002384257016488024,
+      0.0003047169770909772,
+      0.00026372558226962604,
+      0.00030153318624599767,
+      0.0002796393066979827,
+      0.0003015761366344215
+     ],
+     "displayed_force_error_relative_difference": {
+      "O1-O2": [
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "O1-P14": [
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       7.450670970188256e-07,
+       0.0,
+       5.710979871231814e-07,
+       7.176324444690962e-07,
+       0.0,
+       0.0
+      ],
+      "O1-P10": [
+       0.0,
+       0.0,
+       0.0,
+       4.2211476114495383e-07,
+       2.9577548106285434e-06,
+       2.941088732222319e-06,
+       0.0,
+       1.4404690167335588e-06,
+       3.309443876386986e-06,
+       0.0,
+       5.206849610661646e-05,
+       0.00014002415416658476,
+       0.0017371832237733642,
+       0.0005097895170357303,
+       0.0016339321437592869,
+       0.0006499137316891002,
+       0.0031587429676421808,
+       0.0028777061022440265,
+       6.770969987024422e-05,
+       0.00023753081962385458
+      ]
+     }
+    },
+    "seed 1": {
+     "numbers": 1027080,
+     "moved_rms_D1": [
+      0.004767890411003192,
+      0.005591043716519821,
+      0.005833542185521485,
+      0.006126273963599284,
+      0.006514100361186561,
+      0.006659982482932132,
+      0.006692576157631071,
+      0.0067215537788597336,
+      0.006741164877797795,
+      0.006775069573233643,
+      0.006811951799954119,
+      0.006849853744476255,
+      0.006892961923207271,
+      0.006936882860943669,
+      0.006976962945452143,
+      0.0070126837161194,
+      0.0070536269145197675,
+      0.0070946597172675445,
+      0.007130901319961577,
+      0.007169229913100905
+     ],
+     "D1-D2": [
+      3.1852943778523532e-18,
+      4.899078753935307e-18,
+      6.0740915395794575e-18,
+      7.331921879419853e-18,
+      9.049150154955807e-18,
+      1.0856440682025725e-17,
+      1.0829748493515505e-17,
+      1.1085209533921474e-17,
+      1.1468707099262325e-17,
+      1.1562275962167026e-17,
+      1.1626666647503767e-17,
+      1.2003364472010161e-17,
+      1.241958778338517e-17,
+      1.2801555468856059e-17,
+      1.3151749270338412e-17,
+      1.3443015261911552e-17,
+      1.3880258191646673e-17,
+      1.4133272557389067e-17,
+      1.448904784162253e-17,
+      1.4709480808999973e-17
+     ],
+     "O1-O2": [
+      3.285321708176663e-18,
+      4.704590136879754e-18,
+      5.6929585727072496e-18,
+      6.873166768641579e-18,
+      8.60668026127943e-18,
+      1.0639831579652606e-17,
+      1.039396000274601e-17,
+      1.0529059971855702e-17,
+      1.0879834724091994e-17,
+      1.1104776355726634e-17,
+      1.1279992707350528e-17,
+      1.1515165154067442e-17,
+      1.175530237413417e-17,
+      1.2012381527610714e-17,
+      1.2244037133885089e-17,
+      1.2462554788133828e-17,
+      1.2689602574509292e-17,
+      1.2964732177701032e-17,
+      1.3197122997037176e-17,
+      1.3514599340609235e-17
+     ],
+     "O1-P14": [
+      7.329376938165454e-16,
+      8.253440910672241e-16,
+      8.716997275853113e-16,
+      9.631789496873748e-16,
+      1.1264470125562875e-15,
+      1.3370173927215392e-15,
+      1.26795605788328e-15,
+      1.2516904460269906e-15,
+      1.2625124979996539e-15,
+      1.276126309458782e-15,
+      1.2811366859111732e-15,
+      1.2941528161199508e-15,
+      1.3150287208043833e-15,
+      1.339462203365912e-15,
+      1.3599242028521507e-15,
+      1.3735407971382849e-15,
+      1.3922813371546706e-15,
+      1.4130527353030603e-15,
+      1.4332588456335263e-15,
+      1.4576208378689288e-15
+     ],
+     "O1-P10": [
+      7.316660295440955e-12,
+      8.213777394151535e-12,
+      8.671391347970024e-12,
+      9.56886484922196e-12,
+      1.1148400695772003e-11,
+      1.3140953722107718e-11,
+      1.2501158237985596e-11,
+      1.2352399824773604e-11,
+      1.2458756383666885e-11,
+      1.2594181704775225e-11,
+      1.2647417403706873e-11,
+      1.2775971096141898e-11,
+      1.298150609543285e-11,
+      1.3219995593071057e-11,
+      1.3419185835019644e-11,
+      1.3553809788903291e-11,
+      1.3738893299394005e-11,
+      1.3946606501193462e-11,
+      1.414735108369502e-11,
+      1.4387485746885325e-11
+     ],
+     "D1-O1": [
+      1.8630392166810727e-11,
+      2.3608114134976922e-11,
+      2.6425719933061447e-11,
+      3.530413108843451e-11,
+      6.200803575560399e-11,
+      1.2209357184327697e-10,
+      1.0299464207920605e-10,
+      1.1022620750905878e-10,
+      1.1011718505295564e-10,
+      1.129430063247505e-10,
+      1.1430469670431314e-10,
+      1.1601634200590143e-10,
+      1.195871030002336e-10,
+      1.2263552617344343e-10,
+      1.2848726998879046e-10,
+      1.3318109750905243e-10,
+      1.378525646142762e-10,
+      1.4171072785308218e-10,
+      1.4597187138353872e-10,
+      1.4767168728733772e-10
+     ],
+     "D2-O1": [
+      1.8630392557854894e-11,
+      2.3608113475011578e-11,
+      2.6425719109744013e-11,
+      3.530413012736977e-11,
+      6.200803371610983e-11,
+      1.220935678592263e-10,
+      1.0299463870177286e-10,
+      1.1022620398791004e-10,
+      1.1011718141402208e-10,
+      1.1294300302592327e-10,
+      1.1430469351175383e-10,
+      1.1601633878410581e-10,
+      1.19587099567574e-10,
+      1.2263552260971774e-10,
+      1.2848726621885927e-10,
+      1.3318109347842925e-10,
+      1.3785256036325256e-10,
+      1.417107235619944e-10,
+      1.459718669120975e-10,
+      1.4767168287333648e-10
+     ],
+     "displayed_force_error_relative_difference": {
+      "O1-O2": [
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "O1-P14": [
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ],
+      "O1-P10": [
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     }
+    },
+    "reading": {
+     "D1-D2": {
+      "growth_200_to_400": {
+       "2": 93.2592159505036,
+       "1": 1.2721959635915048
+      },
+      "share_of_D1-O1_at_400_seed_2": 2.951428015692873e-10,
+      "meets_a": false
+     },
+     "O1-O2": {
+      "growth_200_to_400": {
+       "2": 39.46474333915593,
+       "1": 1.2170077908538768
+      },
+      "share_of_D1-O1_at_400_seed_2": 1.0791706173229253e-09,
+      "meets_a": false
+     },
+     "O1-P14": {
+      "growth_200_to_400": {
+       "2": 34.59710318999622,
+       "1": 1.1422230127730228
+      },
+      "share_of_D1-O1_at_400_seed_2": 1.557109060234348e-06,
+      "meets_a": false
+     },
+     "O1-P10": {
+      "growth_200_to_400": {
+       "2": 31.921097198555053,
+       "1": 1.1423914696601645
+      },
+      "share_of_D1-O1_at_400_seed_2": 0.009618971255978501,
+      "meets_a": false
+     }
+    },
+    "rule_a_met": false
+   }
+  },
+  "part_2": {
+   "rule": [
+    "Second part of the diagnosis. Written 2026-12-22 20:58:35 -0600, after result.json, before any run of this part.",
+    "",
+    "RESULT OF THE FIRST PART BY ITS RULE: (a) is not met as written, (b) neither: \"not explained\". Seen: seed 2 amplifies any difference (omniMD against itself with a",
+    "relative change of 1e-10: 5e-11 at step 20, 3e-6 at step 400; seed 1: 7e-12 and 1e-11), and D1-O1 has the same shape in time, but it starts far above rounding",
+    "(7.5e-9 at step 20; D1-D2 is 7e-18). So there is a small real difference at the start of the replays.",
+    "CHECKED AND EXCLUDED: the training data (equal to the bit in both formats), Adam (PyTorch 2.10 against the float64 formula; omniMD's kernel has the same formula).",
+    "",
+    "HYPOTHESIS: the difference is made by the replay's own recipe. Its initial model is saved after one step at a learning rate of 1e-12, and Adam's first step moves",
+    "every number by the learning rate, along the sign of its gradient. omniMD so starts 1e-12 away from where DeePMD-kit's run starts.",
+    "",
+    "TEST: the initial model again with a learning rate of 1e-30, which no float64 parameter near 0.01 can take up. Then",
+    "- E: omniMD's first 401 steps of seeds 2 and 1 from it, compared with D1 as before.",
+    "- Confirmed if D1-E at step 400 is at least 1000 times smaller than D1-O1 in seed 2 AND of the size of omniMD's own spread O1-O2 (at most 100 times it).",
+    "  If not, the hypothesis is wrong and the difference stays unexplained.",
+    "- Only if confirmed: the full replays of all four seeds of ch4 from such models, 10,000 steps, same script, same measure. They are POST HOC and are reported beside the judged",
+    "  replays. The recorded verdict of ch4 (\"not the same by the criterion\") stays with the runs it was made from.",
+    "",
+    "COST: 4 min and, if confirmed, about 17 min of the lane gpu-omnimd. HAP trainings and games go first."
+   ],
+   "result": {
+    "seed 2": {
+     "recipe_shift_max": 1.000088900582341e-12,
+     "steps": [
+      20,
+      40,
+      60,
+      80,
+      100,
+      120,
+      140,
+      160,
+      180,
+      200,
+      220,
+      240,
+      260,
+      280,
+      300,
+      320,
+      340,
+      360,
+      380,
+      400
+     ],
+     "D1-E": [
+      5.586447218114331e-13,
+      1.2371932076553198e-12,
+      8.30456059068259e-12,
+      3.7528004431901064e-11,
+      4.4136048240411404e-10,
+      9.969832872537682e-10,
+      1.1709521821364003e-09,
+      1.183878589856342e-09,
+      1.1649612455378441e-09,
+      1.219651810367839e-09,
+      1.4746691259705421e-09,
+      1.8469864651964059e-09,
+      6.136454584771402e-09,
+      6.965338313995089e-09,
+      8.404728865723618e-08,
+      1.3010096313272975e-07,
+      2.1592791572178098e-07,
+      1.994117534094405e-07,
+      2.302095011454032e-07,
+      2.6629373714941374e-07
+     ],
+     "D1-O1": [
+      7.4500518739160155e-09,
+      1.6067081441359544e-08,
+      1.1395915939487754e-07,
+      4.2047007047387734e-07,
+      5.060123289944294e-06,
+      1.1636095193768946e-05,
+      1.3411663781489453e-05,
+      1.4751409386202113e-05,
+      1.3800795651372632e-05,
+      1.4345150028740007e-05,
+      1.4299230139723786e-05,
+      1.4752878306766083e-05,
+      4.029762287608407e-05,
+      0.00010951732385442817,
+      0.00023842570165958746,
+      0.0003047169771020209,
+      0.00026372558229058736,
+      0.0003015331862625619,
+      0.00027963930672014856,
+      0.0003015761366586519
+     ],
+     "O1-O2": [
+      2.348807224944082e-18,
+      5.119011250717602e-18,
+      2.884740778926534e-17,
+      2.1696689090273721e-16,
+      2.9060063402390414e-15,
+      6.820257002221157e-15,
+      7.750216308449509e-15,
+      9.14385732818074e-15,
+      8.065055636388468e-15,
+      8.246654558750794e-15,
+      1.0455010639707834e-14,
+      1.3457513709789047e-14,
+      7.828722711536692e-14,
+      1.26242126222021e-13,
+      2.4617749484675923e-13,
+      1.647613755311065e-13,
+      2.5762184812857795e-13,
+      3.10466474857306e-13,
+      3.431922482338525e-13,
+      3.2545210556778026e-13
+     ]
+    },
+    "seed 1": {
+     "recipe_shift_max": 1.000088900582341e-12,
+     "steps": [
+      20,
+      40,
+      60,
+      80,
+      100,
+      120,
+      140,
+      160,
+      180,
+      200,
+      220,
+      240,
+      260,
+      280,
+      300,
+      320,
+      340,
+      360,
+      380,
+      400
+     ],
+     "D1-E": [
+      2.373128499147349e-13,
+      6.06917303969154e-13,
+      1.4481668343814246e-12,
+      6.778956467157951e-12,
+      1.1949380746900077e-11,
+      2.0716273284578873e-11,
+      1.9101014187126932e-11,
+      2.0704621727348196e-11,
+      2.2575982577553532e-11,
+      2.3811122654917246e-11,
+      2.449204646653898e-11,
+      2.4186708538179412e-11,
+      2.5682810339127067e-11,
+      2.6339192568357135e-11,
+      2.7209203790908023e-11,
+      2.7632211710911378e-11,
+      2.8417579725675576e-11,
+      2.9415924970860023e-11,
+      3.107470549689007e-11,
+      3.3640621388579056e-11
+     ],
+     "D1-O1": [
+      1.8630392166810727e-11,
+      2.3608114134976922e-11,
+      2.6425719933061447e-11,
+      3.530413108843451e-11,
+      6.200803575560399e-11,
+      1.2209357184327697e-10,
+      1.0299464207920605e-10,
+      1.1022620750905878e-10,
+      1.1011718505295564e-10,
+      1.129430063247505e-10,
+      1.1430469670431314e-10,
+      1.1601634200590143e-10,
+      1.195871030002336e-10,
+      1.2263552617344343e-10,
+      1.2848726998879046e-10,
+      1.3318109750905243e-10,
+      1.378525646142762e-10,
+      1.4171072785308218e-10,
+      1.4597187138353872e-10,
+      1.4767168728733772e-10
+     ],
+     "O1-O2": [
+      3.285321708176663e-18,
+      4.704590136879754e-18,
+      5.6929585727072496e-18,
+      6.873166768641579e-18,
+      8.60668026127943e-18,
+      1.0639831579652606e-17,
+      1.039396000274601e-17,
+      1.0529059971855702e-17,
+      1.0879834724091994e-17,
+      1.1104776355726634e-17,
+      1.1279992707350528e-17,
+      1.1515165154067442e-17,
+      1.175530237413417e-17,
+      1.2012381527610714e-17,
+      1.2244037133885089e-17,
+      1.2462554788133828e-17,
+      1.2689602574509292e-17,
+      1.2964732177701032e-17,
+      1.3197122997037176e-17,
+      1.3514599340609235e-17
+     ]
+    },
+    "confirmed": false
+   }
+  },
+  "part_3": {
+   "rule": [
+    "Third part. Written 2026-12-22 21:16:02 -0600, after result2.json, before any run of this part. Post hoc; the verdict of ch4 stays.",
+    "",
+    "SECOND PART BY ITS RULE: NOT CONFIRMED. In seed 2 the exact start makes the difference at step 400 1132 times smaller (>= 1000 asked), but it is 8e5 times omniMD's own",
+    "spread O1-O2 (<= 100 asked). Seen afterwards: the second condition cannot tell anything; seed 1, whose replay agrees to 4e-8, is 2.5e6 times above its O1-O2. Two programs",
+    "round differently, one program run twice hardly at all. The full replays were tied to \"confirmed\" and were not run under rule2.",
+    "So far: the recipe's shift of 1.0e-12 is real and makes most of the difference seen at the start; a rest of about 5e-13 at step 20 remains in both seeds.",
+    "",
+    "RUNS, 10,000 steps, the frames of the judged runs, bench/deepmd_replay.py as before, final RMSEs on the 40 validation frames",
+    "- A: omniMD from the exact start (learning rate 1e-30), seed 2. Seeds 1, 3 and 4 as well, reported only.",
+    "- B: omniMD, seed 2, from the exact start with every trained number changed once by a random relative 1e-12 (the size of the rest at step 20).",
+    "- C: omniMD, seed 2, from the exact start with the 7 frames of every step in another order: the same mathematics, another rounding at every step.",
+    "- G: the gradient of the first step in both programs from the exact start, seeds 2 and 1 (Adam's first moment after one step), number by number.",
+    "No new run is needed for R: A against the judged replay of seed 2. Both are omniMD; only the recipe's shift differs.",
+    "",
+    "READING, 1 % in both errors as in rule.txt of the replays",
+    "- R beyond 1 %: the recipe's shift alone, within one program, is enough for the miss of seed 2. The judged miss is then no sign of a defect of omniMD.",
+    "- A within 1 %: from the exact start seed 2 agrees too.",
+    "- A beyond 1 % and B or C beyond 1 %: omniMD does not meet the criterion against itself; amplification, no defect shown, and the criterion cannot be met for this seed.",
+    "- A beyond 1 %, B and C within: inconclusive, a lead. Not a defect yet.",
+    "- G is reported: the largest and the rms difference over the rms gradient.",
+    "COST about 22 min of the lane gpu-omnimd; HAP trainings and games go first."
+   ],
+   "result": {
+    "A seed 2: omniMD exact over DeePMD-kit": {
+     "energy_rmse_per_atom": -0.028518539908643947,
+     "force_rmse": -0.01868901158998859
+    },
+    "R: judged replay (recipe start) over A, both omniMD": {
+     "energy_rmse_per_atom": 0.13041406248007004,
+     "force_rmse": 0.1367203414512963
+    },
+    "B: kicked once 1e-12 over A, both omniMD": {
+     "energy_rmse_per_atom": 0.12280283790943569,
+     "force_rmse": 0.09445157926629166
+    },
+    "C: frames of a step in another order over A, both omniMD": {
+     "energy_rmse_per_atom": 0.00016606932390517137,
+     "force_rmse": 9.818453351662093e-05
+    },
+    "G seed 2": {
+     "numbers": 1027082,
+     "matched": 1027082,
+     "rms_gradient": 16.087936632792314,
+     "largest_difference_over_rms": 8.868586578440569e-12,
+     "rms_difference_over_rms": 1.6398750040755726e-13
+    },
+    "G seed 1": {
+     "numbers": 1027082,
+     "matched": 1027082,
+     "rms_gradient": 19.04191806765632,
+     "largest_difference_over_rms": 2.5377503364693196e-10,
+     "rms_difference_over_rms": 3.764106364126678e-12
+    },
+    "A seed 1: omniMD exact over DeePMD-kit": {
+     "energy_rmse_per_atom": -7.613825347974057e-09,
+     "force_rmse": -7.220846143241033e-09
+    },
+    "A seed 3: omniMD exact over DeePMD-kit": {
+     "energy_rmse_per_atom": 1.1514615927410432e-09,
+     "force_rmse": 2.8209672375822947e-09
+    },
+    "A seed 4: omniMD exact over DeePMD-kit": {
+     "energy_rmse_per_atom": 1.5830065480670896e-08,
+     "force_rmse": 3.1987226201124486e-09
+    }
+   }
+  },
+  "part_4": {
+   "rule": [
+    "Fourth part. Written 2026-12-22 21:48:20 -0600, after result3.json, before any run of this part. Post hoc; no verdict changes.",
+    "",
+    "THIRD PART BY ITS RULE: R is beyond 1 % (13 and 14 %): the recipe's shift alone, within omniMD, is enough for the miss of seed 2. A of seed 2 is still beyond 1 %",
+    "(-2.9 % energy, -1.9 % force), B too (12 and 9 %), C is within (0.02 and 0.01 %): \"amplification, no defect shown, and the criterion cannot be met for this seed\".",
+    "A of seeds 1, 3, 4: at most 1.6e-8.",
+    "FOUND IN G: the last biases of both fitting nets, whose gradient has the energy term only, differ by one factor in both seeds, 1 + 2.23517e-8. That is 0.02 over 0.02 in float32.",
+    "DeePMD-kit's data loader marks labels with a float32 \"find_energy\" (find_flag.log) and its loss multiplies the prefactors with it: under NumPy 2 they become float32.",
+    "omniMD keeps them in float64. So the programs' losses differ by up to 6e-8 of a prefactor at every step.",
+    "",
+    "TEST: a scratch build of omniMD's trainer (this branch, one change, never committed) that rounds the prefactors to float32 when the environment says so.",
+    "- G2: the first gradient of seeds 2 and 1 again, with and without the rounding.",
+    "- A2: seed 2 over 10,000 steps from the exact start, with and without the rounding (without: must give A again within 1 %, the control of the build).",
+    "READING: explained if with the rounding the biases' factor is gone (below 1e-12), and A2 with the rounding is within 1 % in both errors.",
+    "If the factor is gone but A2 is beyond 1 %, the prefactors are one source and not the whole."
+   ],
+   "result": {
+    "G2 seed 2 float64 prefactors": {
+     "last_biases_minus_1": [
+      2.2351719808355597e-08,
+      2.2351719808355597e-08
+     ],
+     "rms_difference_over_rms": 1.6399058166390136e-13,
+     "largest_over_rms": 8.868638335686032e-12
+    },
+    "G2 seed 2 float32 prefactors": {
+     "last_biases_minus_1": [
+      -2.3314683517128287e-14,
+      -2.3314683517128287e-14
+     ],
+     "rms_difference_over_rms": 6.923793627826812e-16,
+     "largest_over_rms": 7.949912742454312e-14
+    },
+    "G2 seed 1 float64 prefactors": {
+     "last_biases_minus_1": [
+      2.2351743123039114e-08,
+      2.2351743123039114e-08
+     ],
+     "rms_difference_over_rms": 3.764118894944559e-12,
+     "largest_over_rms": 2.537750336462948e-10
+    },
+    "G2 seed 1 float32 prefactors": {
+     "last_biases_minus_1": [
+      0.0,
+      0.0
+     ],
+     "rms_difference_over_rms": 4.1563179339572837e-16,
+     "largest_over_rms": 2.98517295677355e-14
+    },
+    "A2 seed 2 float32 prefactors over DeePMD-kit": {
+     "energy_rmse_per_atom": 0.15718186072246287,
+     "force_rmse": 0.12928545135943592,
+     "parameters": {
+      "embedding nets of descriptor 0 (se_e2_a)": {
+       "numbers": 25800,
+       "mean_change_by_deepmd": 0.005850280028912846,
+       "mean_difference": 5.2433458279552616e-05,
+       "largest_difference": 0.002054952314888489
+      },
+      "fitting nets": {
+       "numbers": 1001282,
+       "mean_change_by_deepmd": 0.005659862371298215,
+       "mean_difference": 6.036092159373086e-05,
+       "largest_difference": 0.12353411821288181
+      }
+     }
+    },
+    "A2 seed 2 float64 prefactors over DeePMD-kit": {
+     "energy_rmse_per_atom": -0.028473755973382864,
+     "force_rmse": -0.018662209254847184,
+     "parameters": {
+      "embedding nets of descriptor 0 (se_e2_a)": {
+       "numbers": 25800,
+       "mean_change_by_deepmd": 0.005850280028912846,
+       "mean_difference": 1.5196738005313951e-05,
+       "largest_difference": 0.0009521210902619925
+      },
+      "fitting nets": {
+       "numbers": 1001282,
+       "mean_change_by_deepmd": 0.005659862371298215,
+       "mean_difference": 1.1723261194149242e-05,
+       "largest_difference": 0.025321717556243517
+      }
+     }
+    },
+    "control of the build over A": {
+     "energy_rmse_per_atom": 4.609860002569022e-05,
+     "force_rmse": 2.7312784079969177e-05
+    },
+    "factor_gone": true,
+    "A2_within_1_percent": false,
+    "control_ok": true,
+    "explained": false
+   }
+  },
+  "part_5": {
+   "rule": [
+    "Fifth and last part. Written 2026-12-22 22:02:30 -0600, after result4.json, before its run. Descriptive only, no criterion.",
+    "FOURTH PART BY ITS RULE: the biases' factor is gone and the first gradient agrees to 4e-16 and 7e-16 (rms) in seeds 1 and 2, but A2 with float32 prefactors is beyond 1 %",
+    "(+15.7 % energy, +12.9 % force): the prefactors are one source and not the whole. Learning rates (lr_probe.log): the formulas give the same numbers.",
+    "LOOK: omniMD with float32 prefactors, 401 steps from the exact start, parameters every 20 steps against D1 (seeds 2 and 1), and a finer one (every step up to 60) against",
+    "omniMD with float64 prefactors only if DeePMD-kit's states of those steps exist. It shows from which step on a difference is left.",
+    "After this the diagnosis ends, whatever it shows; an open rest is reported as open."
+   ],
+   "result": {
+    "seed 2": {
+     "steps": [
+      20,
+      40,
+      60,
+      80,
+      100,
+      120,
+      140,
+      160,
+      180,
+      200,
+      220,
+      240,
+      260,
+      280,
+      300,
+      320,
+      340,
+      360,
+      380,
+      400
+     ],
+     "D1-F32": [
+      3.282795520283882e-15,
+      7.099250115676381e-15,
+      5.0410422736841085e-14,
+      1.875315249381758e-13,
+      2.088001644946818e-12,
+      4.662676599911645e-12,
+      5.4228618889329204e-12,
+      5.489038022108649e-12,
+      5.408811892827561e-12,
+      5.668079495136601e-12,
+      5.8483918461518776e-12,
+      6.134440626812519e-12,
+      8.338554630351549e-12,
+      8.774192384691665e-12,
+      8.165356991259042e-11,
+      1.2638684385361406e-10,
+      2.1078845634400766e-10,
+      1.9493863434998477e-10,
+      2.252926747360765e-10,
+      2.6050941201521507e-10
+     ],
+     "D1-E": [
+      5.586447218114331e-13,
+      1.2371932076553198e-12,
+      8.30456059068259e-12,
+      3.7528004431901064e-11,
+      4.4136048240411404e-10,
+      9.969832872537682e-10,
+      1.1709521821364003e-09,
+      1.183878589856342e-09,
+      1.1649612455378441e-09,
+      1.219651810367839e-09,
+      1.4746691259705421e-09,
+      1.8469864651964059e-09,
+      6.136454584771402e-09,
+      6.965338313995089e-09,
+      8.404728865723618e-08,
+      1.3010096313272975e-07,
+      2.1592791572178098e-07,
+      1.994117534094405e-07,
+      2.302095011454032e-07,
+      2.6629373714941374e-07
+     ],
+     "E-F32": [
+      5.617477235711982e-13,
+      1.243744808489349e-12,
+      8.353876273143425e-12,
+      3.7712520837582854e-11,
+      4.434466734554093e-10,
+      1.0016431023669786e-09,
+      1.176371066427699e-09,
+      1.1893625805194262e-09,
+      1.1703614457225658e-09,
+      1.2253008780682606e-09,
+      1.480135667647201e-09,
+      1.8523511822063085e-09,
+      6.134162965522905e-09,
+      6.964703993284435e-09,
+      8.396637152648081e-08,
+      1.2997510112887598e-07,
+      2.157174711771467e-07,
+      1.992172121533923e-07,
+      2.299845703530911e-07,
+      2.6603353716854947e-07
+     ]
+    },
+    "seed 1": {
+     "steps": [
+      20,
+      40,
+      60,
+      80,
+      100,
+      120,
+      140,
+      160,
+      180,
+      200,
+      220,
+      240,
+      260,
+      280,
+      300,
+      320,
+      340,
+      360,
+      380,
+      400
+     ],
+     "D1-F32": [
+      1.8950849572780112e-17,
+      5.620181440212843e-17,
+      6.355853429003657e-17,
+      7.92422626117044e-17,
+      1.2001557824081384e-16,
+      1.934023814331658e-16,
+      1.706308654753531e-16,
+      1.6893239125576012e-16,
+      1.7255305763406793e-16,
+      1.7164737188638397e-16,
+      1.7141293974050842e-16,
+      1.7493670562007195e-16,
+      1.7993824963738975e-16,
+      1.856837194353989e-16,
+      1.9306970685057438e-16,
+      1.9945347279075819e-16,
+      2.0518978948998015e-16,
+      2.099098353560715e-16,
+      2.162928531813778e-16,
+      2.1976964768801598e-16
+     ],
+     "D1-E": [
+      2.373128499147349e-13,
+      6.06917303969154e-13,
+      1.4481668343814246e-12,
+      6.778956467157951e-12,
+      1.1949380746900077e-11,
+      2.0716273284578873e-11,
+      1.9101014187126932e-11,
+      2.0704621727348196e-11,
+      2.2575982577553532e-11,
+      2.3811122654917246e-11,
+      2.449204646653898e-11,
+      2.4186708538179412e-11,
+      2.5682810339127067e-11,
+      2.6339192568357135e-11,
+      2.7209203790908023e-11,
+      2.7632211710911378e-11,
+      2.8417579725675576e-11,
+      2.9415924970860023e-11,
+      3.107470549689007e-11,
+      3.3640621388579056e-11
+     ],
+     "E-F32": [
+      2.373123307403528e-13,
+      6.069292418644788e-13,
+      1.4481787078257515e-12,
+      6.77897944275581e-12,
+      1.1949431085337048e-11,
+      2.0716408559719686e-11,
+      1.9101129296336637e-11,
+      2.0704732229427534e-11,
+      2.2576083246684017e-11,
+      2.3811217654477687e-11,
+      2.4492141771813484e-11,
+      2.4186812625237844e-11,
+      2.56829182294002e-11,
+      2.6339305695026043e-11,
+      2.7209325216026234e-11,
+      2.7632344038682664e-11,
+      2.8417720800132252e-11,
+      2.94160692618931e-11,
+      3.1074851822308904e-11,
+      3.364076116503177e-11
+     ]
+    }
+   }
+  },
+  "scratch_build": {
+   "change": [
+    "diff --git a/mlmd/native/src/bin/omnimd-native-gpu-train.rs b/mlmd/native/src/bin/omnimd-native-gpu-train.rs",
+    "index 9075440..3d4210e 100644",
+    "--- a/mlmd/native/src/bin/omnimd-native-gpu-train.rs",
+    "+++ b/mlmd/native/src/bin/omnimd-native-gpu-train.rs",
+    "@@ -104,6 +104,7 @@ impl Loss {",
+    "                 0.0",
+    "             }",
+    "         });",
+    "+        let [energy, force, virial] = [energy, force, virial].map(|x| if std::env::var_os(\"OMNIMD_SCRATCH_F32_WEIGHTS\").is_some() { (x as f32) as f64 } else { x });",
+    "         LossWeights {",
+    "             energy,",
+    "             force,"
+   ],
+   "trainer_sha256": "f3cb613aa8597c05d8576010d58da78b8f3e84816f57917110890affa2a6b09e"
+  },
+  "find_energy_in_deepmd_kit": [
+   "find_energy <class 'numpy.float32'> <class 'numpy.float32'> float32 1.0",
+   "0.02 * it = 0.019999999552965164 float32 0.02/that - 1 = 2.2351742234860694e-08",
+   "find_force <class 'numpy.float32'> <class 'numpy.float32'> float32 1.0",
+   "0.02 * it = 0.019999999552965164 float32 0.02/that - 1 = 2.2351742234860694e-08"
+  ]
+ },
+ "raw_records_kept_outside": "m1-parity-20261221/replay-methane, ch4-seed2-diagnosis, work/main/replay-methane, work/main/ch4-diagnosis",
+ "files_sha256": {
+  "replay-methane/deepmd_replay.py": "1148a3053708f58f0fc1c7f4bcf23832248de62cc2e5ae8a046b1d3625eb36d2",
+  "replay-methane/drive.sh": "9090b89d8723ba39e8b764b225e289d6e7ef0b4c2844b09478e66207843bd176",
+  "replay-methane/judge.py": "2d74b1cbab6f965c7786717f888757a1239b92c81d12d20db963b6035b4185a7",
+  "replay-methane/make_record.py": "7f36d1448eb6231194dca647d34d3e7d42a14b8a4d3cc8e0198ce95fa43e9c00",
+  "replay-methane/result.json": "b951f94c643a26c1fa43d70f39f89743fdfb369b8e860541a7c5670aa881b804",
+  "replay-methane/rule.txt": "960f21a5f22beff1e48b48514531d299070d4a591eb1054386fb958aed379ac9",
+  "replay-methane/run.py": "6f7f6ce2589884d838b9ccec682c874e47507d43bde90a34cf3456b4e2f7110f",
+  "replay-methane/test_deepmd_replay.py": "1150f71199ac16edafbc10dfa73121a9b15d3b777934b3b8059b78ab12ec6ea7",
+  "ch4-seed2-diagnosis/adam_probe.py": "f1ee74fd5d23dabe351178917273ddb4fd7526ca54f8b9cb3deaf2729014c302",
+  "ch4-seed2-diagnosis/compare.first.py": "c8d938a8df3bf0e7def0543d0ffcc8cf63dbc4c37969afd7943e5e3553975139",
+  "ch4-seed2-diagnosis/compare.py": "c0cb61d43b84d310f675c3152338f89dd86e48c4b170b578f11c44a8d0378dfd",
+  "ch4-seed2-diagnosis/deepmd_loss_source.txt": "a64e7400c10391383870a3f26e1f8656aeab9e2a673a8715ad4e6d1fc7606c70",
+  "ch4-seed2-diagnosis/diag.first.py": "c8b3e0797d0cd48f536de1bcc7c285ccace83caa0cbf21a43996f2d7d94568f1",
+  "ch4-seed2-diagnosis/diag.py": "1f149ef9ce7892635e5e8ad5f9b6209761317c2fc062395045c2ccfb41375119",
+  "ch4-seed2-diagnosis/diag2.py": "ef25e5b74d40cb2647d9dd0dda69ae778c435dc43d3af3505ac492c51e0384a9",
+  "ch4-seed2-diagnosis/diag3.py": "5c02ab2c6352207489d55f8aac1c13e916d9a4eba093974ce21d61dd3f0c3b97",
+  "ch4-seed2-diagnosis/diag4.py": "d86f2b451c11615a17d6db00c44d9cd63000452c2288f7ad455682028d36cf22",
+  "ch4-seed2-diagnosis/diag5.py": "40ee99efdf1a721572d18335c80e86e95a15302d60990983c9a9875dba7b55eb",
+  "ch4-seed2-diagnosis/find_flag.py": "4beeea3244218dde92d32917dc5510b4a04f7e91152087271031a5f06a23002a",
+  "ch4-seed2-diagnosis/grad_look.py": "7714954b8ee1b2ea75af1984515053febc6e16610ed1815ddfead6a6363a67ae",
+  "ch4-seed2-diagnosis/lr_probe.py": "b9f5c641261a7e4026e916266aca5b92247abad06da3ef2287b9b121fdb01571",
+  "ch4-seed2-diagnosis/result.json": "938c2839863ed43329ceef76f06077ec13b2c64f9768251fceaed023c6653848",
+  "ch4-seed2-diagnosis/result2.json": "063662fa42d4a2db2edc6ab76a6429cd8b4e76f083bed19ab248428e2077873c",
+  "ch4-seed2-diagnosis/result3.json": "b1d8e870c5dae39ec65d126e9e9f2f5ab3e6d232b81fa45e8ccd6af364432ce1",
+  "ch4-seed2-diagnosis/result4.json": "bd5397cc05d2c402c748ef109ccceefce95ac00814a5a7e2cc8be213a86d2f65",
+  "ch4-seed2-diagnosis/result5.json": "4a2b8a4d6767911e99a82419282964dfdac70f362e93a66981843e3e80c87544",
+  "ch4-seed2-diagnosis/rule.txt": "f4ccceb6e3f6ac54ac471d60b7c7cb1d7aab99cc23017ffdc81032de25a6546f",
+  "ch4-seed2-diagnosis/rule2.txt": "79df490a1963e2da50db55a9d89c3454912732d25cb0c5b537d9e8f8433cccb0",
+  "ch4-seed2-diagnosis/rule3.txt": "631baf00451fa137c79609872f7b2c9cf51915d7915a7dc3e6f20db58c3df7a4",
+  "ch4-seed2-diagnosis/rule4.txt": "dbb745d2a9fcbf6012adacc820b274938d72127949e952d5d1e956d8278cebb5",
+  "ch4-seed2-diagnosis/rule5.txt": "605f3a656898aed8aabaa7d2ac65d917b94e988d9808acc3d5d28f3b36045665",
+  "ch4-seed2-diagnosis/weights_f32.patch.txt": "72e3c46f8067c2878d654bd969a8d6c0487b2b9c128d0a3063a67c7b4fb7c8f7"
+ }
+}

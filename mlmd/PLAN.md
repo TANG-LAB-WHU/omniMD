@@ -12,7 +12,7 @@ reviewed them and can reverse them.
 | Milestone of the old plan | State |
 | --- | --- |
 | M0, one line of work | Done 2026-11-09 (#11) |
-| M1, training parity on methane and water | **Missed as written**, 2026-12-22 (unit 6 below): the energy error of water is 1.15 times DeePMD-kit's, the bar 1.1. Replays of DeePMD-kit's four water runs end at its errors to 1e-7, so for water (periodic, one frame a step, float64) the training step is the same; methane was not replayed. Accepted before that on another system: parity with DeePMD-kit's round-0 HAP models and a 4,000-step replay |
+| M1, training parity on methane and water | **Missed as written**, 2026-12-22 (unit 6 below): the energy error of water is 1.15 times DeePMD-kit's, the bar 1.1. Replays of DeePMD-kit's four water runs end at its errors to 1e-7, so for water (periodic, one frame a step, float64) the training step is the same. The replays of `nopbc` (no cell, 4 frames a step, three systems) end within 2e-4. Of `ch4` (7 frames a step, nets per pair of types) three seeds agree to 2e-7 and one misses the 1% asked for, by 10 to 12%; its first gradient agrees to rounding once DeePMD-kit's float32 loss prefactors are taken over, and omniMD misses the 1% there against itself after a change of 1e-12. Accepted before that on another system: parity with DeePMD-kit's round-0 HAP models and a 4,000-step replay |
 | M2, GPU inference at 12,288 atoms | Done ahead of time (bench/results/SUMMARY.md). The comparison with DeePMD-kit was last timed on 2026-11-22; #43 to #52 were timed only against omniMD itself |
 | M3a, compression | Done: tables built when a model is loaded, no `compress` command |
 | M3, the HAP model | Met on different models than planned: the HAP pipeline's four se_e2_a models of iteration 4, which the pipeline marks as not production-qualified, instead of its October hybrid |
@@ -70,8 +70,10 @@ busy; units 7 and 8 need a quiet machine.
    and water examples, the same data, settings and steps, validation errors at
    most 1.1 times those of `dp train`
    ([record](bench/results/SUMMARY.md#training-against-deepmd-kit-on-its-own-examples-m1-missed-by-its-rule-the-training-step-the-same-for-water-2026-12-22)).
-   Open, for the maintainer: accept the training on the replays, which cover
-   water only, or compare again under a new rule with enough seeds to decide.
+   The methane runs were replayed on 2026-12-22 at the maintainer's request
+   ([record](bench/results/SUMMARY.md#replays-of-deepmd-kits-methane-runs-nopbc-the-same-one-seed-of-ch4-not-2026-12-22)):
+   `nopbc` meets the criterion, `ch4` does not, for one seed of four.
+   Open, for the maintainer: whether the training is accepted on the replays.
 7. Neighbor search kernel: an A/B under a rule written first. It took 13 to
    14% of a float32 evaluation with tables at 98,304 and 12,288 water atoms on
    2026-11-23; #48 and #52 have shortened the evaluation since, and the share

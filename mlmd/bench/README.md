@@ -152,7 +152,7 @@ docker run --rm --gpus all -v $PWD/mlmd:/m -w /m <image> python bench/deepmd_tra
 python mlmd/bench/score_groups.py mlmd/bench/cases/hap/dataset.jsonl <target>/release mlmd/bench/results/<name>.json omniMD=a.native.json,b.native.json DeePMD-kit=<output directory>/model.native.json
 # Host: DeePMD-kit's own methane and water examples trained by both programs, several seeds (WORK a new directory outside the repository; the script's text has every step)
 python mlmd/bench/m1_parity.py prepare WORK --examples <deepmd-kit>/examples --tutorial <extracted quick-start archive>/DeePMD-kit_Tutorial
-# DeePMD image, then host: replay that DeePMD-kit run in omniMD, frame for frame (the run with SAMPLER_RECORD=1, and its initial model from one step at a learning rate of 1e-12)
+# DeePMD image, then host: replay that DeePMD-kit run in omniMD, frame for frame (the run with SAMPLER_RECORD=1, and its initial model from one step at a learning rate of 1e-30)
 docker run --rm --gpus all -e SAMPLER_RECORD=1 -v $PWD/mlmd:/m -w /m <image> python bench/deepmd_train.py request.json bench/cases/hap-train/systems <run directory>
 python mlmd/bench/deepmd_replay.py <run directory> mlmd/bench/cases/hap-train/dataset.jsonl <initial run directory>/model.native.json <target>/release <new output directory> --test mlmd/bench/cases/hap/dataset.jsonl
 # Host: repeat finished exploration runs of the pipeline with an ensemble of native models (manifest.json and model-K.native.json in a case directory)
@@ -177,7 +177,7 @@ for se_e3, alone or in a hybrid, as well.
 `deepmd_replay.py` takes the random numbers out of a comparison of the two
 trainers. DeePMD-kit writes the system and the frame of every step when it
 runs with `SAMPLER_RECORD=1`; omniMD then starts from DeePMD-kit's initial
-model and is given those frames in that order, with the run's schedule and
+model and is given those frames in that order, batch by batch, with the run's schedule and
 loss, and the script reports how far its parameters end from DeePMD-kit's
 and the errors of both models on a test set. A run of more than 10,000
 steps goes in parts, each continued from the snapshot of the one before
