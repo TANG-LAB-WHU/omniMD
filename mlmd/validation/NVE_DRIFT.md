@@ -41,7 +41,8 @@ Slope and standard error in meV/atom/**ns**, from the means of 20 blocks of 5 ps
   float32 and tables, seed 2, the slope is larger than those of the two LAMMPS runs of that seed by 0.0145 ± 0.0042 and
   0.0149 ± 0.0056; for seed 1 it is smaller than both. No other omniMD run differs from a LAMMPS run of its seed by two standard
   errors. Two seeds do not tell a small drift of float32 tables from chance.
-- The total energy fluctuates by 0.006 to 0.008 meV/atom (standard deviation) in all runs.
+- The total energy fluctuates by 0.006 to 0.008 meV/atom (standard deviation) in all runs; its largest
+  excursion from the first sample is 0.021 to 0.031 meV/atom. At the joins of the LAMMPS segments it steps by at most 1.5e-11 eV.
 - Mean temperatures of the runs of a seed lie within 0.13 K (seed 1) and 0.09 K (seed 2) of each other, with standard errors of 0.04 to 0.06 K.
 - The centre of mass stays below 1e-13 Å/ps. No frame, taken every ps, fails the geometry check of the HAP project, and omniMD
   counted no neighbors beyond `sel`.
