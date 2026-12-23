@@ -54,8 +54,10 @@ busy; units 7 and 8 need a quiet machine.
 
 1. Delivered on 2026-12-21: export of native models to DeePMD-kit, checked in
    DeePMD-kit and LAMMPS ([CONVERSION.md](native/CONVERSION.md#back-to-deepmd-kit)).
-2. 100 ps of NVE against DeePMD-kit in LAMMPS. The other half of this unit, the
-   first validation of the GPU runtime on Linux with a device, was done on
+2. Done on 2026-12-23: 100 ps of NVE against DeePMD-kit in LAMMPS, all runs of
+   both engines within the gate; "no worse than DeePMD-kit" is not shown for
+   every run ([record](validation/NVE_DRIFT.md)). The other half of this unit,
+   the first validation of the GPU runtime on Linux with a device, was done on
    2026-12-21 ([record](validation/LINUX_CUDA_VALIDATION.md)).
 3. Delivered on 2026-12-21: CI for the root crates, a format check and advisory
    clippy (ROADMAP item 16); and for items 9, 12 and 17 device tests that name
