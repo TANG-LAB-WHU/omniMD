@@ -51,6 +51,13 @@ with executable commands; pending branch work is not counted as integrated.
 
 ## Training and acceleration
 
+- The GPU trainer (`omnimd-native-gpu-train`) is accepted by the maintainer
+  (2026-12-22) on [replays of DeePMD-kit 3.1.3 runs](mlmd/bench/results/SUMMARY.md#replays-of-deepmd-kits-methane-runs-nopbc-the-same-one-seed-of-ch4-not-2026-12-22):
+  water and `nopbc` end at DeePMD-kit's errors, and so do three seeds of `ch4`;
+  the fourth forks at the 14th digit. The milestone M1, a bound on the ratio of
+  the errors, stays missed by its rule. Not covered by the replays: batches that mix
+  systems, the virial term, float32 networks.
+
 - Bounded frozen-hidden final-readout E+F fitting is integrated, including explicit
   heldout IDs and rank-aware QR. It is not complete-network training.
 - Full supported tanh network E+F training is integrated: exact mixed

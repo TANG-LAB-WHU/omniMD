@@ -65,13 +65,16 @@ prefactors make by step 20, moves its end by 12 and 9%. By the rule of the last 
 "not explained", "not confirmed", "amplification, no defect shown", "not explained" and "open", part
 five having no criterion. The verdict of `ch4` stays: its rule asked for 1% in all four seeds.
 
-omniMD's prefactors were left in float64 (decided by the assistant, awaiting the maintainer's review): the difference is far below what a seed or
+omniMD's prefactors were left in float64 (confirmed by the maintainer on 2026-12-22): the difference is far below what a seed or
 the order of the frames does, and float64 is what the input says.
 
 **What this shows.** The training step for batches of several frames of one system, for frames without a
 cell and for runs over several systems is DeePMD-kit's by the criterion. For nets per pair of types
 three full runs agree, and the fourth differs by no more than a change in the 14th digit makes once the prefactors are the same. No defect of
 omniMD was found.
+
+The maintainer accepted the training on these replays and those of water on 2026-12-22. M1 stays
+missed by its rule, and no further seeds are run.
 
 **Not shown.** DeePMD-kit draws every batch from one system; omniMD's own runs mix the
 systems within a batch, which has no counterpart to replay. No virial term, no float32

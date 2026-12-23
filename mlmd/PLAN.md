@@ -12,7 +12,7 @@ reviewed them and can reverse them.
 | Milestone of the old plan | State |
 | --- | --- |
 | M0, one line of work | Done 2026-11-09 (#11) |
-| M1, training parity on methane and water | **Missed as written**, 2026-12-22 (unit 6 below): the energy error of water is 1.15 times DeePMD-kit's, the bar 1.1. Replays of DeePMD-kit's four water runs end at its errors to 1e-7, so for water (periodic, one frame a step, float64) the training step is the same. The replays of `nopbc` (no cell, 4 frames a step, three systems) end within 2.1e-4. Of `ch4` (7 frames a step, nets per pair of types) three seeds agree to 2e-7 and one misses the 1% asked for, by 10 to 12%: that run forks near step 1000, and with DeePMD-kit's float32 loss prefactors in omniMD a change of the initial numbers in the 14th digit moves the end by 11 to 14%, to within 0.5% of DeePMD-kit's. Accepted before that on another system: parity with DeePMD-kit's round-0 HAP models and a 4,000-step replay |
+| M1, training parity on methane and water | **Missed as written; the training accepted on the replays by the maintainer**, both 2026-12-22 (unit 6 below): the energy error of water is 1.15 times DeePMD-kit's, the bar 1.1. Replays of DeePMD-kit's four water runs end at its errors to 1e-7, so for water (periodic, one frame a step, float64) the training step is the same. The replays of `nopbc` (no cell, 4 frames a step, three systems) end within 2.1e-4. Of `ch4` (7 frames a step, nets per pair of types) three seeds agree to 2e-7 and one misses the 1% asked for, by 10 to 12%: that run forks near step 1000, and with DeePMD-kit's float32 loss prefactors in omniMD a change of the initial numbers in the 14th digit moves the end by 11 to 14%, to within 0.5% of DeePMD-kit's. Accepted before that on another system: parity with DeePMD-kit's round-0 HAP models and a 4,000-step replay |
 | M2, GPU inference at 12,288 atoms | Done ahead of time (bench/results/SUMMARY.md). The comparison with DeePMD-kit was last timed on 2026-11-22; #43 to #52 were timed only against omniMD itself |
 | M3a, compression | Done: tables built when a model is loaded, no `compress` command |
 | M3, the HAP model | Met on different models than planned: the HAP pipeline's four se_e2_a models of iteration 4, which the pipeline marks as not production-qualified, instead of its October hybrid |
@@ -74,7 +74,13 @@ busy; units 7 and 8 need a quiet machine.
    ([record](bench/results/SUMMARY.md#replays-of-deepmd-kits-methane-runs-nopbc-the-same-one-seed-of-ch4-not-2026-12-22)):
    `nopbc` meets the criterion, `ch4` does not, for one seed of four, whose end
    rounding decides.
-   Open, for the maintainer: whether the training is accepted on the replays.
+   Decided by the maintainer on 2026-12-22: the training is accepted on the
+   replays, M1 stays recorded as missed by its rule, no further seeds are run,
+   and the prefactors of the loss stay in float64. The replays did not cover:
+   batches that mix systems (omniMD's own way, which DeePMD-kit has not), the
+   virial term, float32 networks, and, for seed 2 of `ch4`, the change in the
+   14th digit on omniMD as it is (it was made on a scratch build that rounds the
+   prefactors as DeePMD-kit does).
 7. Neighbor search kernel: an A/B under a rule written first. It took 13 to
    14% of a float32 evaluation with tables at 98,304 and 12,288 water atoms on
    2026-11-23; #48 and #52 have shortened the evaluation since, and the share
@@ -92,7 +98,7 @@ busy; units 7 and 8 need a quiet machine.
 | Milestone | Criterion | Date |
 | --- | --- | --- |
 | P1 | Units 1 to 5 merged | 2027-01-08 |
-| P2 (old M1) | Unit 6: run, missed; what follows is the maintainer's decision | 2027-01-15 |
+| P2 (old M1) | Unit 6: run, missed by its rule; training accepted on the replays | Closed 2026-12-22 |
 | P3 (old M4) | An omniMD-trained HAP model, exported: 1 ns of NVT in LAMMPS and in the native engine give the same RDFs, energy distribution and bond alarms | 2027-02-05 |
 | P4 (old M5) | DPA-1: inference, then training, against DeePMD-kit | 2027-03-26, as before |
 | P5 (old M6) | v0.2 | 2027-04-30, as before |

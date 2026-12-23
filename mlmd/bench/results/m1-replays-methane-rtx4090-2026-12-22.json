@@ -2,7 +2,7 @@
  "date": "2026-12-22",
  "device": "RTX 4090, shared with other work: no speed measured",
  "what": "replays in omniMD of the four DeePMD-kit runs of ch4 and of nopbc of M1, and why seed 2 of ch4 parts",
- "decision": "the replays were asked for by the maintainer on 2026-12-22; the diagnosis of ch4 seed 2 and leaving the loss prefactors in float64 are decisions taken by the assistant under the instruction of 2026-12-21 to decide autonomously, awaiting review. The verdict of M1, missed, is not changed by any of it",
+ "decision": "the replays were asked for by the maintainer on 2026-12-22; the diagnosis of ch4 seed 2 was the assistant's decision under the instruction of 2026-12-21 to decide autonomously. On 2026-12-22 the maintainer accepted the training on the replays and confirmed that the loss prefactors stay in float64. The verdict of M1, missed, is not changed by any of it",
  "builds": {
   "omnimd": "06cf919",
   "trainer_sha256": "78c2d327e46bf9af47101d32967b4f9b39f43f3575a1799a97c136d539326173",
@@ -2227,7 +2227,7 @@
   "replay-methane/deepmd_replay.py": "1148a3053708f58f0fc1c7f4bcf23832248de62cc2e5ae8a046b1d3625eb36d2",
   "replay-methane/drive.sh": "9090b89d8723ba39e8b764b225e289d6e7ef0b4c2844b09478e66207843bd176",
   "replay-methane/judge.py": "2d74b1cbab6f965c7786717f888757a1239b92c81d12d20db963b6035b4185a7",
-  "replay-methane/make_record.py": "cc38fb37c1daabd1debf08e23bc5fa9fcd41532ed6ea8557950cf57764816638",
+  "replay-methane/make_record.py": "65ef2ba1cdb328c982071c7afb0d8d146665ef66d6f210aaa427acdfde84db5f",
   "replay-methane/result.json": "b951f94c643a26c1fa43d70f39f89743fdfb369b8e860541a7c5670aa881b804",
   "replay-methane/rule.txt": "960f21a5f22beff1e48b48514531d299070d4a591eb1054386fb958aed379ac9",
   "replay-methane/run.py": "6f7f6ce2589884d838b9ccec682c874e47507d43bde90a34cf3456b4e2f7110f",
