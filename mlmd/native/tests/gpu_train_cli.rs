@@ -875,8 +875,33 @@ fn the_three_body_descriptor_trains_from_a_request() {
     std::fs::remove_dir_all(directory).unwrap();
 }
 
+/// The statistics fixture without the frames `left_out`, the others renamed
+/// from `stats-N` to `held-N`.
+fn held_out(directory: &Path, name: &str, left_out: &[&str]) -> PathBuf {
+    let mut lines = Vec::new();
+    let mut frames = 0;
+    for line in std::fs::read_to_string(fixture()).unwrap().lines() {
+        let mut record: Value = serde_json::from_str(line).unwrap();
+        if record["kind"] == "frame" {
+            let id = record["data"]["id"].as_str().unwrap().to_string();
+            if left_out.contains(&id.as_str()) {
+                continue;
+            }
+            record["data"]["id"] = json!(id.replace("stats", "held"));
+            record["data"]["index"] = json!(frames);
+            frames += 1;
+        } else if record["kind"] == "completed" {
+            record["frames"] = json!(frames);
+        }
+        lines.push(record.to_string() + "\n");
+    }
+    let path = directory.join(format!("{name}.held.jsonl"));
+    std::fs::write(&path, lines.concat()).unwrap();
+    path
+}
+
 /// A run counts the frames that have more neighbors than the model has
-/// slots for, each once, apart for the two datasets, and names the first:
+/// slots for, each once, apart for the two datasets, and names one of each:
 /// the count of `omnimd-native-gpu-test` for the same model and frames.
 #[test]
 fn frames_with_more_neighbors_than_sel_are_counted() {
@@ -910,20 +935,31 @@ fn frames_with_more_neighbors_than_sel_are_counted() {
         let mut body: Value =
             serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
         body["model"]["descriptor"] = descriptor.clone();
+        // Other names in the validation set, and of the frames over the
+        // slots only the last: what is said of one set is not the other's.
+        let (last, others) = frames.split_last().unwrap();
+        let held = held_out(&directory, name, others);
+        let held_frames = 6 - others.len();
+        body["training"]["validation_data"]["dataset"] = json!(held);
+        body["training"]["validation_data"]["numb_btch"] = json!(held_frames);
         std::fs::write(&path, body.to_string()).unwrap();
         let run = train(&[&path]);
         let notes = String::from_utf8(run.stderr).unwrap();
         assert!(run.status.success(), "{name}: {notes}");
         let summary: Value = serde_json::from_slice(&run.stdout).unwrap();
-        for set in ["", "validation_"] {
-            assert_eq!(summary[format!("{set}frames_visited")], 6, "{name}");
-            assert_eq!(
-                summary[format!("{set}frames_exceeding_sel")],
-                frames.len(),
-                "{name}"
-            );
+        for (key, count) in [
+            ("frames_visited", 6),
+            ("frames_exceeding_sel", frames.len()),
+            ("validation_frames_visited", held_frames),
+            ("validation_frames_exceeding_sel", 1),
+        ] {
+            assert_eq!(summary[key], count, "{name}: {key}");
         }
-        for set in ["training", "validation"] {
+        let held_name = last.replace("stats", "held");
+        for (set, frames) in [
+            ("training", frames),
+            ("validation", &[held_name.as_str()][..]),
+        ] {
             let start = format!("warning: {set} frame ");
             let named: Vec<&str> = notes
                 .lines()

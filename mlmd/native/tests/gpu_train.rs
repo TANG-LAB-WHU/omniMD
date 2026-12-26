@@ -337,6 +337,13 @@ fn the_trainer_says_when_neighbors_are_left_out() {
         };
         common::hybrid_model(&parts, 63)
     };
+    // A three-body descriptor reads its table of the list by a path of its
+    // own.
+    let three_body = |near_slots: usize| {
+        let wide = model(2, vec![most, most], 4.0, 64);
+        let narrow = common::three_body_model(2, vec![near_slots, near_slots], 3.2, 65, 8);
+        common::hybrid_model(&[wide, narrow], 66)
+    };
     let cases = [
         (
             "room for all",
@@ -361,6 +368,16 @@ fn the_trainer_says_when_neighbors_are_left_out() {
         (
             "its first descriptor short",
             hybrid(near_most - 1, true),
+            [true, false],
+        ),
+        (
+            "a three-body descriptor with room",
+            three_body(near_most),
+            [false, false],
+        ),
+        (
+            "a three-body descriptor short",
+            three_body(near_most - 1),
             [true, false],
         ),
     ];
@@ -1716,10 +1733,13 @@ fn every_range_trains_like_the_inference_path(
     let (_, prediction) = trainer
         .accumulate(&data.frame, &data.labels(), &ALL, 1.0)
         .unwrap();
-    let expected = GpuPotential::<f64>::new(model, device.clone())
-        .unwrap()
-        .eval(&data.frame)
-        .unwrap();
+    let mut inference = GpuPotential::<f64>::new(model, device.clone()).unwrap();
+    let expected = inference.eval(&data.frame).unwrap();
+    assert_eq!(
+        trainer.last_truncated(),
+        inference.last_truncated(),
+        "{case}"
+    );
     assert!(
         (prediction.energy - expected.energy).abs() < 1e-10,
         "{case}: {} against {}",

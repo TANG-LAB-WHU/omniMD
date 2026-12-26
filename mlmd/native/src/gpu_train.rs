@@ -2005,7 +2005,8 @@ impl<P: Scalar> GpuTrainer<P> {
     /// Whether some atom of the frame last given to [`Self::accumulate`] had
     /// more neighbors of a type than the descriptor, or one descriptor of a
     /// hybrid, has slots for (`sel`). The frame was then trained on with the
-    /// nearest ones, as `GpuPotential` evaluates it.
+    /// nearest ones, as `GpuPotential` evaluates it. Unspecified after an
+    /// error.
     pub fn last_truncated(&self) -> bool {
         self.truncated
     }
