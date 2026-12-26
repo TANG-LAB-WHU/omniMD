@@ -930,7 +930,8 @@ fn frames_with_more_neighbors_than_sel_are_counted() {
         ),
     ];
     for (name, descriptor, frames) in short {
-        // Every frame twice, and eight draws of validation frames.
+        // Every training frame twice, and every validation frame at each of
+        // the four lines of the learning curve.
         let path = write_request(&directory, name, 5, Some(2));
         let mut body: Value =
             serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
