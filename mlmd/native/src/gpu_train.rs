@@ -536,6 +536,8 @@ pub struct GpuTrainer<P: Scalar> {
     prepared: HashMap<u64, Arc<Prepared>>,
     prepared_bytes: usize,
     prepared_limit: usize,
+    /// Whether the last frame had neighbors left out ([`Prepared`]).
+    truncated: bool,
 }
 
 /// One descriptor of the model: its embedding nets among the parameters and
@@ -611,6 +613,9 @@ struct Prepared {
     block: Vec<usize>,
     atype: CudaSlice<i32>,
     list: NeighborList,
+    /// Whether the list or a descriptor's own table of it has fewer slots
+    /// than some atom has neighbors.
+    truncated: bool,
     /// The frame as each descriptor reads it, in the order of the trainer's.
     parts: Vec<Seen>,
 }
@@ -1175,17 +1180,18 @@ impl<P: Scalar> Part<P> {
 
     /// How this descriptor reads a frame: its own table of the neighbor
     /// list, when its slots or its cutoff are not the list's, and the rows
-    /// of its embedding nets for atoms sorted by type (`block`).
+    /// of its embedding nets for atoms sorted by type (`block`). Also
+    /// whether its own table left out neighbors for lack of slots.
     fn see(
         &self,
         device: &Device,
         list: &NeighborList,
         block: &[usize],
         narrow: Option<&CudaFunction>,
-    ) -> Result<Seen> {
+    ) -> Result<(Seen, bool)> {
         let natoms = list.natoms;
-        let (table, filled) = match &self.view {
-            None => (None, filled_slots(device, list)?),
+        let (table, filled, truncated) = match &self.view {
+            None => (None, filled_slots(device, list)?, false),
             Some(view) => {
                 let function = narrow.ok_or_else(|| {
                     Error("a hybrid trainer without the kernel of its tables".into())
@@ -1228,7 +1234,8 @@ impl<P: Scalar> Part<P> {
                     .map(drop)
                     .map_err(launch_error("slot table"))?;
                 let filled = held_slots(&device.download(&table.index)?, &self.sel)?;
-                (Some(table), filled)
+                let truncated = device.download(&dropped)?.iter().any(|&atom| atom != 0);
+                (Some(table), filled, truncated)
             }
         };
         if self.kind == DescriptorKind::SeE3 {
@@ -1247,23 +1254,25 @@ impl<P: Scalar> Part<P> {
                     gib(free)
                 )));
             }
-            return Ok(Seen {
+            let seen = Seen {
                 table,
                 layout: Layout::Pairs(device.upload(&start)?),
                 blocks,
                 rows_embedding,
-            });
+            };
+            return Ok((seen, truncated));
         }
         // Embedding rows: one per neighbor, and one per pair of types for
         // all its empty slots, whose input is the same normalized zero.
         let (row_table, blocks, rows_embedding) =
             embedding_rows(&filled, block, &self.sel, self.one_side)?;
-        Ok(Seen {
+        let seen = Seen {
             table,
             layout: Layout::Slots(device.upload(&row_table)?),
             blocks,
             rows_embedding,
-        })
+        };
+        Ok((seen, truncated))
     }
 
     /// se_e3: θ, the weight and the net of every pair of an atom's
@@ -1976,6 +1985,7 @@ impl<P: Scalar> GpuTrainer<P> {
             prepared: HashMap::new(),
             prepared_bytes: 0,
             prepared_limit: PREPARED_LIMIT,
+            truncated: false,
             device,
         })
     }
@@ -1990,6 +2000,14 @@ impl<P: Scalar> GpuTrainer<P> {
     /// Frames whose neighbor lists are kept.
     pub fn cached_frames(&self) -> usize {
         self.prepared.len()
+    }
+
+    /// Whether some atom of the frame last given to [`Self::accumulate`] had
+    /// more neighbors of a type than the descriptor, or one descriptor of a
+    /// hybrid, has slots for (`sel`). The frame was then trained on with the
+    /// nearest ones, as `GpuPotential` evaluates it.
+    pub fn last_truncated(&self) -> bool {
+        self.truncated
     }
 
     /// Sorted atoms, neighbor list and embedding rows of `frame`: kept from
@@ -2029,10 +2047,12 @@ impl<P: Scalar> GpuTrainer<P> {
         // One list for all descriptors: of a hybrid, with the largest of
         // their cutoffs and of every type the most slots any of them has.
         let list = NeighborList::build(device, &positions, &sorted_types, &cell, d.rcut, &d.sel)?;
-        list.check(device)?;
+        let mut truncated = list.check(device)?;
         let mut parts = Vec::with_capacity(self.parts.len());
         for part in &self.parts {
-            parts.push(part.see(device, &list, &block, self.narrow.as_ref())?);
+            let (seen, short) = part.see(device, &list, &block, self.narrow.as_ref())?;
+            truncated |= short;
+            parts.push(seen);
         }
         let prepared = Arc::new(Prepared {
             positions: frame.positions.clone(),
@@ -2042,6 +2062,7 @@ impl<P: Scalar> GpuTrainer<P> {
             block,
             atype,
             list,
+            truncated,
             parts,
         });
         clock.lap(|t| &mut t.neighbors)?;
@@ -2304,6 +2325,7 @@ impl<P: Scalar> GpuTrainer<P> {
         let features = self.features;
 
         let prepared = self.prepare(frame, &types, clock)?;
+        self.truncated = prepared.truncated;
         let (order, block, list) = (&prepared.order, &prepared.block, &prepared.list);
         let atype = &prepared.atype;
         // Every descriptor with what it reads of the frame.

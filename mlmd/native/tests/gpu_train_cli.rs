@@ -874,3 +874,95 @@ fn the_three_body_descriptor_trains_from_a_request() {
     );
     std::fs::remove_dir_all(directory).unwrap();
 }
+
+/// A run counts the frames that have more neighbors than the model has
+/// slots for, each once, apart for the two datasets, and names the first:
+/// the count of `omnimd-native-gpu-test` for the same model and frames.
+#[test]
+fn frames_with_more_neighbors_than_sel_are_counted() {
+    if !gpu_available() {
+        return;
+    }
+    let directory =
+        std::env::temp_dir().join(format!("omnimd-train-cli-sel-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&directory);
+    std::fs::create_dir_all(&directory).unwrap();
+    // The most neighbors of O, H and C an atom of a frame has within 4 A
+    // and, for the hybrid, within 3 A: over the slots in the frames named.
+    let one = json!({"type": "se_e2_a", "sel": [10, 14, 8], "rcut": 4.0, "rcut_smth": 0.5,
+                     "neuron": [4, 8], "axis_neuron": 2, "seed": 5});
+    let near = json!({"type": "se_e2_a", "sel": [7, 5, 3], "rcut": 3.0, "rcut_smth": 0.5,
+                      "neuron": [4, 8], "axis_neuron": 2, "seed": 5});
+    let far = json!({"type": "se_r", "sel": [40, 20, 10], "rcut": 4.0, "rcut_smth": 0.5,
+                     "neuron": [4, 8], "seed": 5});
+    let hybrid = json!({"type": "hybrid", "list": [near, far]});
+    let short: [(&str, &Value, &[&str]); 2] = [
+        ("one", &one, &["stats-2", "stats-3"]),
+        (
+            "hybrid",
+            &hybrid,
+            &["stats-0", "stats-3", "stats-4", "stats-5"],
+        ),
+    ];
+    for (name, descriptor, frames) in short {
+        // Every frame twice, and eight draws of validation frames.
+        let path = write_request(&directory, name, 5, Some(2));
+        let mut body: Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        body["model"]["descriptor"] = descriptor.clone();
+        std::fs::write(&path, body.to_string()).unwrap();
+        let run = train(&[&path]);
+        let notes = String::from_utf8(run.stderr).unwrap();
+        assert!(run.status.success(), "{name}: {notes}");
+        let summary: Value = serde_json::from_slice(&run.stdout).unwrap();
+        for set in ["", "validation_"] {
+            assert_eq!(summary[format!("{set}frames_visited")], 6, "{name}");
+            assert_eq!(
+                summary[format!("{set}frames_exceeding_sel")],
+                frames.len(),
+                "{name}"
+            );
+        }
+        for set in ["training", "validation"] {
+            let start = format!("warning: {set} frame ");
+            let named: Vec<&str> = notes
+                .lines()
+                .filter_map(|line| line.strip_prefix(&start))
+                .collect();
+            assert_eq!(named.len(), 1, "{name}: {notes}");
+            assert!(
+                frames.iter().any(|id| named[0]
+                    .strip_prefix(id)
+                    .is_some_and(|rest| rest.starts_with(" has more neighbors than sel"))),
+                "{name}: {}",
+                named[0]
+            );
+        }
+        let test = Command::new(env!("CARGO_BIN_EXE_omnimd-native-gpu-test"))
+            .arg(directory.join(format!("{name}.native.json")))
+            .arg(fixture())
+            .output()
+            .unwrap();
+        let report: Value = serde_json::from_slice(&test.stdout).unwrap();
+        assert_eq!(report["frames_exceeding_sel"], frames.len(), "{name}");
+    }
+    // Room for every neighbor, no validation, and fewer steps than frames.
+    let path = request(&directory, "auto", 5);
+    let mut body: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    body["training"]["numb_steps"] = json!(4);
+    std::fs::write(&path, body.to_string()).unwrap();
+    let run = train(&[&path]);
+    let notes = String::from_utf8(run.stderr).unwrap();
+    assert!(run.status.success(), "{notes}");
+    assert!(!notes.contains("warning"), "{notes}");
+    let summary: Value = serde_json::from_slice(&run.stdout).unwrap();
+    assert_eq!(summary["frames_visited"], 4);
+    assert_eq!(summary["frames_exceeding_sel"], 0);
+    for key in [
+        "validation_frames_visited",
+        "validation_frames_exceeding_sel",
+    ] {
+        assert!(summary.as_object().unwrap().contains_key(key) && summary[key].is_null());
+    }
+    std::fs::remove_dir_all(directory).unwrap();
+}

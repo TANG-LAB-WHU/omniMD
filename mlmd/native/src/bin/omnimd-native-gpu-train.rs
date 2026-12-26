@@ -352,6 +352,42 @@ fn note(line: std::fmt::Arguments) {
     TAG.with(|tag| eprintln!("{}{line}", tag.borrow()));
 }
 
+/// The frames of a dataset that the run has used, and those of them with
+/// more neighbors than the model has slots for (`sel`): each frame counts
+/// once, however often it comes up.
+struct Slots {
+    seen: Vec<bool>,
+    exceeding: usize,
+}
+
+impl Slots {
+    fn new(frames: usize) -> Self {
+        Self {
+            seen: vec![false; frames],
+            exceeding: 0,
+        }
+    }
+
+    /// Counts frame `index` of `data`; the first one with neighbors left out
+    /// is named.
+    fn count(&mut self, index: usize, truncated: bool, data: &Dataset, set: &str) {
+        if std::mem::replace(&mut self.seen[index], true) || !truncated {
+            return;
+        }
+        self.exceeding += 1;
+        if self.exceeding == 1 {
+            note(format_args!(
+                "warning: {set} frame {} has more neighbors than sel; nearest kept (the summary counts such frames)",
+                data.frames[index].id
+            ));
+        }
+    }
+
+    fn visited(&self) -> usize {
+        self.seen.iter().filter(|&&seen| seen).count()
+    }
+}
+
 /// A fresh model for `spec`, with statistics from the training frames.
 ///
 /// Every descriptor of a hybrid gets its own: an `"auto"` selection from
@@ -512,6 +548,8 @@ fn train<P: Scalar>(
     let mut validation_order: Vec<usize> = (0..validation.map_or(0, |v| v.frames.len())).collect();
     let mut validation_cursor = validation_order.len();
     let mut last_validation = None;
+    let mut slots = Slots::new(data.frames.len());
+    let mut validation_slots = validation.map(|v| Slots::new(v.frames.len()));
     let start = Instant::now();
     let mut last = LossTerms::default();
     for step in first_step..training.numb_steps {
@@ -526,10 +564,12 @@ fn train<P: Scalar>(
                 rng.shuffle(&mut order);
                 cursor = 0;
             }
-            let frame = &data.frames[order[cursor]];
+            let index = order[cursor];
+            let frame = &data.frames[index];
             cursor += 1;
             let scale = 1.0 / training.batch_size as f64;
             let (terms, _) = trainer.accumulate(&frame.frame, &labels(frame), &weights, scale)?;
+            slots.count(index, trainer.last_truncated(), data, "training");
             if !terms.loss.is_finite() {
                 return Err(format!("nonfinite loss at step {step} on frame {}", frame.id).into());
             }
@@ -564,10 +604,14 @@ fn train<P: Scalar>(
                             validation_rng.shuffle(&mut validation_order);
                             validation_cursor = 0;
                         }
-                        let frame = &held_out.frames[validation_order[validation_cursor]];
+                        let index = validation_order[validation_cursor];
+                        let frame = &held_out.frames[index];
                         validation_cursor += 1;
                         let (terms, _) =
                             trainer.accumulate(&frame.frame, &labels(frame), &weights, 0.0)?;
+                        if let Some(slots) = &mut validation_slots {
+                            slots.count(index, trainer.last_truncated(), held_out, "validation");
+                        }
                         let share = 1.0 / batches as f64;
                         scored.loss += terms.loss * share;
                         scored.l2_energy += terms.l2_energy * share;
@@ -614,6 +658,10 @@ fn train<P: Scalar>(
             "first_step": first_step,
             "batch_size": training.batch_size,
             "frames": data.frames.len(),
+            "frames_visited": slots.visited(),
+            "frames_exceeding_sel": slots.exceeding,
+            "validation_frames_visited": validation_slots.as_ref().map(Slots::visited),
+            "validation_frames_exceeding_sel": validation_slots.as_ref().map(|s| s.exceeding),
             "parameters": trainer.parameter_count(),
             "precision": P::SUFFIX,
             "seconds": elapsed,

@@ -359,12 +359,14 @@ initial model.
   when it is first seen, with what it would take, and one with more than
   2,147,483,647 pairs is refused outright. A shorter cutoff, fewer slots or
   narrower nets need less.
-- A descriptor of a hybrid that has fewer slots than neighbors within its
-  cutoff trains with the nearest ones, without a word: the trainer does not
-  report truncation, of the list or of a descriptor
-  (`omnimd-native-gpu-eval` does, and `omnimd-native-gpu-test` counts the
-  frames as `frames_exceeding_sel`). An `"auto"` selection leaves room for
-  every neighbor of the training frames.
+- A descriptor, of a hybrid too, that has fewer slots than neighbors within
+  its cutoff trains with the nearest ones. The run names the first such frame
+  on standard error, and its summary counts them: `frames_exceeding_sel` of
+  the `frames_visited`, each frame once, and the same for the validation
+  frames (`validation_frames_exceeding_sel`; null without them).
+  `omnimd-native-gpu-test` counts them for a whole dataset. An `"auto"`
+  selection leaves room for every neighbor of the training frames, not of
+  others.
 - Without `save_freq` a run that stops leaves no model.
 - No fine-tuning controls (frozen layers, bias adjustment).
 - Each step still issues about thirty device calls (about twenty more for

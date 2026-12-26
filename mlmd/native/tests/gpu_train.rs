@@ -266,10 +266,13 @@ fn slots_case(
     let (_, prediction) = trainer
         .accumulate(&data.frame, &data.labels(), &ALL, 1.0)
         .unwrap();
-    let expected = GpuPotential::<f64>::new(model, device)
-        .unwrap()
-        .eval(&data.frame)
-        .unwrap();
+    let mut inference = GpuPotential::<f64>::new(model, device).unwrap();
+    let expected = inference.eval(&data.frame).unwrap();
+    assert_eq!(
+        trainer.last_truncated(),
+        inference.last_truncated(),
+        "{case}"
+    );
     assert!(
         (prediction.energy - expected.energy).abs() < 1e-10,
         "{case}"
@@ -307,6 +310,83 @@ fn slots_case(
         checked += 1;
     }
     assert!(checked > 60, "{case}: only {checked} parameters checked");
+}
+
+/// The trainer says of each frame whether neighbors were left out: by the
+/// list, or by one descriptor of a hybrid alone, whose list has room for all
+/// of them; at the first visit, at later ones, and without the frames kept.
+#[test]
+fn the_trainer_says_when_neighbors_are_left_out() {
+    let Some(device) = device() else { return };
+    let dense = frame(LATTICE, 3, 2, true, 33);
+    let sparse = frame(LATTICE, 2, 2, true, 34);
+    let near = |frame: &Frame, rcut: f64| {
+        let counts = neighbor_counts(frame, rcut);
+        *counts.iter().flatten().max().unwrap()
+    };
+    let (most, few) = (near(&dense, 4.0), near(&sparse, 4.0));
+    let near_most = near(&dense, 3.2);
+    assert!(few + 1 < most && 2 < near_most, "{few} {most} {near_most}");
+    let hybrid = |near_slots: usize, first: bool| {
+        let wide = model(2, vec![most, most], 4.0, 61);
+        let narrow = common::radial_model(2, vec![near_slots, near_slots], 3.2, 62, 16);
+        let parts = if first {
+            [narrow, wide]
+        } else {
+            [wide, narrow]
+        };
+        common::hybrid_model(&parts, 63)
+    };
+    let cases = [
+        (
+            "room for all",
+            model(2, vec![most, most], 4.0, 60),
+            [false, false],
+        ),
+        (
+            "a slot short",
+            model(2, vec![most - 1, most - 1], 4.0, 60),
+            [true, false],
+        ),
+        (
+            "a hybrid with room",
+            hybrid(near_most, false),
+            [false, false],
+        ),
+        (
+            "its last descriptor short",
+            hybrid(near_most - 1, false),
+            [true, false],
+        ),
+        (
+            "its first descriptor short",
+            hybrid(near_most - 1, true),
+            [true, false],
+        ),
+    ];
+    for (case, model, expected) in cases {
+        for cache in [1 << 30, 0] {
+            let mut trainer = GpuTrainer::<f64>::new(&model, device.clone()).unwrap();
+            trainer.set_frame_cache(cache);
+            assert!(!trainer.last_truncated());
+            for visit in 0..2 {
+                for (frame, expected) in [&dense, &sparse].into_iter().zip(expected) {
+                    let labels = FrameLabels {
+                        energy: Some(0.0),
+                        forces: None,
+                        virial: None,
+                    };
+                    trainer.accumulate(frame, &labels, &ALL, 0.0).unwrap();
+                    assert_eq!(
+                        trainer.last_truncated(),
+                        expected,
+                        "{case}, visit {visit}, {} atoms",
+                        frame.positions.len()
+                    );
+                }
+            }
+        }
+    }
 }
 
 #[test]
@@ -622,10 +702,13 @@ fn trains_like_the_inference_path(
     let (_, prediction) = trainer
         .accumulate(&data.frame, &data.labels(), &ALL, 1.0)
         .unwrap();
-    let expected = GpuPotential::<f64>::new(model, device)
-        .unwrap()
-        .eval(&data.frame)
-        .unwrap();
+    let mut inference = GpuPotential::<f64>::new(model, device).unwrap();
+    let expected = inference.eval(&data.frame).unwrap();
+    assert_eq!(
+        trainer.last_truncated(),
+        inference.last_truncated(),
+        "{case}"
+    );
     assert!(
         (prediction.energy - expected.energy).abs() < 1e-10,
         "{case}: {} against {}",
@@ -1237,10 +1320,14 @@ fn a_hybrid_trains_like_the_inference_path() {
         let (_, prediction) = trainer
             .accumulate(&data.frame, &data.labels(), &ALL, 1.0)
             .unwrap();
-        let expected = GpuPotential::<f64>::new(&hybrid, device.clone())
-            .unwrap()
-            .eval(&data.frame)
-            .unwrap();
+        let mut inference = GpuPotential::<f64>::new(&hybrid, device.clone()).unwrap();
+        let expected = inference.eval(&data.frame).unwrap();
+        assert_eq!(trainer.last_truncated(), case == "short of slots", "{case}");
+        assert_eq!(
+            inference.last_truncated(),
+            trainer.last_truncated(),
+            "{case}"
+        );
         assert!(
             (prediction.energy - expected.energy).abs() < 1e-10,
             "{case}: {} against {}",
