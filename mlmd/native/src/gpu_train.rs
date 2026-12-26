@@ -935,9 +935,10 @@ struct Tangents<P: Scalar> {
 }
 
 /// Whether a frame fits the 32-bit numbers of the trainer: the atoms are
-/// counted in an int and their coordinates addressed as `3 * i + axis` (see
-/// [`MAX_ATOMS`]), and the kernels with a thread for each of the `slots` of
-/// every atom have their blocks counted in one. What else could pass 32 bits
+/// counted in an int and their coordinates addressed as `3 * i + axis` (the
+/// neighbor search has the same bound, [`MAX_ATOMS`]), and the kernels with a
+/// thread for each of the `slots` of every atom have their blocks counted in
+/// one. What else could pass 32 bits
 /// is refused where it is made: the rows of the embedding nets
 /// ([`embedding_rows`], [`pair_rows`]), and the parameters, columns and tiles
 /// of the nets by [`TrainSet`]. The slots of a descriptor are few, since its
@@ -2593,6 +2594,10 @@ mod tests {
         assert!(check_frame(most / slots, slots).is_ok());
         assert!(check_frame(most / slots + 1, slots).is_err());
         assert!(check_frame(MAX_ATOMS, usize::MAX).is_err());
+        // A block in part counts whole: 2^31 - 1 blocks with the last not
+        // full, and as many full ones with 64 threads left.
+        assert!(check_frame(4_220_774, 65_125).is_ok());
+        assert!(check_frame(4_194_368, 65_535).is_err());
         // The rows of the embedding nets: the pairs of the neighbors of an
         // atom, 2,147,450,880 for 65,535 of them, and the neighbors with the
         // row the empty slots share.
