@@ -139,11 +139,14 @@ fn every_way_through_the_program_gives_the_evaluations_of_the_cpu() {
     let path = work.model("model.json", &model);
     let expected = on_cpu(&model, &frames);
     const FLOAT64: (f64, f64) = (1e-12, 1e-10);
-    let ways: [(&[&str], (f64, f64)); 6] = [
+    let ways: [(&[&str], (f64, f64)); 7] = [
         (&[], FLOAT64),
         (&["--batch", "2"], FLOAT64),
         (&["--batch", "8", "--chunk", "50"], FLOAT64),
-        (&["--fused-fitting", "0", "--device-sums", "0"], FLOAT64),
+        // Sums on the device are for more atoms than these frames have. The
+        // program does not say whether cuBLAS ran the fitting nets.
+        (&["--device-sums", "0", "--bench", "1"], FLOAT64),
+        (&["--fused-fitting", "0"], FLOAT64),
         (&["--compress", "0.8"], (1e-10, 1e-8)),
         (&["--precision", "float32"], (1e-6, 1e-4)),
     ];
@@ -170,7 +173,13 @@ fn every_way_through_the_program_gives_the_evaluations_of_the_cpu() {
         assert!(precision.contains(network), "{way:?}: {precision}");
         assert_eq!(precision.contains("embedding exact"), !compressed);
         assert_eq!(header("tables: ").is_some(), compressed);
-        assert!(header("warning").is_none(), "{way:?}: {notes:?}");
+        assert_eq!(precision.contains("chunk 50 atoms"), way.contains(&"50"));
+        let timed = records(&notes, "sums_on_device");
+        assert_eq!(timed.len(), if way.contains(&"--bench") { 3 } else { 0 });
+        assert!(timed.iter().all(|timing| timing["sums_on_device"] == true));
+        for unwanted in ["warning", "note"] {
+            assert!(header(unwanted).is_none(), "{way:?}: {notes:?}");
+        }
     }
     work.done();
 }
@@ -247,13 +256,14 @@ fn timings_leave_the_evaluations_alone() {
         assert_eq!(timing["evaluations"], 3);
         assert_eq!(timing["precision"], "f64");
         assert_eq!(timing["table_fallbacks"], 0);
+        assert_eq!(timing["sums_on_device"], false);
         assert!(positive(&timing["ms_per_eval"]), "{timing}");
         // Only a batch or a committee has a time for each of its parts.
         assert!(timing.get("ms_per_frame_and_model").is_none());
         assert_eq!(stages[index]["frame"], line);
         assert_eq!(stages[index]["evaluations"], 3);
         let times = stages[index]["stages_ms"].as_object().unwrap();
-        assert!(!times.is_empty());
+        assert!(times["chunks"].as_u64().unwrap() >= 1, "{times:?}");
         let check = &checks[index]["check_pass"];
         assert_eq!(
             (&check["frame"], &check["in_place"], &check["finite"]),
@@ -299,17 +309,13 @@ fn timings_leave_the_evaluations_alone() {
     work.done();
 }
 
-/// A frame with more neighbors than the model has slots is evaluated with the
-/// nearest, and the program names it, whichever frame of a batch it is.
-#[test]
-fn frames_with_more_neighbors_than_sel_are_named() {
-    if !omnimd_gpu::testing::device_or_skip() {
-        return;
-    }
-    let work = Workspace::new("sel");
-    // Room for 4 and 6 neighbors against some twenty within the cutoff.
-    let path = work.model("model.json", &model_of_width(2, vec![4, 6], 4.0, 64, 40, 4));
-    let dense = frame(CUBE, 4, 2, true, 74);
+/// Two frames with neighbors on lines 2 and 4, before, between and after them
+/// one without, and a blank line; and the frames.
+fn sparse_and_dense() -> (Vec<Frame>, String) {
+    let mut dense = frame(CUBE, 4, 2, true, 74);
+    // One pair at half an angstrom.
+    dense.positions[1] = dense.positions[0];
+    dense.positions[1][0] += 0.5;
     // Two atoms out of each other's reach.
     let mut sparse = frame(CUBE, 2, 2, false, 75);
     sparse.positions.truncate(2);
@@ -323,6 +329,69 @@ fn frames_with_more_neighbors_than_sel_are_named() {
         text(&dense),
         text(&sparse)
     );
+    (vec![sparse.clone(), dense.clone(), dense, sparse], input)
+}
+
+/// Frames with atoms closer than the tables reach are evaluated with the
+/// exact networks, and the program says so for whichever batch they are in.
+#[test]
+fn frames_outside_the_tables_are_noted() {
+    if !omnimd_gpu::testing::device_or_skip() {
+        return;
+    }
+    let work = Workspace::new("range");
+    let (frames, input) = sparse_and_dense();
+    let model = wide_model(61);
+    let path = work.model("model.json", &model);
+    let expected = on_cpu(&model, &frames);
+    // Tables reach down to a fifth of what they are asked for: 0.7 Å.
+    let one = |line: usize| format!("frame {line}");
+    for (batch, which) in [
+        ("1", vec![one(2), one(4)]),
+        (
+            "2",
+            vec![
+                "1 of the 2 frames from frame 1 on".into(),
+                "1 of the 2 frames from frame 4 on".into(),
+            ],
+        ),
+        ("4", vec!["2 of the 4 frames from frame 1 on".into()]),
+    ] {
+        let (out, notes) = work.lines(&input, &[&path, "--compress", "3.5", "--batch", batch]);
+        assert_eq!(out.len(), frames.len());
+        for (line, expected) in out.iter().zip(&expected) {
+            let gap = apart(&evaluation(line), expected);
+            assert!(gap.0 <= 1e-12 && gap.1 <= 1e-10, "{gap:?}");
+        }
+        let said: Vec<&String> = notes.iter().filter(|l| l.starts_with("note")).collect();
+        let wanted: Vec<String> = which
+            .iter()
+            .map(|which: &String| {
+                format!(
+                    "note: {which} left the embedding table range; the exact networks were used"
+                )
+            })
+            .collect();
+        assert_eq!(
+            said,
+            wanted.iter().collect::<Vec<_>>(),
+            "batches of {batch}"
+        );
+    }
+    work.done();
+}
+
+/// A frame with more neighbors than the model has slots is evaluated with the
+/// nearest, and the program names it, whichever frame of a batch it is.
+#[test]
+fn frames_with_more_neighbors_than_sel_are_named() {
+    if !omnimd_gpu::testing::device_or_skip() {
+        return;
+    }
+    let work = Workspace::new("sel");
+    // Room for 4 and 6 neighbors: fewer than are within the cutoff.
+    let path = work.model("model.json", &model_of_width(2, vec![4, 6], 4.0, 64, 40, 4));
+    let (_, input) = sparse_and_dense();
     for batch in ["1", "3", "4"] {
         let (out, notes) = work.lines(&input, &[&path, "--batch", batch]);
         assert_eq!(out.len(), 4);
@@ -336,7 +405,7 @@ fn frames_with_more_neighbors_than_sel_are_named() {
 }
 
 /// A frame that is none ends the program with its line; the evaluations of
-/// the frames before it are written.
+/// the batches before it are written.
 #[test]
 fn a_broken_frame_ends_the_run_and_is_named() {
     if !omnimd_gpu::testing::device_or_skip() {
@@ -379,8 +448,8 @@ fn requests_that_make_no_sense_are_refused() {
         (&[&path, "--grouped-fitting", "yes"], "takes on or off"),
         (&[&path, "--inline-tables", "yes"], "takes on or off"),
         (&[&path, "--tiled-fitting", "yes"], "takes on or off"),
-        (&[missing], ""),
-        (&[&path, "--member", missing], ""),
+        (&[missing], "read native model"),
+        (&[&path, "--member", missing], "read native model"),
     ];
     for (arguments, reason) in cases {
         let run = work.run("", arguments);

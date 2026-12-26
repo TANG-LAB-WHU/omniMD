@@ -92,8 +92,8 @@ busy; units 7 and 8 need a quiet machine.
 9. The planned items of ROADMAP's list that are not above: the trainer's
    32-bit indices (item 1); dropped neighbors reported for every member of a
    committee, by `check`, `model-deviation`, `batch-eval` and `minimize`, and
-   as a count of frames by the trainer (item 6); a test of the evaluation
-   program (item 13).
+   as a count of frames by the trainer (item 6). Delivered on 2026-12-26: a
+   test of the evaluation program (item 13).
 
 ## Milestones from here
 

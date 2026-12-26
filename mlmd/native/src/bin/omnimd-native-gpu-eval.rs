@@ -429,9 +429,20 @@ fn evaluate<P: Scalar>(
         };
         let batch: Vec<&Frame> = frames.iter().collect();
         let natoms: usize = frames.iter().map(|frame| frame.positions.len()).sum();
+        let fallbacks = gpu.table_fallbacks();
         let evaluations = gpu.evaluate_frames(&batch, members)?;
-        if gpu.table_fallbacks() > 0 && first_line == 0 {
-            eprintln!("note: frame 1 left the embedding table range; the exact networks were used");
+        // The potential counts the frames outside its tables and does not
+        // say which of a batch they were.
+        let outside = gpu.table_fallbacks() - fallbacks;
+        if outside > 0 {
+            let which = match frames.len() {
+                1 => format!("frame {}", first_line + 1),
+                n => format!(
+                    "{outside} of the {n} frames from frame {} on",
+                    first_line + 1
+                ),
+            };
+            eprintln!("note: {which} left the embedding table range; the exact networks were used");
         }
         for (line_number, &truncated) in line_numbers.iter().zip(gpu.truncated_frames()) {
             if truncated {
