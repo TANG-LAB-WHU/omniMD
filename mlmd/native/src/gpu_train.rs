@@ -65,7 +65,7 @@ use crate::{
 };
 use omnimd_gpu::{
     Activation as DeviceActivation, Cell, CudaFunction, CudaSlice, Device, LaunchConfig,
-    NeighborList, PushKernelArg, Scalar, SetTape, TrainLayer, TrainSet,
+    NeighborList, PushKernelArg, Scalar, SetTape, TrainLayer, TrainSet, MAX_ATOMS,
 };
 use omnimd_ml_contract::{Error, Evaluation, Frame, ModelMetadata, Result, Units};
 use std::collections::HashMap;
@@ -932,6 +932,24 @@ struct Tangents<P: Scalar> {
     bdot: Option<CudaSlice<f64>>,
     /// se_e3: the tangent of θ of every pair.
     thetadot: Option<CudaSlice<P>>,
+}
+
+/// Whether a frame fits the 32-bit numbers of the trainer: the atoms are
+/// counted in an int and their coordinates addressed as `3 * i + axis` (see
+/// [`MAX_ATOMS`]), and the kernels with a thread for each of the `slots` of
+/// every atom have their blocks counted in one. What else could pass 32 bits
+/// is refused where it is made: the rows of the embedding nets
+/// ([`embedding_rows`], [`pair_rows`]), and the parameters, columns and tiles
+/// of the nets by [`TrainSet`]. The slots of a descriptor are few, since its
+/// kernels hold values for each in shared memory ([`Part::new`]).
+fn check_frame(natoms: usize, slots: usize) -> Result<()> {
+    let blocks = natoms.saturating_mul(slots).div_ceil(BLOCK as usize);
+    if natoms > MAX_ATOMS || i32::try_from(blocks).is_err() {
+        return Err(Error(format!(
+            "a frame of {natoms} atoms with {slots} neighbor slots each is too large for the GPU trainer (at most {MAX_ATOMS} atoms, and atoms times slots within {BLOCK} times i32::MAX)"
+        )));
+    }
+    Ok(())
 }
 
 fn per_atom(natoms: usize, shared: usize) -> LaunchConfig {
@@ -1990,6 +2008,8 @@ impl<P: Scalar> GpuTrainer<P> {
         let device = &*self.device;
         let d = &self.model.descriptor;
         let (natoms, ntypes) = (types.len(), d.sel.len());
+        let slots = self.parts.iter().map(|part| part.slots).max();
+        check_frame(natoms, slots.unwrap_or(0))?;
         // Atoms sorted by type, so every network sees contiguous rows.
         let mut order: Vec<usize> = (0..natoms).collect();
         order.sort_by_key(|&i| types[i]);
@@ -2561,7 +2581,28 @@ impl<P: Scalar> GpuTrainer<P> {
 
 #[cfg(test)]
 mod tests {
-    use super::embedding_rows;
+    use super::{check_frame, embedding_rows, pair_rows, BLOCK, MAX_ATOMS};
+
+    #[test]
+    fn a_frame_stays_within_32_bits() {
+        assert!(check_frame(MAX_ATOMS, 1).is_ok());
+        assert!(check_frame(MAX_ATOMS + 1, 1).is_err());
+        // Blocks of a thread for every slot.
+        let most = BLOCK as usize * i32::MAX as usize;
+        let slots = 1024;
+        assert!(check_frame(most / slots, slots).is_ok());
+        assert!(check_frame(most / slots + 1, slots).is_err());
+        assert!(check_frame(MAX_ATOMS, usize::MAX).is_err());
+        // The rows of the embedding nets: the pairs of the neighbors of an
+        // atom, 2,147,450,880 for 65,535 of them, and the neighbors with the
+        // row the empty slots share.
+        assert!(pair_rows(&[65_535], 1).is_ok());
+        assert!(pair_rows(&[65_536], 1).is_err());
+        let max = i32::MAX as usize;
+        assert!(embedding_rows(&[max], &[0, 1], &[max], false).is_ok());
+        assert!(embedding_rows(&[max], &[0, 1], &[max + 1], false).is_err());
+        assert!(embedding_rows(&[max, 1], &[0, 2], &[max], false).is_err());
+    }
 
     /// The modules of the potential and of the trainer; those of the networks
     /// and of the neighbor search are omnimd-gpu's to check.

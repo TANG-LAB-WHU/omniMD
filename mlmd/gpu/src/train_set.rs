@@ -381,15 +381,32 @@ const THREADS: usize = 256;
 /// Layers wider than this get a whole thread block per row.
 const NARROW_LIMIT: usize = 128;
 
+/// A number that the kernels hold in 32 bits: an offset into the parameters
+/// or a column of the strips, or the length of a table they index with ints
+/// (`3 * layers * network`, `4 * tile`, `3 * job`).
+fn int(value: usize) -> Result<i32> {
+    i32::try_from(value).map_err(|_| {
+        Error(format!(
+            "a network set takes no more than i32::MAX, not {value}"
+        ))
+    })
+}
+
+/// The blocks of a launch: at least one, and no more than CUDA has along a
+/// grid (2^31 - 1).
+fn grid(blocks: usize) -> Result<u32> {
+    match i32::try_from(blocks) {
+        Ok(blocks) if blocks > 0 => Ok(blocks as u32),
+        _ => Err(Error(format!(
+            "a network set kernel over {blocks} blocks is out of range"
+        ))),
+    }
+}
+
 fn launch_config(rows: usize, wide: bool) -> Result<LaunchConfig> {
     let blocks = if wide { rows } else { rows.div_ceil(WARPS) };
-    if rows == 0 || blocks > u32::MAX as usize {
-        return Err(Error(format!(
-            "row kernel over {rows} rows is out of range"
-        )));
-    }
     Ok(LaunchConfig {
-        grid_dim: (blocks as u32, 1, 1),
+        grid_dim: (grid(blocks)?, 1, 1),
         block_dim: (THREADS as u32, 1, 1),
         shared_mem_bytes: 0,
     })
@@ -405,9 +422,6 @@ impl<T: Scalar> TrainSet<T> {
             .filter(|layers| !layers.is_empty())
             .ok_or_else(|| Error("a network set needs a network with a layer".into()))?
             .clone();
-        let int = |value: usize| {
-            i32::try_from(value).map_err(|_| Error("network set offset exceeds i32".into()))
-        };
         let mut offsets = Vec::with_capacity(networks.len() * first.len() * 3);
         let mut extent = 0;
         for layers in &networks {
@@ -446,6 +460,7 @@ impl<T: Scalar> TrainSet<T> {
                     .max(layer.timestep.map_or(0, |timestep| timestep + layer.output));
             }
         }
+        int(offsets.len())?;
         // Value strip: [x | c | y_1 | c | ... | y_L]; records: [1 | ... | L].
         let (mut shape, mut cols) = (Vec::new(), Vec::new());
         let (mut input_column, mut record_column) = (0, 0);
@@ -478,6 +493,7 @@ impl<T: Scalar> TrainSet<T> {
                 }
             }
         }
+        int(tiles.len())?;
         let source = source();
         let function = |name: &str| {
             device
@@ -779,9 +795,6 @@ impl<T: Scalar> TrainSet<T> {
         }
         // The rows of every network in pieces, for the gradient kernel.
         check_len("network set gradient", gradient.len(), self.extent)?;
-        let int = |value: usize| {
-            i32::try_from(value).map_err(|_| Error("network set block exceeds i32".into()))
-        };
         let mut ranges = Vec::with_capacity(3 * blocks.len());
         for &(network, first, count) in blocks {
             if first + count > rows || network >= self.networks.len() {
@@ -797,16 +810,12 @@ impl<T: Scalar> TrainSet<T> {
                 ]);
             }
         }
+        int(ranges.len())?;
         let count = ranges.len() / 3;
-        let launches = count * self.tile_count;
         if count == 0 {
             return Ok(());
         }
-        if launches > u32::MAX as usize {
-            return Err(Error(format!(
-                "gradient kernel over {launches} tiles is out of range"
-            )));
-        }
+        let blocks = grid(count.saturating_mul(self.tile_count))?;
         let ranges = device.upload(&ranges)?;
         let (count, tile_count) = (count as i32, self.tile_count as i32);
         let strip_width = self.strip_width as i32;
@@ -830,7 +839,7 @@ impl<T: Scalar> TrainSet<T> {
         };
         launch.arg(&record_width).arg(&mut *gradient);
         let config = LaunchConfig {
-            grid_dim: (launches as u32, 1, 1),
+            grid_dim: (blocks, 1, 1),
             block_dim: (THREADS as u32, 1, 1),
             shared_mem_bytes: 0,
         };
@@ -842,5 +851,29 @@ impl<T: Scalar> TrainSet<T> {
             .map(drop)
             .map_err(cuda_error("network set gradient kernel"))?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{grid, int, launch_config, WARPS};
+
+    #[test]
+    fn launches_and_tables_stay_within_32_bits() {
+        let max = i32::MAX as usize;
+        assert_eq!(int(max).unwrap(), i32::MAX);
+        assert!(int(max + 1).is_err());
+        assert!(grid(0).is_err());
+        assert_eq!(grid(1).unwrap(), 1);
+        assert_eq!(grid(max).unwrap(), i32::MAX as u32);
+        assert!(grid(max + 1).is_err());
+        assert!(grid(usize::MAX).is_err());
+        // A block a row, or a warp a row.
+        assert!(launch_config(0, true).is_err() && launch_config(0, false).is_err());
+        assert_eq!(launch_config(max, true).unwrap().grid_dim.0, max as u32);
+        assert!(launch_config(max + 1, true).is_err());
+        assert_eq!(launch_config(WARPS + 1, false).unwrap().grid_dim.0, 2);
+        assert!(launch_config(WARPS * max, false).is_ok());
+        assert!(launch_config(WARPS * max + 1, false).is_err());
     }
 }

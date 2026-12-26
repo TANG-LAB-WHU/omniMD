@@ -465,10 +465,19 @@ a frame-sums layout within i32::MAX entries. Larger batches fail with an error;
 cuBLAS's dimensions and batch counts were checked already. Items 1 to 4 are
 what #58 left.
 
-1. **The trainer's kernels were not audited for the same overflow.** Among
-   their indices is the int table of rows that `slot_row` reads, which only
-   training passes. *Planned (unit 9):* read them (`gpu_train.rs` and the
-   kernels it launches), and bound on the host what can overflow.
+1. **The trainer's kernels were not audited for the same overflow.** *Closed
+   2026-12-26, read:* the kernels `gpu_train.rs` launches (its own, those of
+   the model it shares with the evaluator, and those of `TrainSet`) form their
+   indices into device memory in 64 bits, or from numbers the host has checked:
+   the table that `slot_row` reads ends within i32::MAX, as do the pairs of an
+   se_e3 frame, the first row of every piece of the gradient, and the offsets
+   and columns of the nets, and with them the descriptor's components. The
+   slots of a descriptor are few, by its shared memory. What the host took for
+   granted it now checks: the atoms of a frame and the blocks of its slots
+   (`check_frame`), the lengths of the tables the network kernels index with
+   ints, and their blocks (2^31 - 1, CUDA's limit; it was 2^32 - 1, which the
+   driver would have refused). None of these is in reach of a card of today. The
+   functions are tested at their limits; as in item 4, no test shows the calls.
 2. **The kernels' products stay 32-bit.** *Accepted risk:* the host refuses
    what would overflow, and the bound is out of reach: with the 138 neighbor
    slots of the water model, the indices alone of a list of `MAX_ATOMS` atoms
