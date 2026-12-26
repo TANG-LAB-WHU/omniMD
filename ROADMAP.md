@@ -443,7 +443,7 @@ sample and counts the evaluations in its completed record (null when the
 backend cannot tell), and `MlipDynamics` and `MlipReplicas` report the flag
 of the evaluations whose forces a step integrated; float64 fused fitting no
 longer allocates tile buffers. The search's tie rule is documented in
-gpu_model.rs. What that report leaves out is item 6 below.
+gpu_model.rs. What that report left out was item 6 below.
 
 ### Open items
 

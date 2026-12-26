@@ -283,6 +283,9 @@ fn a_run_with_deviation_marks_its_frames_as_model_deviation_does() {
     for count in ["accurate_frames", "candidate_frames", "failed_frames"] {
         assert_eq!(done[count], summary[count], "{count}");
     }
+    // The CPU backend would have failed: known, and none.
+    assert_eq!(done["members_truncated_frames"], json!([0, 0, 0]));
+    assert_eq!(summary["members_truncated_frames"], json!([0, 0, 0]));
     assert_eq!(done["frames"], summary["frames"]);
     assert_eq!(
         done["max_force_deviation_ev_per_angstrom"],

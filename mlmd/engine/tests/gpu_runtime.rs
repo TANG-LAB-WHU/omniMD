@@ -1001,6 +1001,58 @@ fn every_command_and_member_says_when_neighbors_are_dropped() {
         "{notes}"
     );
 
+    // Driven by the model without room: its run says so, not the deviation
+    // too, whose list has it as member 0.
+    let mut driven = request.clone();
+    driven["options"] = on_gpu(&narrow);
+    driven["deviation"] = json!({"models": [on_gpu(&wide)]});
+    let (text, notes) = command("driven", "run", &driven, true);
+    let run = records(&text);
+    for frame in run.iter().filter(|r| r.get("step").is_some()) {
+        assert_eq!(frame["members_truncated"], json!([0]));
+        assert_eq!(frame["neighbors_truncated"], true);
+    }
+    assert_eq!(run.last().unwrap()["truncated_evaluations"], 5);
+    assert_eq!(
+        run.last().unwrap()["deviation"]["members_truncated_frames"],
+        json!([3, 0])
+    );
+    assert_eq!(warnings(&notes), 1, "{notes}");
+
+    // Replicas share the evaluation of the members, and each has its own
+    // record: here only the first system is crowded.
+    let mut shared = request.clone();
+    let mut alone = json!({"name": "crowded"});
+    for key in [
+        "frame",
+        "masses",
+        "initialize_velocities",
+        "remove_center_of_mass",
+        "ensemble",
+    ] {
+        alone[key] = shared.as_object_mut().unwrap().remove(key).unwrap();
+    }
+    let mut lone = alone.clone();
+    lone["name"] = json!("lone");
+    lone["frame"] = json!({"positions": [[0.0, 0.0, 0.0], [30.0, 0.0, 0.0]],
+        "species": ["O", "H"], "cell": null, "units": "EvAngstrom"});
+    lone["masses"] = json!([15.999, 1.008]);
+    shared["schema"] = json!("omnimd-replicas-v1");
+    shared["replicas"] = json!([alone, lone]);
+    let both = replicas(&directory, "both", &shared);
+    for (records, members, count) in [(&both[0], json!([1]), 3), (&both[1], Value::Null, 0)] {
+        let frames: Vec<&Value> = records.iter().filter(|r| r.get("step").is_some()).collect();
+        assert_eq!(frames.len(), 3);
+        for frame in frames {
+            let said = frame.get("members_truncated").cloned().unwrap_or_default();
+            assert_eq!(said, members);
+        }
+        assert_eq!(
+            records.last().unwrap()["deviation"]["members_truncated_frames"],
+            json!([0, count])
+        );
+    }
+
     // `check` evaluates the model of a run, on the first frame.
     let says = |request: &Value, name: &str| command(name, "check", request, true).0;
     assert!(says(&request, "check-wide").contains("no neighbors dropped"));
@@ -1033,5 +1085,27 @@ fn every_command_and_member_says_when_neighbors_are_dropped() {
         assert_eq!(last["truncated_iterations"], dropped);
         assert_eq!(warnings(&notes), usize::from(dropped > 0), "{notes}");
     }
+    // A line search that gives up: the last geometry is written twice,
+    // marked both times and counted once.
+    let (text, notes) = command(
+        "minimize-stuck",
+        "minimize",
+        &json!({"options": on_gpu(&narrow), "frame": water_frame(), "minimization": {
+            "force_tolerance_ev_per_angstrom": 1e-9, "energy_tolerance_ev": 1e-12,
+            "initial_step_angstrom2_per_ev": 1.0, "max_displacement_angstrom": 0.5,
+            "max_backtracks": 1, "max_iterations": 3, "armijo": 0.9999}}),
+        false,
+    );
+    let records = records(&text);
+    let written = of_kind(&records, "iteration");
+    let kept = written.len() - 1;
+    assert!(kept > 0, "{notes}");
+    for (index, record) in written.into_iter().enumerate() {
+        assert_eq!(record["iteration"], index.min(kept - 1));
+        assert_eq!(record["neighbors_truncated"], true);
+    }
+    let last = records.last().unwrap();
+    assert_eq!(last["status"], "line_search_failed");
+    assert_eq!(last["truncated_iterations"], kept);
     std::fs::remove_dir_all(directory).unwrap();
 }

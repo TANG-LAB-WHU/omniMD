@@ -195,4 +195,16 @@ fn dropped_neighbors_are_those_of_the_accepted_geometry() {
         assert_eq!(min.evaluations() as usize, first);
         assert_eq!(min.dropped_neighbors(), after, "call {drops}");
     }
+    // A step that gives up after a refused trial keeps its geometry, and
+    // what was said of it.
+    setup.max_backtracks = 1;
+    for (drops, kept) in [(vec![2, 3], None), (vec![1], Some(true))] {
+        let mut model = Harmonic::new(false);
+        model.drops = drops;
+        let mut min = MlipMinimizer::new(model, frame(), setup.clone()).unwrap();
+        min.step().unwrap();
+        assert_eq!(min.status(), Status::LineSearchFailed);
+        assert!(min.iterations() == 0 && min.evaluations() > 1);
+        assert_eq!(min.dropped_neighbors(), kept);
+    }
 }

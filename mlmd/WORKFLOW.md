@@ -251,10 +251,13 @@ absolute and outputs are never overwritten.
    deviation lies in the window, and the `completed` record counts the frames
    below, inside and above it ([MODEL_DEVIATION.md](engine/MODEL_DEVIATION.md)).
    A frame with more neighbors than a member's `sel` is evaluated without the
-   farthest of them, and neither command says so. The exploring run does, for
-   the member that drives it: `"neighbors_truncated"` on the frame and
-   `truncated_evaluations` in the `completed` record
-   ([engine README](engine/README.md#the-omnimd-gpu-se_e2_a-runtime)).
+   farthest of them. `model-deviation` names such members in
+   `members_truncated` of the frame's record and counts the frames of each in
+   `members_truncated_frames` of the `completed` record
+   ([section 3](engine/MODEL_DEVIATION.md#3-run-and-read-the-completed-stream)).
+   The exploring run marks its frames with `"neighbors_truncated"` for the
+   model that drives it, and with `deviation` as above for every member;
+   `import-trajectory` does not carry these marks into the dataset.
 
 5. **Select** the candidate IDs you reviewed, and hand them to the external
    calculator:

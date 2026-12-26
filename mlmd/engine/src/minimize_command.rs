@@ -57,11 +57,14 @@ fn suffix(path: &Path, suffix: &str) -> PathBuf {
     PathBuf::from(name)
 }
 /// Writes the last accepted geometry, and counts it in `truncated` (none
-/// when the model cannot tell) if the model dropped neighbors for it.
+/// when the model cannot tell) if the model dropped neighbors for it. A step
+/// that kept no move writes the geometry before it again: `again`, counted
+/// already.
 fn snapshot(
     writer: &mut impl Write,
     min: &MlipMinimizer<super::Backend>,
     truncated: &mut Option<u64>,
+    again: bool,
     output: &Path,
 ) -> Result<(), Box<dyn Error>> {
     let mut record = json!({
@@ -82,7 +85,7 @@ fn snapshot(
                     min.iterations()
                 );
             }
-            *truncated = truncated.map(|count| count + 1);
+            *truncated = truncated.map(|count| count + u64::from(!again));
         }
         Some(false) => {}
         None => *truncated = None,
@@ -124,12 +127,16 @@ pub fn worker(input: &Path, output: &Path) -> Result<(), Box<dyn Error>> {
     )?;
     // The iterations recorded, the starting geometry with them.
     let mut truncated = Some(0);
-    snapshot(&mut writer, &min, &mut truncated, output)?;
+    snapshot(&mut writer, &min, &mut truncated, false, output)?;
     let initial_energy = min.evaluation().energy;
     let mut failure = None;
     while min.status() == MlipMinimizationStatus::Running {
+        let before = min.iterations();
         match min.step() {
-            Ok(_) => snapshot(&mut writer, &min, &mut truncated, output)?,
+            Ok(_) => {
+                let again = min.iterations() == before;
+                snapshot(&mut writer, &min, &mut truncated, again, output)?;
+            }
             Err(error) => {
                 failure = Some(error);
                 break;
