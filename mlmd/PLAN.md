@@ -89,11 +89,11 @@ busy; units 7 and 8 need a quiet machine.
    was not measured again.
 8. Timings against DeePMD-kit again, since those of 2026-11-22 predate
    #43 to #52.
-9. The planned items of ROADMAP's list that are not above: the trainer's
-   32-bit indices (item 1); dropped neighbors reported for every member of a
-   committee, by `check`, `model-deviation`, `batch-eval` and `minimize`, and
-   as a count of frames by the trainer (item 6). Delivered on 2026-12-26: a
-   test of the evaluation program (item 13).
+9. The planned items of ROADMAP's list that are not above: dropped neighbors
+   reported for every member of a committee, by `check`, `model-deviation`,
+   `batch-eval` and `minimize`, and as a count of frames by the trainer
+   (item 6). Delivered on 2026-12-26: a test of the evaluation program
+   (item 13), and the trainer's 32-bit indices read and bounded (item 1).
 
 ## Milestones from here
 
