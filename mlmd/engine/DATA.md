@@ -114,7 +114,10 @@ evaluation and available labels. The header records model/dataset SHA256,
 validated model metadata and the input dataset header. One model is loaded per
 request; every frame is evaluated once. Failed/truncated runs have no completed
 record, even if earlier predictions were written. All outputs use create-new
-semantics; existing files are never replaced.
+semantics; existing files are never replaced. On the GPU runtime a prediction
+has `"neighbors_truncated": true` when the model dropped neighbors beyond its
+`sel` for the frame; `truncated_frames` of the completed record counts them
+(`null` when the backend cannot tell).
 
 The completed record gives label coverage plus count, MAE, RMSE and maximum
 absolute residual for total energy, energy/atom, force components and all nine

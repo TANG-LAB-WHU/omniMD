@@ -77,9 +77,18 @@ to a native model on `cuda:N`:
   or the move's dropped neighbors; a refused move's trial evaluation is not
   counted). The count is 0 on the native CPU and `native-cuda` paths, which
   fail on such a frame instead, and `null` with the DeePMD-kit C API
-  backends, which may drop neighbors but cannot tell. Only the evaluations
-  that drive the dynamics are checked: in a run with model deviation, the
-  other members' evaluations of the sampled frames are not.
+  backends, which may drop neighbors but cannot tell. In a run with model
+  deviation this counts the evaluations that drive the dynamics; what every
+  member says of the sampled frames is recorded beside it
+  ([section 7](MODEL_DEVIATION.md#7-along-a-run-the-members-watch-the-sampled-frames)).
+- The other commands report it in the same way: a warning for the first, a
+  mark in the record of each such evaluation, a count at the end that is
+  `null` when the backend cannot tell. `batch-eval` marks a prediction with
+  `"neighbors_truncated": true` and counts `truncated_frames`; `minimize` marks
+  an iteration likewise and counts `truncated_iterations`, the starting
+  geometry among them; `model-deviation` names the members of each frame
+  ([section 3](MODEL_DEVIATION.md#3-run-and-read-the-completed-stream)); `check`
+  says it of the starting frame in its line of output, for the model of the run.
 - `model-deviation` accepts the GPU runtime when every member uses the same
   `cuda:N` with `gpu_runtime`; mixed devices are rejected. Members of one
   architecture with the same options are evaluated together, all members and

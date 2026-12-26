@@ -57,6 +57,7 @@ One model. Only the first two methods are required.
 | `eval_batch(&mut self, &[&Frame]) -> Result<Vec<Evaluation>>` | One evaluation per frame, each as `eval` gives it. The frames need not be alike. An error of any frame fails the batch | `eval`, a frame at a time |
 | `truncated(&self) -> &[bool]` | For each frame of the last evaluation, in order: whether neighbors beyond the model's `sel` were dropped. Unspecified after an error | Empty |
 | `reports_truncation(&self) -> bool` | Whether an empty or all-false `truncated` means that nothing was dropped | `false`: the backend cannot tell |
+| `dropped_neighbors(&self, index, frames) -> Option<bool>` | The two above for frame `index` of the last evaluation, which was of `frames` frames; `None` when the backend cannot tell. Not to be overridden | From the two above |
 
 An adapter around another potential forwards `truncated` and
 `reports_truncation`, or their defaults hide what the backend reports. It
@@ -80,6 +81,9 @@ frame (model deviation). As a `Potential` a committee is its first member.
 - `members(&self) -> usize`
 - `eval_members(&mut self, &[&Frame]) -> Result<Vec<Vec<Evaluation>>>` returns
   `[frame][member]`, each as the member alone would give it.
+- `member_dropped_neighbors(&self, frame, member) -> Option<bool>`: whether that
+  member dropped neighbors beyond its `sel` for that frame of the last
+  `eval_members`; `None`, also the default, when that is not known.
 
 There are two. `Separate<P>` holds models of any backend and evaluates them one
 after the other; `Separate::new` wants at least one model and identical ordered
@@ -87,11 +91,11 @@ type maps and units. `GpuPotential::committee` evaluates models of one
 architecture in one pass; its members share the cutoffs and `sel`, and so the
 neighbor list.
 
-`Separate::truncated` and `Separate::reports_truncation` speak for the first
-member only. Members with another `sel` can drop neighbors unreported, and
-`model-deviation` reads no truncation flag at all (see
-[ROADMAP](../ROADMAP.md#open-items)). The members of a GPU committee share one
-list, so its flag holds for all of them.
+`truncated` and `reports_truncation` of a committee speak for its first member,
+as its other `Potential` methods do. Members with another `sel` can drop
+neighbors where the first does not: `Separate` keeps what each of its models
+says, and the members of a GPU committee share one list, so its flag holds for
+all of them. `model-deviation` and a run with `deviation` report every member.
 
 ## Precision
 

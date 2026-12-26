@@ -6,6 +6,9 @@ struct Harmonic {
     metadata: ModelMetadata,
     calls: usize,
     fail: bool,
+    /// The calls, from 1, for which it says that it dropped neighbors.
+    drops: Vec<usize>,
+    last: [bool; 1],
 }
 impl Harmonic {
     fn new(fail: bool) -> Self {
@@ -19,6 +22,8 @@ impl Harmonic {
             },
             calls: 0,
             fail,
+            drops: Vec::new(),
+            last: [false],
         }
     }
 }
@@ -28,6 +33,7 @@ impl Potential for Harmonic {
     }
     fn eval(&mut self, frame: &Frame) -> Result<Evaluation> {
         self.calls += 1;
+        self.last = [self.drops.contains(&self.calls)];
         if self.fail && self.calls == 2 {
             return Err(Error("injected evaluation error".into()));
         }
@@ -37,6 +43,9 @@ impl Potential for Harmonic {
             virial: [[0.; 3]; 3],
             units: Units::EvAngstrom,
         })
+    }
+    fn truncated(&self) -> &[bool] {
+        &self.last
     }
 }
 fn frame() -> Frame {
@@ -155,4 +164,35 @@ fn legacy_harmonic_relaxation_survives_shared_step_policy_refactor() {
     }
     assert!(min.converged());
     assert!((system.distance(0, 1) - 2.3).abs() < 1e-3);
+}
+
+/// Whether neighbors were dropped goes with the accepted geometry: a trial
+/// the line search refuses does not change it.
+#[test]
+fn dropped_neighbors_are_those_of_the_accepted_geometry() {
+    let mut setup = settings();
+    setup.max_displacement_angstrom = 100.;
+    let start = |drops: Vec<usize>| {
+        let mut model = Harmonic::new(false);
+        model.drops = drops;
+        MlipMinimizer::new(model, frame(), setup.clone()).unwrap()
+    };
+    let mut min = start(vec![]);
+    min.step().unwrap();
+    let first = min.evaluations() as usize;
+    assert!(first > 2, "the first step refuses a trial");
+    // A potential that raises no flag and does not say that it would.
+    assert_eq!(min.dropped_neighbors(), None);
+    // The starting geometry, a refused trial, the accepted one.
+    for (drops, before, after) in [
+        (1, Some(true), None),
+        (2, None, None),
+        (first, None, Some(true)),
+    ] {
+        let mut min = start(vec![drops]);
+        assert_eq!(min.dropped_neighbors(), before, "call {drops}");
+        min.step().unwrap();
+        assert_eq!(min.evaluations() as usize, first);
+        assert_eq!(min.dropped_neighbors(), after, "call {drops}");
+    }
 }

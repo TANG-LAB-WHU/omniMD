@@ -846,3 +846,192 @@ fn a_run_that_drops_neighbors_on_the_gpu_runtime_says_so() {
     assert_eq!(of_kind(&wide, "completed")[0]["truncated_evaluations"], 0);
     std::fs::remove_dir_all(directory).unwrap();
 }
+
+/// The commands besides `run` say when a model drops neighbors: `check`,
+/// `batch-eval`, `minimize`, and `model-deviation` and a run with deviation
+/// for every member, not the first alone.
+#[test]
+fn every_command_and_member_says_when_neighbors_are_dropped() {
+    if !gpu_available() {
+        return;
+    }
+    let directory = work_directory("dropped");
+    let wide = fixture("synthetic-v1.json");
+    let narrow = variant(&directory, "narrow.json", |model| {
+        model["descriptor"]["sel"] = json!([2, 2]);
+    });
+    let narrow_too = variant(&directory, "narrow-too.json", |model| {
+        model["descriptor"]["sel"] = json!([2, 2]);
+        shift_fitting_biases(model, 0.05);
+    });
+    let on_gpu =
+        |model: &Path| json!({"native_model": model, "device": "cuda:0", "gpu_runtime": {}});
+    // What a command wrote, and what it said.
+    let command = |name: &str, command: &str, request: &Value, succeeds: bool| {
+        let input = directory.join(format!("{name}.json"));
+        let output = directory.join(format!("{name}.jsonl"));
+        std::fs::write(&input, request.to_string()).unwrap();
+        let mut run = Command::new(env!("CARGO_BIN_EXE_omnimd-mlmd"));
+        run.arg(command).arg(&input);
+        if command != "check" {
+            run.arg(&output);
+        }
+        let run = run.output().unwrap();
+        let notes = String::from_utf8(run.stderr).unwrap();
+        assert_eq!(run.status.success(), succeeds, "{name}: {notes}");
+        let written = match command {
+            "check" => String::from_utf8(run.stdout).unwrap(),
+            _ => std::fs::read_to_string(output).unwrap(),
+        };
+        (written, notes)
+    };
+    let records = |text: &str| -> Vec<Value> {
+        text.lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect()
+    };
+    let warnings = |notes: &str| notes.matches("dropped neighbors beyond its sel").count();
+
+    // Two atoms out of each other's reach, between crowded frames.
+    let apart = json!({"positions": [[0.0, 0.0, 0.0], [30.0, 0.0, 0.0]],
+        "species": ["O", "H"], "cell": null, "units": "EvAngstrom"});
+    let dataset = directory.join("frames.jsonl");
+    write_dataset(&dataset, &[water_frame(), apart, water_frame()]);
+
+    for (name, model, dropped) in [("narrow", &narrow, 2), ("wide", &wide, 0)] {
+        let (text, notes) = command(
+            &format!("eval-{name}"),
+            "batch-eval",
+            &json!({"options": on_gpu(model), "dataset": dataset}),
+            true,
+        );
+        let records = records(&text);
+        let marked: Vec<bool> = of_kind(&records, "prediction")
+            .iter()
+            .map(|record| record.get("neighbors_truncated") == Some(&json!(true)))
+            .collect();
+        assert_eq!(marked, [dropped > 0, false, dropped > 0], "{name}");
+        assert_eq!(records.last().unwrap()["truncated_frames"], dropped);
+        assert_eq!(warnings(&notes), usize::from(dropped > 0), "{notes}");
+    }
+
+    // Members with slots of their own go one by one, those alike together.
+    let deviation = |models: &[&Path]| {
+        let models: Vec<Value> = models
+            .iter()
+            .enumerate()
+            .map(|(index, model)| json!({"id": format!("m{index}"), "options": on_gpu(model)}))
+            .collect();
+        json!({"schema": "omnimd-model-deviation-v1", "models": models, "dataset": dataset})
+    };
+    let cases: [(&str, &[&Path], &str, Value, Value); 3] = [
+        (
+            "second",
+            &[&wide, &narrow],
+            "member by member",
+            json!([1]),
+            json!([0, 2]),
+        ),
+        (
+            "together",
+            &[&narrow, &narrow_too],
+            "all members together",
+            json!([0, 1]),
+            json!([2, 2]),
+        ),
+        (
+            "none",
+            &[&wide, &wide],
+            "all members together",
+            Value::Null,
+            json!([0, 0]),
+        ),
+    ];
+    for (name, models, how, members, counts) in cases {
+        let (text, notes) = command(
+            &format!("deviation-{name}"),
+            "model-deviation",
+            &deviation(models),
+            true,
+        );
+        let records = records(&text);
+        assert!(records[0]["evaluation"].as_str().unwrap().starts_with(how));
+        let of_frames: Vec<Value> = of_kind(&records, "deviation")
+            .iter()
+            .map(|record| record.get("members_truncated").cloned().unwrap_or_default())
+            .collect();
+        assert_eq!(of_frames, [members.clone(), Value::Null, members.clone()]);
+        assert_eq!(records.last().unwrap()["members_truncated_frames"], counts);
+        let named = members.as_array().map_or(0, Vec::len);
+        assert_eq!(warnings(&notes), named, "{name}: {notes}");
+        assert_eq!(notes.contains("model m1 dropped"), named > 0);
+    }
+
+    // A run whose own model has room: only its companion drops neighbors.
+    let mut request = json!({
+        "options": on_gpu(&wide),
+        "frame": water_frame(),
+        "masses": [15.999, 1.008, 1.008, 15.999, 1.008, 15.999, 1.008, 1.008],
+        "initialize_velocities":
+            {"temperature_kelvin": 300.0, "seed": 7, "rescale_to_temperature": true},
+        "remove_center_of_mass": true,
+        "ensemble": {"kind": "nve"},
+        "timestep_fs": 0.5,
+        "steps": 4,
+        "sample_every": 2,
+        "deviation": {"models": [on_gpu(&narrow)]}
+    });
+    let (text, notes) = command("run", "run", &request, true);
+    let run = records(&text);
+    let frames: Vec<&Value> = run.iter().filter(|r| r.get("step").is_some()).collect();
+    assert_eq!(frames.len(), 3);
+    for frame in frames {
+        assert_eq!(frame["members_truncated"], json!([1]));
+        assert!(frame.get("neighbors_truncated").is_none());
+    }
+    let completed = run.last().unwrap();
+    assert_eq!(completed["truncated_evaluations"], 0);
+    assert_eq!(
+        completed["deviation"]["members_truncated_frames"],
+        json!([0, 3])
+    );
+    assert_eq!(warnings(&notes), 1, "{notes}");
+    assert!(
+        notes.contains("at step 0 deviation model 1 dropped"),
+        "{notes}"
+    );
+
+    // `check` evaluates the model of a run, on the first frame.
+    let says = |request: &Value, name: &str| command(name, "check", request, true).0;
+    assert!(says(&request, "check-wide").contains("no neighbors dropped"));
+    request["options"] = on_gpu(&narrow);
+    assert!(says(&request, "check-narrow").contains("neighbors beyond sel dropped"));
+
+    // Every geometry a minimization keeps, the starting one with them. It
+    // stops at its third move, short of convergence.
+    for (name, model, dropped) in [("narrow", &narrow, 4), ("wide", &wide, 0)] {
+        let (text, notes) = command(
+            &format!("minimize-{name}"),
+            "minimize",
+            &json!({"options": on_gpu(model), "frame": water_frame(), "minimization": {
+                "force_tolerance_ev_per_angstrom": 1e-9, "energy_tolerance_ev": 1e-12,
+                "initial_step_angstrom2_per_ev": 0.001, "max_displacement_angstrom": 0.01,
+                "max_backtracks": 40, "max_iterations": 3, "armijo": 1e-4}}),
+            false,
+        );
+        let records = records(&text);
+        let kept = of_kind(&records, "iteration");
+        assert_eq!(kept.len(), 4, "{name}: {notes}");
+        for record in kept {
+            assert_eq!(
+                record.get("neighbors_truncated"),
+                (dropped > 0).then_some(&json!(true))
+            );
+        }
+        let last = records.last().unwrap();
+        assert_eq!(last["status"], "max_iterations", "{name}");
+        assert_eq!(last["truncated_iterations"], dropped);
+        assert_eq!(warnings(&notes), usize::from(dropped > 0), "{notes}");
+    }
+    std::fs::remove_dir_all(directory).unwrap();
+}

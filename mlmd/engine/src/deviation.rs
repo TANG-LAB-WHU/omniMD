@@ -48,7 +48,53 @@ pub struct ModelDeviation {
     pub mean_energy_per_atom_ev: f64,
     pub force_ev_per_angstrom: ForceDeviation,
     pub virial_per_atom_ev: VirialDeviation,
+    /// Whether each member dropped neighbors beyond its `sel` for the frame
+    /// (`None`: it cannot tell); empty from [`among`], which has evaluations
+    /// only. Not one of the statistics: the records that hold them give it
+    /// an entry of its own ([`TruncatedFrames`]).
+    #[serde(skip)]
+    pub dropped_neighbors: Vec<Option<bool>>,
 }
+
+/// How many frames each member of an ensemble dropped neighbors for.
+#[derive(Debug, Default)]
+pub struct TruncatedFrames {
+    counts: Vec<Option<u64>>,
+}
+
+impl TruncatedFrames {
+    /// Counts a frame. Returns the members that dropped neighbors for it,
+    /// and those of them that did so for the first time.
+    pub fn note(&mut self, frame: &ModelDeviation) -> (Vec<usize>, Vec<usize>) {
+        if self.counts.is_empty() {
+            self.counts.resize(frame.dropped_neighbors.len(), Some(0));
+        }
+        let (mut now, mut first) = (Vec::new(), Vec::new());
+        for (member, dropped) in frame.dropped_neighbors.iter().enumerate() {
+            let count = &mut self.counts[member];
+            match dropped {
+                Some(true) => {
+                    now.push(member);
+                    if *count == Some(0) {
+                        first.push(member);
+                    }
+                    *count = count.map(|frames| frames + 1);
+                }
+                Some(false) => {}
+                // A count that leaves frames out would pass for one of all.
+                None => *count = None,
+            }
+        }
+        (now, first)
+    }
+
+    /// The frames of each member in its order: null for one that cannot
+    /// tell, nothing before the first frame.
+    pub fn counts(&self) -> &[Option<u64>] {
+        &self.counts
+    }
+}
+
 #[derive(Clone, Copy, Default)]
 struct Moment {
     mean: f64,
@@ -148,6 +194,7 @@ impl Accumulator {
             mean_energy_per_atom_ev: self.energy.mean,
             force_ev_per_angstrom: force,
             virial_per_atom_ev: virial,
+            dropped_neighbors: Vec::new(),
         })
     }
 }
@@ -198,7 +245,14 @@ pub fn evaluate_frames<C: Committee + ?Sized>(
     frames
         .iter()
         .zip(&all)
-        .map(|(frame, evaluations)| among(evaluations, frame.positions.len(), per_atom))
+        .enumerate()
+        .map(|(index, (frame, evaluations))| {
+            let mut statistics = among(evaluations, frame.positions.len(), per_atom)?;
+            statistics.dropped_neighbors = (0..evaluations.len())
+                .map(|member| committee.member_dropped_neighbors(index, member))
+                .collect();
+            Ok(statistics)
+        })
         .collect()
 }
 
@@ -228,6 +282,7 @@ pub fn evaluate_frame<P: Potential>(
         }
     }
     let mut accumulator = Accumulator::new(frame.positions.len());
+    let mut dropped_neighbors = Vec::with_capacity(models.len());
     for (index, model) in models.iter_mut().enumerate() {
         let evaluation = model
             .eval(frame)
@@ -235,6 +290,10 @@ pub fn evaluate_frame<P: Potential>(
         accumulator
             .add(&evaluation)
             .map_err(|e| Error(format!("ensemble member {index}: {e}")))?;
+        dropped_neighbors.push(model.dropped_neighbors(0, 1));
     }
-    accumulator.finish(per_atom)
+    Ok(ModelDeviation {
+        dropped_neighbors,
+        ..accumulator.finish(per_atom)?
+    })
 }

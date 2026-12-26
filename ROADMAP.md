@@ -504,17 +504,17 @@ what #58 left.
    the CPU potential refuses, and two of them at the same distance to the last
    bit at the cut. To be settled against DeePMD-kit if a truncated frame ever
    disagrees with it.
-6. **Dropped neighbors are not reported everywhere.** `Separate`, the committee
-   of models that cannot share a pass, passes on the first member's flag only,
-   and `model-deviation`, `batch-eval` and `minimize` read no flag at all. In a
-   run with model deviation only the evaluations that drive the dynamics are
-   checked. The members of a committee in one pass share the cutoffs and `sel`,
-   so there the first member's flag holds for all. `check` prints the energy
-   without reading the flag. *Planned (unit 9):* a flag per member and frame
-   in the contract, and `check`, `model-deviation`, `batch-eval` and
-   `minimize` report it. *Closed 2026-12-26 for the trainer:*
-   `omnimd-native-gpu-train` names the first frame with neighbors dropped and
-   counts them in its summary, for training and validation frames.
+6. **Dropped neighbors were not reported everywhere.** *Closed 2026-12-26.*
+   `Separate`, the committee of models that cannot share a pass, passed on the
+   first member's flag only; `model-deviation`, `batch-eval`, `minimize` and
+   `check` read no flag, and `omnimd-native-gpu-train` did not say that it
+   trained with the nearest neighbors. The contract now has an answer per
+   member and frame (dropped, not dropped, not known), the four commands and
+   runs with model deviation report it
+   ([engine](mlmd/engine/README.md#the-omnimd-gpu-se_e2_a-runtime)), and the
+   trainer names the first such frame and counts them, for training and
+   validation frames ([its limits](mlmd/native/GPU_TRAINING.md#limits)). The
+   DeePMD-kit C API still cannot tell, and the records say so with null.
 7. **`CSVRThermostat::apply` and `StateView::temperature_kelvin` still call
    `System::kinetic_energy`, which panics when the sum overflows** (#49 replaced
    it elsewhere on the MD path). *Accepted risk:* `MlipDynamics` and
@@ -531,16 +531,16 @@ what #58 left.
 Tests and CI:
 
 9. **Device tests count as passed where there is no device.** Without a device
-   and with `OMNIMD_REQUIRE_GPU` unset, 125 tests return early: 35 of
+   and with `OMNIMD_REQUIRE_GPU` unset, 126 tests return early: 35 of
    `omnimd-gpu` (28 in `tests/device.rs`, 7 in `nlist.rs`), 81 of
    `omnimd-native` (41 in `gpu_parity.rs` besides an ignored one, 27 in
-   `gpu_train.rs`, 7 in `gpu_train_cli.rs`, 6 in `gpu_eval_cli.rs`) and 9 of
-   the engine (6 in `gpu_runtime.rs`, one each in `hybrid.rs`, `se_e2_r.rs` and
+   `gpu_train.rs`, 7 in `gpu_train_cli.rs`, 6 in `gpu_eval_cli.rs`) and 10 of
+   the engine (7 in `gpu_runtime.rs`, one each in `hybrid.rs`, `se_e2_r.rs` and
    `se_e3.rs`). Since "tests: name the device tests that skip, and skip only without a
    device" each names itself in the log, CI puts their number on the run's
    page, and with a device a potential that does not build fails the engine's
    tests, which used to skip then. *Accepted risk* for the rest: cargo still
-   counts the 125 as passed and no workflow sets the variable, since no CI
+   counts the 126 as passed and no workflow sets the variable, since no CI
    machine has a GPU, so a green CI says of the kernels that they compile
    (item 12) and not that they are right. That takes a local run.
 10. **An older cuBLAS hides checks even with the variable set.** One device test

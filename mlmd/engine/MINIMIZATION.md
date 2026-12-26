@@ -69,7 +69,10 @@ The JSONL stream contains a header, initial/accepted iteration snapshots and a
 completed or failed record. Snapshots include the full Frame, combined E/F/virial,
 accepted iteration count, attempted evaluation count, maximum force and signed
 last energy change. A terminal unsuccessful search can repeat the last accepted
-snapshot with the same iteration number.
+snapshot with the same iteration number. On the GPU runtime a snapshot has
+`"neighbors_truncated": true` when the model dropped neighbors beyond its `sel`
+for it, and `truncated_iterations` of the last record counts such snapshots
+(`null` when the backend cannot tell).
 
 | Status | Meaning | CLI exit |
 | --- | --- | --- |

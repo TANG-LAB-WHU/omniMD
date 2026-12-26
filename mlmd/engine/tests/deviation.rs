@@ -1,7 +1,9 @@
 use omnimd_ml_contract::{
     Committee, Evaluation, Frame, ModelMetadata, Potential, Result, Separate, Units,
 };
-use omnimd_mlmd::deviation::{among, evaluate_frame, evaluate_frames, ForceWindow};
+use omnimd_mlmd::deviation::{
+    among, evaluate_frame, evaluate_frames, ForceWindow, TruncatedFrames,
+};
 
 #[derive(Clone)]
 struct Fixed {
@@ -229,4 +231,131 @@ fn deviation_among_given_evaluations_needs_two_to_sixteen_of_one_shape() {
     short[1].forces.pop();
     let error = among(&short, 2, true).unwrap_err();
     assert!(error.to_string().contains("ensemble member 1"), "{error}");
+}
+
+/// A model that drops neighbors for the frames whose first coordinate is
+/// past `limit`, and what it says of that.
+#[derive(Clone)]
+struct Telling {
+    model: Fixed,
+    limit: f64,
+    says: Says,
+    flags: Vec<bool>,
+}
+#[derive(Clone, Copy, PartialEq)]
+enum Says {
+    /// A flag for each frame of an evaluation.
+    EachFrame,
+    /// The same, for the last frame of a batch only.
+    LastFrame,
+    /// Nothing: it would have failed.
+    Fails,
+    /// Nothing: it cannot tell.
+    CannotTell,
+}
+impl Potential for Telling {
+    fn metadata(&self) -> &ModelMetadata {
+        self.model.metadata()
+    }
+    fn eval(&mut self, frame: &Frame) -> Result<Evaluation> {
+        self.flags = match self.says {
+            Says::EachFrame | Says::LastFrame => vec![frame.positions[0][0] > self.limit],
+            Says::Fails | Says::CannotTell => Vec::new(),
+        };
+        self.model.eval(frame)
+    }
+    fn eval_batch(&mut self, frames: &[&Frame]) -> Result<Vec<Evaluation>> {
+        let (mut all, mut flags) = (Vec::new(), Vec::new());
+        for frame in frames {
+            all.push(self.eval(frame)?);
+            flags.extend_from_slice(&self.flags);
+        }
+        if self.says == Says::EachFrame {
+            self.flags = flags;
+        }
+        Ok(all)
+    }
+    fn truncated(&self) -> &[bool] {
+        &self.flags
+    }
+    fn reports_truncation(&self) -> bool {
+        self.says != Says::CannotTell
+    }
+}
+#[test]
+fn every_member_says_for_itself_whether_it_dropped_neighbors() {
+    let (frame, models) = fixture();
+    let frames: Vec<Frame> = [0., 1.5, 3.]
+        .iter()
+        .map(|&x| {
+            let mut frame = frame.clone();
+            frame.positions[0][0] = x;
+            frame
+        })
+        .collect();
+    let batch: Vec<&Frame> = frames.iter().collect();
+    let telling = |limit: f64, says: Says| Telling {
+        model: models[0].clone(),
+        limit,
+        says,
+        flags: Vec::new(),
+    };
+    let members = vec![
+        telling(9., Says::EachFrame),
+        telling(1., Says::EachFrame),
+        telling(2., Says::EachFrame),
+        telling(0., Says::Fails),
+        telling(0., Says::CannotTell),
+        telling(1., Says::LastFrame),
+    ];
+    let (yes, no) = (Some(true), Some(false));
+    // Flags of fewer frames than were evaluated say nothing of any.
+    let expected = [
+        vec![no, no, no, no, None, None],
+        vec![no, yes, no, no, None, None],
+        vec![no, yes, yes, no, None, None],
+    ];
+    let mut committee = Separate::new(members.clone()).unwrap();
+    assert_eq!(
+        committee.member_dropped_neighbors(0, 0),
+        None,
+        "no frame yet"
+    );
+    let all = evaluate_frames(&mut committee, &batch, false).unwrap();
+    for (statistics, expected) in all.iter().zip(&expected) {
+        assert_eq!(&statistics.dropped_neighbors, expected);
+        // The records of the statistics are as they were.
+        let text = serde_json::to_value(statistics).unwrap();
+        assert!(text.get("dropped_neighbors").is_none());
+    }
+    // As a potential the committee is its first member.
+    assert!(committee.truncated().iter().all(|&dropped| !dropped));
+    // Another evaluation, of fewer frames: the old flags are gone.
+    let last = evaluate_frames(&mut committee, &batch[2..], false).unwrap();
+    let alone = vec![no, yes, yes, no, None, yes];
+    assert_eq!(last[0].dropped_neighbors, alone);
+    assert_eq!(committee.member_dropped_neighbors(1, 1), None);
+    assert_eq!(committee.member_dropped_neighbors(0, 6), None);
+    // The members one by one, without a committee.
+    let mut members = members;
+    let single = evaluate_frame(&mut members, &frames[2], false).unwrap();
+    assert_eq!(single.dropped_neighbors, alone);
+
+    // The count of each member: none for those that cannot tell, for good.
+    let mut counts = TruncatedFrames::default();
+    assert!(counts.counts().is_empty());
+    let noted: Vec<_> = all.iter().chain(&last).map(|s| counts.note(s)).collect();
+    assert_eq!(
+        noted,
+        [
+            (vec![], vec![]),
+            (vec![1], vec![1]),
+            (vec![1, 2], vec![2]),
+            (vec![1, 2, 5], vec![])
+        ]
+    );
+    assert_eq!(
+        counts.counts(),
+        [Some(0), Some(3), Some(2), Some(0), None, None]
+    );
 }

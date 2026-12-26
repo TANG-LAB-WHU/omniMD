@@ -6,7 +6,7 @@ mod replicas_command;
 use omnimd_deepmd::{DeepMd, Device, LoadOptions};
 use omnimd_ml_contract::{Committee, Frame, Potential, Separate};
 use omnimd_mlmd::{
-    deviation::{self, ForceWindow, ModelDeviation, MAX_MODELS},
+    deviation::{self, ForceWindow, ModelDeviation, TruncatedFrames, MAX_MODELS},
     initialize_velocities, prepare_velocities, system_from_frame, Checkpoint, Ensemble,
     EnsembleState, MlipDynamics, StateView, VelocityInitialization,
 };
@@ -331,6 +331,7 @@ struct DeviationLog {
     candidates: u64,
     failed: u64,
     maximum: f64,
+    truncated: TruncatedFrames,
 }
 
 impl DeviationLog {
@@ -342,6 +343,7 @@ impl DeviationLog {
             candidates: 0,
             failed: 0,
             maximum: 0.0,
+            truncated: TruncatedFrames::default(),
         }
     }
 
@@ -1044,7 +1046,22 @@ impl Recorder {
         let extra = match (&mut self.deviation, deviation) {
             (Some(log), Some(statistics)) => {
                 let candidate = log.note(statistics);
-                Some(json!({"model_deviation": statistics, "candidate": candidate}))
+                let mut entries = json!({"model_deviation": statistics, "candidate": candidate});
+                let (dropped, first) = log.truncated.note(statistics);
+                if !dropped.is_empty() {
+                    entries["members_truncated"] = json!(dropped);
+                }
+                // The model of the run has said so itself (`note_truncation`).
+                for member in first.into_iter().filter(|&member| member != 0) {
+                    eprintln!(
+                        "omnimd-mlmd: warning: {}: at step {} deviation model {member} dropped \
+                         neighbors beyond its sel (more neighbors than sel within the cutoff); \
+                         the trajectory's completed record counts such frames",
+                        self.output.display(),
+                        md.system().step
+                    );
+                }
+                Some(entries)
             }
             (None, None) => None,
             _ => return Err("a run with model deviation has it for every sampled frame".into()),
@@ -1130,7 +1147,8 @@ impl Recorder {
                 "accurate_frames": counted(log.accurate),
                 "candidate_frames": counted(log.candidates),
                 "failed_frames": counted(log.failed),
-                "max_force_deviation_ev_per_angstrom": log.maximum});
+                "max_force_deviation_ev_per_angstrom": log.maximum,
+                "members_truncated_frames": log.truncated.counts()});
         }
         serde_json::to_writer(&mut self.writer, &completed)?;
         self.writer.write_all(b"\n")?;
@@ -1143,8 +1161,13 @@ fn worker(input: &Path, output: Option<&Path>) -> Result<(), Box<dyn Error>> {
     let request: Request = serde_json::from_str(&fs::read_to_string(input)?)?;
     let (mut md, mut state, hash, fixed_parameters, deviation) = prepare(&request)?;
     let Some(output) = output else {
+        let neighbors = match (md.truncated(), md.potential_mut().reports_truncation()) {
+            (true, _) => "neighbors beyond sel dropped",
+            (false, true) => "no neighbors dropped",
+            (false, false) => "dropped neighbors not known to this backend",
+        };
         println!(
-            "Valid model/run: {} atoms, {} DOF, {:.6} K, E = {:.12} eV, ensemble {:?}",
+            "Valid model/run: {} atoms, {} DOF, {:.6} K, E = {:.12} eV, ensemble {:?}, {neighbors}",
             md.system().size(),
             md.system().degrees_of_freedom(),
             md.temperature_kelvin(),

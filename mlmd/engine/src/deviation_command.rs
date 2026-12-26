@@ -6,7 +6,7 @@ use omnimd_deepmd::Device;
 use omnimd_ml_contract::Frame;
 use omnimd_mlmd::{
     dataset::{self, DatasetReader},
-    deviation::{self, ForceWindow, MAX_MODELS},
+    deviation::{self, ForceWindow, TruncatedFrames, MAX_MODELS},
 };
 use serde::Deserialize;
 use serde_json::json;
@@ -125,6 +125,7 @@ fn worker(input: &Path, output: &Path) -> Result<()> {
     // Frames below and at or above the force window.
     let (mut accurate, mut failed) = (0_u64, 0_u64);
     let mut maximum_force_deviation = 0_f64;
+    let mut truncated = TruncatedFrames::default();
     loop {
         let batch = reader.next_frames(batch_frames, batch_atoms)?;
         if batch.is_empty() {
@@ -162,11 +163,25 @@ fn worker(input: &Path, output: &Path) -> Result<()> {
                 failed += u64::from(max_force >= window.max_ev_per_angstrom);
             }
             maximum_force_deviation = maximum_force_deviation.max(max_force);
-            dataset::write_line(
-                &mut writer,
-                &json!({"kind":"deviation","index":data.index,"id":data.id,
-            "natoms":data.frame.positions.len(),"statistics":statistics,"candidate":candidate}),
-            )?;
+            let mut record = json!({"kind":"deviation","index":data.index,"id":data.id,
+            "natoms":data.frame.positions.len(),"statistics":statistics,"candidate":candidate});
+            // Only when it happened, as in the frames of a run.
+            let (dropped, first) = truncated.note(&statistics);
+            if !dropped.is_empty() {
+                record["members_truncated"] = json!(dropped);
+            }
+            for member in first {
+                eprintln!(
+                    "omnimd-mlmd: warning: {}: for dataset frame {} ({}) model {} dropped \
+                     neighbors beyond its sel (more neighbors than sel within the cutoff); the \
+                     completed record counts such frames",
+                    output.display(),
+                    data.index,
+                    data.id,
+                    request.models[member].id
+                );
+            }
+            dataset::write_line(&mut writer, &record)?;
         }
     }
     let fingerprint = reader.completed_provenance()?;
@@ -177,6 +192,7 @@ fn worker(input: &Path, output: &Path) -> Result<()> {
         "accurate_frames":request.force_window.map(|_| accurate),
         "failed_frames":request.force_window.map(|_| failed),
         "max_force_deviation_ev_per_angstrom":maximum_force_deviation,
+        "members_truncated_frames":truncated.counts(),
         "model_loads":members,"combined_evaluations":frames.checked_mul(members as u64).ok_or("evaluation count overflow")?,
         "dataset_sha256":fingerprint.dataset_sha256,"declared_source_sha256":fingerprint.declared_source_sha256,
         "source_hashes_verified":false}),

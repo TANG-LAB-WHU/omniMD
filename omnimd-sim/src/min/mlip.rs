@@ -99,6 +99,7 @@ pub struct MlipMinimizer<P: Potential> {
     evaluations: u64,
     energy_change: Option<f64>,
     max_force: f64,
+    dropped_neighbors: Option<bool>,
 }
 impl<P: Potential> MlipMinimizer<P> {
     /// Validate inputs and evaluate the initial geometry once.
@@ -107,6 +108,7 @@ impl<P: Potential> MlipMinimizer<P> {
         let _ = frame.type_ids(potential.metadata())?;
         let evaluation = potential.eval(&frame)?;
         evaluation.validate(frame.positions.len())?;
+        let dropped_neighbors = potential.dropped_neighbors(0, 1);
         let max_force = max_force(&evaluation)?;
         let status = if max_force <= settings.force_tolerance_ev_per_angstrom {
             MlipMinimizationStatus::AlreadyConverged
@@ -124,6 +126,7 @@ impl<P: Potential> MlipMinimizer<P> {
             evaluations: 1,
             energy_change: None,
             max_force,
+            dropped_neighbors,
         })
     }
     /// Last accepted geometry.
@@ -157,6 +160,12 @@ impl<P: Potential> MlipMinimizer<P> {
     /// Largest Cartesian force norm over atoms at the accepted geometry.
     pub fn max_force_ev_per_angstrom(&self) -> f64 {
         self.max_force
+    }
+    /// Whether the potential dropped neighbors beyond its `sel` for
+    /// [`Self::evaluation`]; `None` when it cannot tell
+    /// ([`Potential::dropped_neighbors`]).
+    pub fn dropped_neighbors(&self) -> Option<bool> {
+        self.dropped_neighbors
     }
 
     /// At most max_backtracks+1 trials; accepted geometry/output changes together.
@@ -203,6 +212,7 @@ impl<P: Potential> MlipMinimizer<P> {
                 self.evaluation = evaluation;
                 self.energy_change = Some(delta);
                 self.max_force = max_force;
+                self.dropped_neighbors = self.potential.dropped_neighbors(0, 1);
                 self.iterations += 1;
                 self.step = trial_step;
                 if backtracks == 0 {

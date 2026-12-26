@@ -5451,6 +5451,12 @@ impl<P: Scalar> Committee for GpuPotential<P> {
     fn eval_members(&mut self, frames: &[&Frame]) -> Result<Vec<Vec<Evaluation>>> {
         self.evaluate_frames(frames, self.models)
     }
+
+    /// The members share the neighbors of a frame, and with them the answer.
+    fn member_dropped_neighbors(&self, frame: usize, member: usize) -> Option<bool> {
+        let told = self.truncated_frames.get(frame).copied();
+        told.filter(|_| member < self.models)
+    }
 }
 
 #[cfg(test)]

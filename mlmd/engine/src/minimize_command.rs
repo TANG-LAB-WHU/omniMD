@@ -56,18 +56,38 @@ fn suffix(path: &Path, suffix: &str) -> PathBuf {
     name.push(suffix);
     PathBuf::from(name)
 }
+/// Writes the last accepted geometry, and counts it in `truncated` (none
+/// when the model cannot tell) if the model dropped neighbors for it.
 fn snapshot(
     writer: &mut impl Write,
     min: &MlipMinimizer<super::Backend>,
+    truncated: &mut Option<u64>,
+    output: &Path,
 ) -> Result<(), Box<dyn Error>> {
-    dataset::write_line(
-        writer,
-        &json!({
-            "kind":"iteration","iteration":min.iterations(),"evaluations":min.evaluations(),
-            "frame":min.frame(),"evaluation":min.evaluation(),"max_force_ev_per_angstrom":min.max_force_ev_per_angstrom(),
-            "energy_change_ev":min.energy_change_ev()
-        }),
-    )
+    let mut record = json!({
+        "kind":"iteration","iteration":min.iterations(),"evaluations":min.evaluations(),
+        "frame":min.frame(),"evaluation":min.evaluation(),"max_force_ev_per_angstrom":min.max_force_ev_per_angstrom(),
+        "energy_change_ev":min.energy_change_ev()
+    });
+    match min.dropped_neighbors() {
+        Some(true) => {
+            // Only when it happened, as in the frames of a run.
+            record["neighbors_truncated"] = json!(true);
+            if *truncated == Some(0) {
+                eprintln!(
+                    "omnimd-mlmd: warning: {}: at iteration {} the model dropped neighbors \
+                     beyond its sel (more neighbors than sel within the cutoff); the last record \
+                     counts such iterations",
+                    output.display(),
+                    min.iterations()
+                );
+            }
+            *truncated = truncated.map(|count| count + 1);
+        }
+        Some(false) => {}
+        None => *truncated = None,
+    }
+    dataset::write_line(writer, &record)
 }
 pub fn worker(input: &Path, output: &Path) -> Result<(), Box<dyn Error>> {
     let request: Request = serde_json::from_str(&fs::read_to_string(input)?)?;
@@ -102,12 +122,14 @@ pub fn worker(input: &Path, output: &Path) -> Result<(), Box<dyn Error>> {
             "dataset_frame":request.dataset_frame,"cell_policy":"fixed","method":"bounded upstream steepest descent with Armijo backtracking"
         }),
     )?;
-    snapshot(&mut writer, &min)?;
+    // The iterations recorded, the starting geometry with them.
+    let mut truncated = Some(0);
+    snapshot(&mut writer, &min, &mut truncated, output)?;
     let initial_energy = min.evaluation().energy;
     let mut failure = None;
     while min.status() == MlipMinimizationStatus::Running {
         match min.step() {
-            Ok(_) => snapshot(&mut writer, &min)?,
+            Ok(_) => snapshot(&mut writer, &min, &mut truncated, output)?,
             Err(error) => {
                 failure = Some(error);
                 break;
@@ -158,7 +180,7 @@ pub fn worker(input: &Path, output: &Path) -> Result<(), Box<dyn Error>> {
     if let Some(error) = failure {
         dataset::write_line(
             &mut writer,
-            &json!({"kind":"failed","status":status,"error":error.to_string(),"final_extxyz":extxyz,"final_dataset":dataset_path}),
+            &json!({"kind":"failed","status":status,"error":error.to_string(),"truncated_iterations":truncated,"final_extxyz":extxyz,"final_dataset":dataset_path}),
         )?;
         writer.flush()?;
         return Err(error.into());
@@ -171,6 +193,7 @@ pub fn worker(input: &Path, output: &Path) -> Result<(), Box<dyn Error>> {
             "energy_change_ev":min.energy_change_ev(),"max_force_ev_per_angstrom":min.max_force_ev_per_angstrom(),
             "force_criterion_met":min.max_force_ev_per_angstrom()<=request.minimization.force_tolerance_ev_per_angstrom,
             "energy_change_criterion_met":min.energy_change_ev().map(|delta| delta.abs()<=request.minimization.energy_tolerance_ev),
+            "truncated_iterations":truncated,
             "final_extxyz":extxyz,"final_dataset":dataset_path,
             "initial_stationary_policy":"already_converged verifies force only; energy-change criterion is null without an accepted step"
         }),

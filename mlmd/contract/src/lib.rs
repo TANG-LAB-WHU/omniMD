@@ -84,6 +84,21 @@ pub trait Potential {
     fn reports_truncation(&self) -> bool {
         false
     }
+    /// Whether the backend dropped neighbors for frame `index` of its last
+    /// evaluation, which was of `frames` frames; `None` when it cannot tell.
+    /// It is what [`Self::truncated`] and [`Self::reports_truncation`] say
+    /// together, and not to be overridden.
+    fn dropped_neighbors(&self, index: usize, frames: usize) -> Option<bool> {
+        let told = self.truncated();
+        let dropped = match told.get(index) {
+            Some(&dropped) if told.len() == frames => dropped,
+            // A backend that fails on such a frame has no flags to give.
+            None if told.is_empty() => false,
+            // Flags of other frames than these.
+            _ => return None,
+        };
+        (dropped || self.reports_truncation()).then_some(dropped)
+    }
 }
 
 /// Several models of one type map that are evaluated together, for their
@@ -95,11 +110,20 @@ pub trait Committee: Potential {
     /// The evaluation of every frame by every member: `[frame][member]`,
     /// each as the member alone would give it.
     fn eval_members(&mut self, frames: &[&Frame]) -> Result<Vec<Vec<Evaluation>>>;
+    /// Whether `member` dropped neighbors beyond its `sel` for frame `frame`
+    /// of the last [`Self::eval_members`]; `None`, also the default, when
+    /// that is not known. [`Potential::truncated`] speaks of the first
+    /// member only, and the members need not have the same `sel`.
+    /// Unspecified after an error and after another evaluation.
+    fn member_dropped_neighbors(&self, _frame: usize, _member: usize) -> Option<bool> {
+        None
+    }
 }
 
 /// Models that are evaluated one after the other: the committee of any
-/// backend.
-pub struct Separate<P: Potential>(pub Vec<P>);
+/// backend. Beside the models: `[frame][member]` of the last
+/// [`Committee::eval_members`], [`Potential::dropped_neighbors`].
+pub struct Separate<P: Potential>(pub Vec<P>, Vec<Vec<Option<bool>>>);
 
 impl<P: Potential> Potential for Separate<P> {
     fn metadata(&self) -> &ModelMetadata {
@@ -142,7 +166,7 @@ impl<P: Potential> Separate<P> {
                 ));
             }
         }
-        Ok(Self(models))
+        Ok(Self(models, Vec::new()))
     }
 }
 
@@ -155,6 +179,8 @@ impl<P: Potential> Committee for Separate<P> {
             .iter()
             .map(|_| Vec::with_capacity(self.0.len()))
             .collect();
+        self.1.clear();
+        self.1.resize(frames.len(), Vec::new());
         for (index, model) in self.0.iter_mut().enumerate() {
             let evaluations = model
                 .eval_batch(frames)
@@ -169,8 +195,14 @@ impl<P: Potential> Committee for Separate<P> {
             for (members, evaluation) in all.iter_mut().zip(evaluations) {
                 members.push(evaluation);
             }
+            for (frame, members) in self.1.iter_mut().enumerate() {
+                members.push(model.dropped_neighbors(frame, frames.len()));
+            }
         }
         Ok(all)
+    }
+    fn member_dropped_neighbors(&self, frame: usize, member: usize) -> Option<bool> {
+        *self.1.get(frame)?.get(member)?
     }
 }
 

@@ -89,6 +89,15 @@ at or above it (`failed_frames`); the three add up to `frames`. Upstream
 source files are not reopened or verified. Keep model/input files stable while
 running; model hashes are file fingerprints taken before loading.
 
+On the GPU runtime a member keeps the nearest neighbors when a center has more
+than its `sel`, and its deviation then contains what that costs. The record of
+such a frame lists the members it happened to in `members_truncated` (their
+places in the header's `models`, from 0; absent when there is none), a warning
+names each member at its first one, and `members_truncated_frames` of the
+terminal record counts the frames of every member in the same order: `null` for
+a member that cannot tell (the C API), 0 for one that fails on such a frame
+instead (the CPU).
+
 A failed frame is not emitted. An invalid/truncated dataset or evaluation error
 fails the command; a partial output without `completed` is invalid. Output files
 are created exclusively and existing files are never replaced. Input is streamed;
@@ -197,6 +206,8 @@ the frame, so exploration and comparison are one pass:
   deviation lies in `force_window`; null without a window). The `completed`
   record gets `deviation` with the number of frames and, for a window, of
   those below it, in it and at or above it, and the largest force deviation.
+  `members_truncated` of a frame and `members_truncated_frames` of `deviation`
+  are those of section 3; member 0 is the model of `options`.
 - The members only watch: positions, velocities and the driving model's
   evaluations are those of the run without `deviation`. The cost is one
   evaluation by all members per sampled frame.

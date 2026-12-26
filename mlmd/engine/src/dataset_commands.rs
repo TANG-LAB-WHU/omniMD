@@ -101,6 +101,8 @@ fn evaluate(input: &Path, output: &Path) -> Result<(), Box<dyn Error>> {
     )?;
     let mut metrics = Metrics::default();
     let mut frames = 0u64;
+    // Frames the model dropped neighbors for; none when it cannot tell.
+    let mut truncated = Some(0u64);
     // A backend that shares work between frames takes them a batch at a time.
     let (batch_frames, batch_atoms) =
         if model.shares_frames() && reader.header.parameter_layout.is_none() {
@@ -129,7 +131,8 @@ fn evaluate(input: &Path, output: &Path) -> Result<(), Box<dyn Error>> {
             }
             _ => return Err("unsupported parameterized batch configuration".into()),
         };
-        for (data, prediction) in batch.into_iter().zip(predictions) {
+        let count = predictions.len();
+        for (index, (data, prediction)) in batch.into_iter().zip(predictions).enumerate() {
             metrics.add(&prediction, &data.labels, data.frame.positions.len())?;
             let mut record = json!({
                 "kind":"prediction","index":data.index,"id":data.id,"natoms":data.frame.positions.len(),
@@ -138,13 +141,32 @@ fn evaluate(input: &Path, output: &Path) -> Result<(), Box<dyn Error>> {
             if let Some(parameters) = data.parameters {
                 record["parameters"] = serde_json::to_value(parameters)?;
             }
+            match model.dropped_neighbors(index, count) {
+                Some(true) => {
+                    // Only when it happened, as in the frames of a run.
+                    record["neighbors_truncated"] = json!(true);
+                    if truncated == Some(0) {
+                        eprintln!(
+                            "omnimd-mlmd: warning: {}: for dataset frame {} ({}) the model \
+                             dropped neighbors beyond its sel (more neighbors than sel within \
+                             the cutoff); the completed record counts such frames",
+                            output.display(),
+                            data.index,
+                            data.id
+                        );
+                    }
+                    truncated = truncated.map(|frames| frames + 1);
+                }
+                Some(false) => {}
+                None => truncated = None,
+            }
             dataset::write_line(&mut writer, &record)?;
             frames += 1;
         }
     }
     dataset::write_line(
         &mut writer,
-        &json!({"kind":"completed","frames":frames,"metrics":metrics.report(),"metadata":model.metadata()}),
+        &json!({"kind":"completed","frames":frames,"truncated_frames":truncated,"metrics":metrics.report(),"metadata":model.metadata()}),
     )?;
     writer.flush()?;
     Ok(())
