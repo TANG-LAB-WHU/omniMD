@@ -5334,8 +5334,9 @@ Float64 networks:
   length; that build did not report its stepping time.)
 - Replicas in compressed float32: sixteen 88-atom systems advance at 90 µs
   per step each and thirty-two at 71 µs, against 215 µs alone, that is 2.4
-  and 3.0 times the simulated time per day from one card (19,400 ns per day
-  in all for thirty-two replicas at 0.5 fs, against 200 for one run). For
+  and 3.0 times the simulated time per day from one card (607 ns per day in
+  all for thirty-two replicas at 0.5 fs, 19 for each, against 200 for one
+  run). For
   169 and 224 atoms the gain is 2.0 and 1.9 times at sixteen replicas and 2.4
   and 2.3 times at thirty-two.
 - The engine adds some 5 to 15 µs per replica and step to the evaluation of
@@ -5343,6 +5344,12 @@ Float64 networks:
   the batch timings below; the plateau between 300 and 1,400 atoms per pass
   is the fused fitting kernel, as there.
 - Float64 gains 1.1 to 1.4 times, as in the batch timings.
+- *Corrected on 2026-12-26:* this section said 19,400 ns per day in all. The
+  script took the rate of the whole batch for that of one replica and multiplied
+  it by their number once more. The script is right now, and the two ns-per-day
+  columns of this table's file and of `hap-run-deviation-rtx4090-2026-11-11.csv`
+  were put right from the recorded times; no time was measured again and none
+  has changed.
 - GPU replicas against CPU replicas of the same request (three systems, NVE,
   NPT with cell moves, NVT without a cell; test `gpu_runtime.rs`): sampled
   frames within 1e-9 over 40 steps in float64.

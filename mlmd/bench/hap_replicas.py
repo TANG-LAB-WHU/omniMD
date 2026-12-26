@@ -104,7 +104,7 @@ def main():
 
         def record(system, natoms, mode, route, replicas, ms, plain):
             per_replica = ms / replicas
-            ns_per_day = TIMESTEP_FS * 1e-6 * 86400 / (per_replica * 1e-3)
+            ns_per_day = TIMESTEP_FS * 1e-6 * 86400 / (ms * 1e-3)  # of each replica: all of them advance in one step
             writer.writerow([system, natoms, mode, route, replicas, f'{ms:.4f}', f'{per_replica * 1e3:.1f}',
                              f'{ns_per_day:.1f}', f'{ns_per_day * replicas:.1f}',
                              f'{plain / per_replica:.2f}' if plain else ''])

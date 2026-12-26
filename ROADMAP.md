@@ -449,7 +449,8 @@ gpu_model.rs. What that report left out was item 6 below.
 
 Counted and checked against the source at c5090d1 on 2026-12-21; items 9 to 12
 and 16 to 18 were brought up to date after that day's changes to the device
-tests, CI and the local scripts. Every open item is planned, with its unit in
+tests, CI and the local scripts, and items 1, 6 and 13 were closed on
+2026-12-26 with unit 9 of the plan. Every open item is planned, with its unit in
 [PLAN](mlmd/PLAN.md#next-units), or an accepted risk, with the reason; a closed
 one keeps its number. The dispositions were taken by the assistant under the
 maintainer's instruction of 2026-12-21 to decide autonomously, and await

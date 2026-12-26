@@ -66,8 +66,9 @@ busy; units 7 and 8 need a quiet machine.
 4. Delivered on 2026-12-21: local build and comparison tools in the repository
    ([scripts/local](scripts/local/README.md)); their runner sets
    `OMNIMD_REQUIRE_GPU` and records the driver and cuBLAS versions (item 11).
-5. Records of #57 and #58; documents brought up to the code; ROADMAP's open
-   items numbered, each with a unit or as an accepted risk.
+5. Delivered on 2026-12-21 (#60): records of #57 and #58; documents brought up
+   to the code; ROADMAP's open items numbered, each with a unit or as an
+   accepted risk.
 6. Run on 2026-12-21 and 22, missed: M1 as first written, DeePMD-kit's methane
    and water examples, the same data, settings and steps, validation errors at
    most 1.1 times those of `dp train`
@@ -89,8 +90,8 @@ busy; units 7 and 8 need a quiet machine.
    was not measured again.
 8. Timings against DeePMD-kit again, since those of 2026-11-22 predate
    #43 to #52.
-9. The planned items of ROADMAP's list that are not above. Delivered on
-   2026-12-26: a test of the evaluation program (item 13), the trainer's
+9. Done on 2026-12-26 (#68 to #71): the planned items of ROADMAP's list that
+   are not above. A test of the evaluation program (item 13), the trainer's
    32-bit indices read and bounded (item 1), and dropped neighbors reported
    by the trainer, by `check`, `model-deviation`, `batch-eval` and `minimize`,
    and for every member of a committee (item 6).
@@ -99,7 +100,7 @@ busy; units 7 and 8 need a quiet machine.
 
 | Milestone | Criterion | Date |
 | --- | --- | --- |
-| P1 | Units 1 to 5 merged | 2027-01-08 |
+| P1 | Units 1 to 5 merged | Met 2026-12-23, #60 to #64 and #67 (planned for 2027-01-08) |
 | P2 (old M1) | Unit 6: run, missed by its rule; training accepted on the replays | Closed 2026-12-22 |
 | P3 (old M4) | An omniMD-trained HAP model, exported: 1 ns of NVT in LAMMPS and in the native engine give the same RDFs, energy distribution and bond alarms | 2027-02-05 |
 | P4 (old M5) | DPA-1: inference, then training, against DeePMD-kit | 2027-03-26, as before |
