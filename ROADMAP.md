@@ -520,16 +520,16 @@ what #58 left.
 Tests and CI:
 
 9. **Device tests count as passed where there is no device.** Without a device
-   and with `OMNIMD_REQUIRE_GPU` unset, 117 tests return early: 35 of
-   `omnimd-gpu` (28 in `tests/device.rs`, 7 in `nlist.rs`), 73 of
+   and with `OMNIMD_REQUIRE_GPU` unset, 122 tests return early: 35 of
+   `omnimd-gpu` (28 in `tests/device.rs`, 7 in `nlist.rs`), 78 of
    `omnimd-native` (41 in `gpu_parity.rs` besides an ignored one, 26 in
-   `gpu_train.rs`, 6 in `gpu_train_cli.rs`) and 9 of the engine (6 in
-   `gpu_runtime.rs`, one each in `hybrid.rs`, `se_e2_r.rs` and `se_e3.rs`).
-   Since "tests: name the device tests that skip, and skip only without a
+   `gpu_train.rs`, 6 in `gpu_train_cli.rs`, 5 in `gpu_eval_cli.rs`) and 9 of
+   the engine (6 in `gpu_runtime.rs`, one each in `hybrid.rs`, `se_e2_r.rs` and
+   `se_e3.rs`). Since "tests: name the device tests that skip, and skip only without a
    device" each names itself in the log, CI puts their number on the run's
    page, and with a device a potential that does not build fails the engine's
    tests, which used to skip then. *Accepted risk* for the rest: cargo still
-   counts the 117 as passed and no workflow sets the variable, since no CI
+   counts the 122 as passed and no workflow sets the variable, since no CI
    machine has a GPU, so a green CI says of the kernels that they compile
    (item 12) and not that they are right. That takes a local run.
 10. **An older cuBLAS hides checks even with the variable set.** One device test
@@ -553,10 +553,14 @@ Tests and CI:
     `omnimd-native` with NVRTC, without a device, for compute capabilities 7.5,
     8.9 and 12.0. It runs no kernel, and the other tests behind the `cuda`
     features are still only compiled there (#55).
-13. **No test runs `omnimd-native-gpu-eval`,** the program behind the
-    evaluator's timings and comparisons of builds. *Planned (unit 9):* a test
-    of the program like `gpu_train_cli.rs`, with item 9's rule for a missing
-    device.
+13. **No test ran `omnimd-native-gpu-eval`,** the program behind the
+    evaluator's timings and comparisons of builds. *Closed 2026-12-26* by
+    `mlmd/native/tests/gpu_eval_cli.rs`, with item 9's rule for a missing
+    device: its evaluations against the CPU reference (frames alone and in
+    batches, committees, tables, float32), the lines on standard error that
+    the scripts of `mlmd/bench` read, and what it refuses. It found that the
+    warning of more neighbors than `sel` named the first frame of a batch,
+    whichever frame it was; it now names each such frame.
 14. **No test pins the measured choices:** 576 centers for the device sums, and
     the lanes of #45 and #46. *Accepted risk:* they decide speed, not results.
     The tests run both sides of the 576 by its name, and a change of either

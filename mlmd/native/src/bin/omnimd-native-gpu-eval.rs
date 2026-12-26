@@ -407,9 +407,9 @@ fn evaluate<P: Scalar>(
     let mut lines = input.lock().lines().enumerate();
     let mut out = std::io::BufWriter::new(std::io::stdout().lock());
     loop {
-        // The next batch of frames, with the line of its first.
+        // The next batch of frames, with their lines.
         let mut frames: Vec<Frame> = Vec::with_capacity(options.batch);
-        let mut first_line = 0;
+        let mut line_numbers = Vec::with_capacity(options.batch);
         while frames.len() < options.batch {
             let Some((line_number, line)) = lines.next() else {
                 break;
@@ -418,28 +418,28 @@ fn evaluate<P: Scalar>(
             if line.trim().is_empty() {
                 continue;
             }
-            if frames.is_empty() {
-                first_line = line_number;
-            }
             frames.push(
                 serde_json::from_str(&line)
                     .map_err(|e| format!("frame {}: {e}", line_number + 1))?,
             );
+            line_numbers.push(line_number);
         }
-        if frames.is_empty() {
+        let Some(&first_line) = line_numbers.first() else {
             break;
-        }
+        };
         let batch: Vec<&Frame> = frames.iter().collect();
         let natoms: usize = frames.iter().map(|frame| frame.positions.len()).sum();
         let evaluations = gpu.evaluate_frames(&batch, members)?;
         if gpu.table_fallbacks() > 0 && first_line == 0 {
             eprintln!("note: frame 1 left the embedding table range; the exact networks were used");
         }
-        if gpu.last_truncated() {
-            eprintln!(
-                "warning: frame {} has more neighbors than sel; nearest kept",
-                first_line + 1
-            );
+        for (line_number, &truncated) in line_numbers.iter().zip(gpu.truncated_frames()) {
+            if truncated {
+                eprintln!(
+                    "warning: frame {} has more neighbors than sel; nearest kept",
+                    line_number + 1
+                );
+            }
         }
         // One frame by one model is written into an evaluation kept from one
         // pass to the next, as the engine's MD loop does (`eval_into`); a
