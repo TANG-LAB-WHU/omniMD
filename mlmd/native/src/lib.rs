@@ -7,6 +7,7 @@ mod autodiff;
 #[cfg(feature = "cuda")]
 pub mod cuda;
 pub mod dpa1;
+pub mod dpa1_gradient;
 #[cfg(feature = "cuda")]
 mod fixed_geometry;
 pub mod full_gradient;

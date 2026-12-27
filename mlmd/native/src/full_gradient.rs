@@ -5,7 +5,7 @@ use crate::{
     neighbor::Geometry,
     training::TrainConfig,
     training_data::DatasetFrame,
-    Activation, Model, NativePotential, Network, Residual,
+    Activation, Layer, Model, NativePotential, Network, Residual,
 };
 use omnimd_ml_contract::{Error, Potential, Result};
 use serde::{Deserialize, Serialize};
@@ -24,6 +24,37 @@ pub enum ParameterField {
     Bias { output: usize },
     Timestep { output: usize },
 }
+impl ParameterField {
+    /// The parameters of a network with the number of their layer, in the
+    /// order in which [`NetIds::build`] reads them.
+    pub(crate) fn all(net: &Network) -> Vec<(usize, Self)> {
+        let mut fields = Vec::new();
+        for (i, layer) in net.layers.iter().enumerate() {
+            for (input, row) in layer.weights.iter().enumerate() {
+                fields.extend((0..row.len()).map(|output| (i, Self::Weight { input, output })));
+            }
+            fields.extend((0..layer.bias.len()).map(|output| (i, Self::Bias { output })));
+            if let Some(dt) = &layer.timestep {
+                fields.extend((0..dt.len()).map(|output| (i, Self::Timestep { output })));
+            }
+        }
+        fields
+    }
+    pub(crate) fn value(&self, layer: &Layer) -> f64 {
+        match *self {
+            Self::Weight { input, output } => layer.weights[input][output],
+            Self::Bias { output } => layer.bias[output],
+            Self::Timestep { output } => layer.timestep.as_ref().unwrap()[output],
+        }
+    }
+    pub(crate) fn set(&self, layer: &mut Layer, value: f64) {
+        match *self {
+            Self::Weight { input, output } => layer.weights[input][output] = value,
+            Self::Bias { output } => layer.bias[output] = value,
+            Self::Timestep { output } => layer.timestep.as_mut().unwrap()[output] = value,
+        }
+    }
+}
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Parameter {
@@ -41,12 +72,7 @@ impl Parameter {
         }
     }
     pub fn value(&self, model: &Model) -> f64 {
-        let layer = &self.network(model).layers[self.layer];
-        match self.field {
-            ParameterField::Weight { input, output } => layer.weights[input][output],
-            ParameterField::Bias { output } => layer.bias[output],
-            ParameterField::Timestep { output } => layer.timestep.as_ref().unwrap()[output],
-        }
+        self.field.value(&self.network(model).layers[self.layer])
     }
     fn set(&self, model: &mut Model, value: f64) {
         let net = match self.location {
@@ -55,12 +81,7 @@ impl Parameter {
             }
             NetworkLocation::Fitting { species } => &mut model.fitting[species],
         };
-        let layer = &mut net.layers[self.layer];
-        match self.field {
-            ParameterField::Weight { input, output } => layer.weights[input][output] = value,
-            ParameterField::Bias { output } => layer.bias[output] = value,
-            ParameterField::Timestep { output } => layer.timestep.as_mut().unwrap()[output] = value,
-        }
+        self.field.set(&mut net.layers[self.layer], value);
     }
 }
 #[derive(Clone)]
@@ -83,31 +104,13 @@ impl ParameterLayout {
                 {
                     return Err(Error("full trainer requires tanh embedding/hidden layers and a linear fitting output".into()));
                 }
-                for (input, row) in layer.weights.iter().enumerate() {
-                    for output in 0..row.len() {
-                        parameters.push(Parameter {
-                            location: location.clone(),
-                            layer: i,
-                            field: ParameterField::Weight { input, output },
-                        });
-                    }
-                }
-                for output in 0..layer.bias.len() {
-                    parameters.push(Parameter {
-                        location: location.clone(),
-                        layer: i,
-                        field: ParameterField::Bias { output },
-                    });
-                }
-                if let Some(dt) = &layer.timestep {
-                    for output in 0..dt.len() {
-                        parameters.push(Parameter {
-                            location: location.clone(),
-                            layer: i,
-                            field: ParameterField::Timestep { output },
-                        });
-                    }
-                }
+            }
+            for (layer, field) in ParameterField::all(net) {
+                parameters.push(Parameter {
+                    location: location.clone(),
+                    layer,
+                    field,
+                });
             }
             Ok(())
         };
@@ -153,11 +156,11 @@ struct LayerIds {
     activation: Activation,
     residual: Residual,
 }
-struct NetIds {
+pub(crate) struct NetIds {
     layers: Vec<LayerIds>,
 }
 impl NetIds {
-    fn build(net: &Network, ids: &[Id], cursor: &mut usize) -> Self {
+    pub(crate) fn build(net: &Network, ids: &[Id], cursor: &mut usize) -> Self {
         let mut layers = Vec::new();
         for layer in &net.layers {
             let mut weights = Vec::new();
@@ -195,7 +198,8 @@ impl NetIds {
         }
         Self { layers }
     }
-    fn forward(&self, tape: &mut Tape, input: &[Dual]) -> Vec<Dual> {
+    /// Of a net with tanh and linear layers.
+    pub(crate) fn forward(&self, tape: &mut Tape, input: &[Dual]) -> Vec<Dual> {
         let mut x = input.to_vec();
         for layer in &self.layers {
             let mut y = Vec::new();
@@ -235,6 +239,25 @@ impl NetIds {
         }
         x
     }
+}
+
+/// D = B·B[:axis]ᵀ, the input of the fitting net.
+pub(crate) fn descriptor(tape: &mut Tape, b: &[[Dual; 4]], axis_neuron: usize) -> Vec<Dual> {
+    let mut descriptor = Vec::with_capacity(b.len() * axis_neuron);
+    for row in b {
+        for column in &b[..axis_neuron] {
+            let mut value = Dual {
+                value: 0,
+                tangent: 0,
+            };
+            for a in 0..4 {
+                let product = tape.dmul(row[a], column[a]);
+                value = tape.dadd(value, product);
+            }
+            descriptor.push(value);
+        }
+    }
+    descriptor
 }
 
 /// Seeds are detached loss cotangents. Environment tangent is jac*(v_j-v_i).
@@ -337,20 +360,7 @@ pub fn frame_gradient_with_virial(
                 }
             }
         }
-        let mut descriptor = Vec::with_capacity(width * d.axis_neuron);
-        for m in 0..width {
-            for k in 0..d.axis_neuron {
-                let mut value = Dual {
-                    value: 0,
-                    tangent: 0,
-                };
-                for a in 0..4 {
-                    let product = tape.dmul(b[m][a], b[k][a]);
-                    value = tape.dadd(value, product);
-                }
-                descriptor.push(value);
-            }
-        }
+        let descriptor = descriptor(&mut tape, &b, d.axis_neuron);
         let atomic = fitting[kind].forward(&mut tape, &descriptor)[0];
         let offset = tape.dual_constant(model.atom_energy_bias[kind], 0.0);
         let energy = tape.dadd(atomic, offset);

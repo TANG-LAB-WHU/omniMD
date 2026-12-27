@@ -136,7 +136,10 @@ evaluates.
 converts them and records DeePMD's energy, forces and virial, against which
 `tests/dpa1.rs` compares. `tools/test_convert_dpa1.py` runs without
 DeePMD-kit, in CI too: two of the files DeePMD-kit wrote against their native
-models, and the refusals.
+models, and the refusals. `tests/dpa1_gradient.rs` compares the parameter
+gradient of a loss with DeePMD-kit's. That fixture was made by another script
+with the same arithmetic; `tools/make_dpa1_gradient_fixture.py`, which is to
+make it again, has not been run yet.
 
 This interchange converter does **not** consume `.pb`, `.pth`, checkpoint
 folders, or pickle. A separate [frozen-graph exporter](FROZEN.md) now supports

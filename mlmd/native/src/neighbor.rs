@@ -105,8 +105,26 @@ impl Geometry {
         center: usize,
         sel: &[usize],
     ) -> Result<Vec<Vec<Neighbor>>> {
-        let mut groups = self.collect(frame, types, center, sel.len(), None)?;
-        let slots: usize = sel.iter().sum();
+        let slots = sel.iter().sum();
+        let mut groups = self.nearest_neighbors(frame, types, center, sel.len(), slots)?;
+        for (group, &keep) in groups.iter_mut().zip(sel) {
+            group.truncate(keep);
+        }
+        Ok(groups)
+    }
+
+    /// The nearest `slots` neighbors of any type, per type and nearest first:
+    /// DeePMD-kit's list for a descriptor whose `sel` is one number for all
+    /// types.
+    pub fn nearest_neighbors(
+        &self,
+        frame: &Frame,
+        types: &[i32],
+        center: usize,
+        ntypes: usize,
+        slots: usize,
+    ) -> Result<Vec<Vec<Neighbor>>> {
+        let mut groups = self.collect(frame, types, center, ntypes, None)?;
         if groups.iter().map(Vec::len).sum::<usize>() > slots {
             // The `slots` nearest overall: merge the sorted groups by taking
             // the nearest remaining head `slots` times.
@@ -121,9 +139,6 @@ impl Geometry {
             for (group, count) in groups.iter_mut().zip(taken) {
                 group.truncate(count);
             }
-        }
-        for (group, &keep) in groups.iter_mut().zip(sel) {
-            group.truncate(keep);
         }
         Ok(groups)
     }

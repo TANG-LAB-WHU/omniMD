@@ -5,13 +5,15 @@
 //! - [`env_mat_stat`]: descriptor input statistics (`davg`, `dstd`), like
 //!   DeePMD's `EnvMatStatSe` for se_e2_a: sums over every neighbor slot of
 //!   every atom of a center type, empty slots included as zeros.
+//! - [`dpa1_env_mat_stat`]: the same for dpa1, whose slots are for neighbors
+//!   of any type and whose averages stay zero.
 //! - [`energy_bias`]: per-type energy shift from a minimum-norm least-squares
 //!   fit of frame energies to type counts (`compute_stats_from_redu`).
 //!
 //! Frames are processed on all cores; per-frame sums are merged in frame
 //! order, so results do not depend on the thread count.
 use crate::least_squares;
-use crate::neighbor::Geometry;
+use crate::neighbor::{Geometry, Neighbor};
 use crate::Normalization;
 use omnimd_ml_contract::{Error, Frame, Result};
 use serde::Serialize;
@@ -187,12 +189,6 @@ pub fn env_mat_stat(
     rcut_smth: f64,
     sel: &[usize],
 ) -> Result<Vec<Normalization>> {
-    check_cutoff(rcut)?;
-    if !(rcut_smth.is_finite() && 0.0 <= rcut_smth && rcut_smth < rcut) {
-        return Err(Error(format!(
-            "rcut_smth must be in [0, rcut), got {rcut_smth}"
-        )));
-    }
     let ntypes = type_map.len();
     if sel.len() != ntypes {
         return Err(Error(format!(
@@ -200,7 +196,65 @@ pub fn env_mat_stat(
             sel.len()
         )));
     }
-    let slots: usize = sel.iter().sum();
+    slot_stat(
+        frames,
+        type_map,
+        rcut,
+        rcut_smth,
+        sel.iter().sum(),
+        |geometry, frame, types, center| geometry.selected_neighbors(frame, types, center, sel),
+    )
+}
+
+/// Descriptor input statistics for dpa1, whose `sel` is one number: each atom
+/// contributes `sel` slots, filled by the nearest neighbors of any type, and
+/// the rest are zeros. The standard deviations are those about the averages,
+/// as in [`env_mat_stat`]. The averages themselves are not used and come back
+/// as zero, which is DeePMD-kit's `set_davg_zero`: with a mean an empty slot
+/// would count, and it has no type.
+pub fn dpa1_env_mat_stat(
+    frames: &[&Frame],
+    type_map: &[String],
+    rcut: f64,
+    rcut_smth: f64,
+    sel: usize,
+) -> Result<Vec<Normalization>> {
+    if sel == 0 {
+        return Err(Error("sel must be positive".into()));
+    }
+    let mut stats = slot_stat(
+        frames,
+        type_map,
+        rcut,
+        rcut_smth,
+        sel,
+        |geometry, frame, types, center| {
+            geometry.nearest_neighbors(frame, types, center, type_map.len(), sel)
+        },
+    )?;
+    for normalization in &mut stats {
+        normalization.mean = [0.0; 4];
+    }
+    Ok(stats)
+}
+
+/// The averages and standard deviations over `slots` slots per atom, of which
+/// `select` gives the filled ones.
+fn slot_stat(
+    frames: &[&Frame],
+    type_map: &[String],
+    rcut: f64,
+    rcut_smth: f64,
+    slots: usize,
+    select: impl Fn(&Geometry, &Frame, &[i32], usize) -> Result<Vec<Vec<Neighbor>>> + Sync,
+) -> Result<Vec<Normalization>> {
+    check_cutoff(rcut)?;
+    if !(rcut_smth.is_finite() && 0.0 <= rcut_smth && rcut_smth < rcut) {
+        return Err(Error(format!(
+            "rcut_smth must be in [0, rcut), got {rcut_smth}"
+        )));
+    }
+    let ntypes = type_map.len();
     let per_frame = map_frames(frames, |frame| {
         let types = type_ids(frame, type_map)?;
         let geometry = Geometry::new(frame, rcut)?;
@@ -210,7 +264,7 @@ pub fn env_mat_stat(
             let (radial, angular) = &mut moments[kind as usize];
             radial.number += slots as f64;
             angular.number += 3.0 * slots as f64;
-            for group in geometry.selected_neighbors(frame, &types, center, sel)? {
+            for group in select(&geometry, frame, &types, center)? {
                 for neighbor in &group {
                     let r = neighbor.distance;
                     let s = switch(r, rcut_smth, rcut) / r;

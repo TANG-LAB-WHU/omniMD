@@ -369,6 +369,26 @@ first layer with a residual hands its inputs on, the constant ones too: it
 gets a linear layer in front. The folded model exists in memory only, and its
 nets may have 2^28 numbers (2 GiB): the usual widths with 118 types fit.
 
+No trainer takes a dpa1 model yet. The library has two parts of one, as the
+references for it:
+
+- [`dpa1_frame_gradient`](src/dpa1_gradient.rs): the gradient of the
+  [full training](FULL_TRAINING.md) loss for the shared
+  parameters, energy, forces and the virial if asked. The nets on its tape are
+  the shared ones, not the folded ones; the predictions in the loss are those
+  of the evaluator, which folds, and both must have the same energy. The bias of the type embedding is a parameter
+  only with `use_tebd_bias`. It refuses a frame as the evaluator does, and it
+  is for small models: the tape of one central atom has at most two million
+  nodes. It equals DeePMD-kit 3.1.3 (PyTorch) within 1.2e-12 of the largest
+  entry of each parameter array, on 12 frames of four small untrained models;
+  the tests have 7 of the frames and three of the models.
+- [`stats::dpa1_env_mat_stat`](src/stats.rs): `normalization` from frames,
+  over `sel` slots per atom with the nearest neighbors of any type. An atom
+  with more neighbors than that does not fail here, as in DeePMD-kit. The
+  widths are those about the averages, and the averages are then dropped. **It
+  has not been compared with DeePMD-kit's own numbers yet**, only with the
+  definition written out in the tests.
+
 Forces use the analytic chain rule through the quintic switch, environment
 normalization, embeddings, descriptor contraction, and fitting networks.
 Embedding derivatives propagate forward from the scalar input; fitting

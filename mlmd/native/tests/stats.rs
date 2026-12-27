@@ -3,7 +3,7 @@
 //! also for the descriptors of a hybrid
 //! (`tools/make_hybrid_stats_fixture.py`).
 use omnimd_ml_contract::{Frame, Units};
-use omnimd_native::stats::{energy_bias, env_mat_stat, neighbor_stat};
+use omnimd_native::stats::{dpa1_env_mat_stat, energy_bias, env_mat_stat, neighbor_stat};
 use omnimd_native::training_data::Dataset;
 
 fn frame(species: &[&str], positions: &[[f64; 3]], cell: Option<[[f64; 3]; 3]>) -> Frame {
@@ -104,6 +104,116 @@ fn env_mat_stat_matches_the_dimer_closed_form() {
 
     assert!(env_mat_stat(&[&dimer], &types(&["O", "H"]), 4.0, 4.0, &[1, 1]).is_err());
     assert!(env_mat_stat(&[&dimer], &types(&["O", "H"]), 4.0, 1.0, &[1]).is_err());
+}
+
+/// The slots of dpa1 are for neighbors of any type: the two nearest of C are
+/// both H, which `env_mat_stat` could not take with `sel` 1 for H.
+#[test]
+fn the_slots_of_dpa1_are_for_any_type() {
+    let names = types(&["C", "H", "O"]);
+    let crowded = frame(
+        &["C", "H", "H", "O"],
+        &[[0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.5, 0.0], [0.0, 0.0, 2.0]],
+        None,
+    );
+    let s = |r: f64| {
+        let u = (r - 0.5) / 3.5;
+        (u.powi(3) * (-6.0 * u * u + 15.0 * u - 10.0) + 1.0) / r
+    };
+    // With two slots the O is not in the list; with five, two are empty.
+    for (sel, nearest) in [(2, vec![s(1.0), s(1.5)]), (5, vec![s(1.0), s(1.5), s(2.0)])] {
+        let stats = dpa1_env_mat_stat(&[&crowded], &names, 4.0, 0.5, sel).unwrap();
+        let slots = sel as f64;
+        let sum: f64 = nearest.iter().sum();
+        let squares: f64 = nearest.iter().map(|s| s * s).sum();
+        // The width is that about the average, which itself is not kept.
+        let radial = (squares / slots - (sum / slots).powi(2)).sqrt();
+        let angular = (squares / slots / 3.0 - (sum / slots / 3.0).powi(2)).sqrt();
+        assert_eq!(stats[0].mean, [0.0; 4]);
+        assert!((stats[0].std[0] - radial).abs() < 1e-15);
+        for a in 1..4 {
+            assert!((stats[0].std[a] - angular).abs() < 1e-15);
+        }
+    }
+    // A type with no atoms has DeePMD's default.
+    let water = frame(&["O", "H"], &[[0.0; 3], [1.0, 0.0, 0.0]], None);
+    let stats = dpa1_env_mat_stat(&[&water], &names, 4.0, 0.5, 5).unwrap();
+    assert_eq!(stats[0].std, [0.1; 4]);
+    assert!(dpa1_env_mat_stat(&[&water], &names, 4.0, 0.5, 0).is_err());
+    assert!(dpa1_env_mat_stat(&[&water], &names, 4.0, 4.0, 5).is_err());
+}
+
+/// Frames of several cells and compositions, against the definition written
+/// out: every image within reach, the nearest `sel` of them.
+#[test]
+fn the_statistics_of_dpa1_are_those_of_their_definition() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures");
+    let dataset = Dataset::load(root.join("stats-dataset.jsonl")).unwrap();
+    let names = &dataset.header.type_map;
+    let frames: Vec<&Frame> = dataset.frames.iter().map(|f| &f.frame).collect();
+    let (rcut, smooth) = (4.0, 0.5);
+    // Atoms of the dataset have up to 44 neighbors.
+    for sel in [18, 60] {
+        // Per central type: how many atoms, and the entries of their lists.
+        let mut atoms = vec![0usize; names.len()];
+        let mut entries = vec![Vec::<[f64; 4]>::new(); names.len()];
+        let (mut cut, mut full) = (0, 0);
+        for frame in &frames {
+            let shifts: Vec<[f64; 3]> = match frame.cell {
+                None => vec![[0.0; 3]],
+                Some(cell) => (0..343)
+                    .map(|k| [k / 49 - 3, k / 7 % 7 - 3, k % 7 - 3])
+                    .map(|n: [i32; 3]| {
+                        std::array::from_fn(|a| (0..3).map(|b| f64::from(n[b]) * cell[b][a]).sum())
+                    })
+                    .collect(),
+            };
+            for (i, center) in frame.positions.iter().enumerate() {
+                let kind = names.iter().position(|n| n == &frame.species[i]).unwrap();
+                let mut list: Vec<(f64, [f64; 3])> = Vec::new();
+                for other in &frame.positions {
+                    for shift in &shifts {
+                        let d: [f64; 3] = std::array::from_fn(|a| other[a] + shift[a] - center[a]);
+                        let r = d.iter().map(|x| x * x).sum::<f64>().sqrt();
+                        if r > 1e-9 && r < rcut {
+                            list.push((r, d));
+                        }
+                    }
+                }
+                list.sort_by(|a, b| a.0.total_cmp(&b.0));
+                if list.len() > sel {
+                    cut += 1;
+                } else {
+                    full += 1;
+                }
+                atoms[kind] += 1;
+                for (r, d) in list.into_iter().take(sel) {
+                    let u = ((r - smooth) / (rcut - smooth)).max(0.0);
+                    let s = (u.powi(3) * (-6.0 * u * u + 15.0 * u - 10.0) + 1.0) / r;
+                    entries[kind].push([s, s * d[0] / r, s * d[1] / r, s * d[2] / r]);
+                }
+            }
+        }
+        assert!(
+            full > 0 && (cut > 0) == (sel == 18),
+            "{cut} cut, {full} not"
+        );
+        let stats = dpa1_env_mat_stat(&frames, names, rcut, smooth, sel).unwrap();
+        for (t, normalization) in stats.iter().enumerate() {
+            let slots = (atoms[t] * sel) as f64;
+            let width = |values: &[f64], slots: f64| {
+                let mean = values.iter().sum::<f64>() / slots;
+                (values.iter().map(|x| x * x).sum::<f64>() / slots - mean * mean).sqrt()
+            };
+            let radial: Vec<f64> = entries[t].iter().map(|e| e[0]).collect();
+            let angular: Vec<f64> = entries[t].iter().flat_map(|e| e[1..].to_vec()).collect();
+            let expected = [width(&radial, slots), width(&angular, 3.0 * slots)];
+            assert_eq!(normalization.mean, [0.0; 4]);
+            for (a, std) in normalization.std.iter().enumerate() {
+                assert!((std - expected[a.min(1)]).abs() < 1e-12, "{t} {a}");
+            }
+        }
+    }
 }
 
 /// The six nearest images of the atom of a simple cubic crystal are at one
