@@ -5,7 +5,7 @@ repository and was never revised. Open defects and test gaps are not listed
 here: they are numbered in [ROADMAP](../ROADMAP.md#open-items). Items marked
 *provisional* were chosen by the coding assistant under the maintainer's
 instruction of 2026-12-21 to decide autonomously; the maintainer has not
-reviewed them and can reverse them.
+reviewed them and can reverse them. Brought up to date on 2026-12-27.
 
 ## Where things stand
 
@@ -16,8 +16,9 @@ reviewed them and can reverse them.
 | M2, GPU inference at 12,288 atoms | Done ahead of time (bench/results/SUMMARY.md). The comparison with DeePMD-kit was last timed on 2026-11-22; #43 to #52 were timed only against omniMD itself |
 | M3a, compression | Done: tables built when a model is loaded, no `compress` command |
 | M3, the HAP model | Met on different models than planned: the HAP pipeline's four se_e2_a models of iteration 4, which the pipeline marks as not production-qualified, instead of its October hybrid |
-| M4, LAMMPS and 1 ns of HAP | Not started; reshaped below |
-| M5 DPA-1, M6 v0.2 | Not started, not due |
+| M4, LAMMPS and 1 ns of HAP | Reshaped into P3 below, which started on 2026-12-27 and waits |
+| M5, DPA-1 | Begun ahead of its date as P4 below: models without attention layers, on the CPU so far |
+| M6, v0.2 | Not started, not due |
 
 Never started and never rescheduled, dropped here until a measurement asks
 for them: CUDA graphs, the nightly GPU runner (the only GPU is a desktop in
@@ -49,8 +50,21 @@ P4 below, without a date.
 
 ## Next units
 
-In order. Units 1 to 5 need no timing and run while the machine's CPU is
-busy; units 7 and 8 need a quiet machine.
+**Order from 2026-12-27** (the maintainer's decision of that day: the HAP
+pipeline pauses when the labels it is computing are done, and omniMD then has
+the machine; the order within omniMD is the assistant's, *provisional*):
+
+1. P3 goes on. It started on 2026-12-27 and stopped the same day, because its
+   first LAMMPS run slowed the labels by more than its rule allows; that run
+   stands at step 360,800 of 2,100,000.
+2. Units 8 and 7 below, when P3 is over: they need a quiet machine.
+3. The parts of P4 that need the GPU: evaluation, then training. Its parts
+   for the CPU go on beside the rest: conversion, evaluation and export are
+   merged (#74, #75), the parameter gradient and the input statistics follow
+   (#76). DPA-1 with attention layers is not begun; whether P4 needs it is
+   for the maintainer to decide.
+
+The numbered units, of which 7 and 8 are open:
 
 1. Delivered on 2026-12-21: export of native models to DeePMD-kit, checked in
    DeePMD-kit and LAMMPS ([CONVERSION.md](native/CONVERSION.md#back-to-deepmd-kit)).
@@ -102,6 +116,6 @@ busy; units 7 and 8 need a quiet machine.
 | --- | --- | --- |
 | P1 | Units 1 to 5 merged | Met 2026-12-23, #60 to #64 and #67 (planned for 2027-01-08) |
 | P2 (old M1) | Unit 6: run, missed by its rule; training accepted on the replays | Closed 2026-12-22 |
-| P3 (old M4) | An omniMD-trained HAP model, exported: 1 ns of NVT in LAMMPS and in the native engine give the same RDFs, energy distribution and bond alarms | 2027-02-05 |
-| P4 (old M5) | DPA-1: inference, then training, against DeePMD-kit | 2027-03-26, as before |
+| P3 (old M4) | An omniMD-trained HAP model, exported: 1 ns of NVT in LAMMPS and in the native engine give the same RDFs, energy distribution and bond alarms | 2027-02-05; started 2026-12-27 |
+| P4 (old M5) | DPA-1: inference, then training, against DeePMD-kit | 2027-03-26, as before; begun 2026-12-27 |
 | P5 (old M6) | v0.2 | 2027-04-30, as before |
