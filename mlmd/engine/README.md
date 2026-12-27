@@ -39,7 +39,8 @@ inference needs no DeepMD, Python, GPU or LibTorch installation.
 
 A second, independent GPU path runs native se_e2_a, se_e2_r and se_e3 models
 and hybrids of these descriptors of any
-network size entirely on the device (see [guide step 28](../GETTING_STARTED.md#28-run-se_e2_a-on-the-gpu-runtime-and-compute-dataset-statistics)).
+network size entirely on the device, but not dpa1 models, which run with
+`"device":"cpu"` only (see [guide step 28](../GETTING_STARTED.md#28-run-se_e2_a-on-the-gpu-runtime-and-compute-dataset-statistics)).
 Build the engine with it:
 
     cargo build --release --locked --manifest-path mlmd/Cargo.toml -p omnimd-mlmd --features native-gpu --bin omnimd-mlmd

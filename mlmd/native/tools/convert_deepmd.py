@@ -1,7 +1,8 @@
 """Strict DeepMD-kit 3.1.3 .dp/.yaml -> omnimd-native-se-e2-a v1 or, for an
 se_e2_r (se_r) descriptor, omnimd-native-se-e2-r v1, or, for an se_e3
 descriptor, omnimd-native-se-e3 v1, or, for a hybrid of such descriptors,
-omnimd-native-hybrid v1.
+omnimd-native-hybrid v1, or, for DPA-1 (dpa1) without attention layers,
+omnimd-native-dpa1 v1.
 
 Reads data only. Does not import DeepMD/TensorFlow, load pickle/checkpoints,
 execute model graphs, infer missing architecture, or install dependencies.
@@ -130,7 +131,8 @@ def precision(obj, where):
 
 
 def activation(value, where):
-    supported = {'none':'linear', 'linear':'linear', 'tanh':'tanh', 'sigmoid':'sigmoid', 'softplus':'softplus'}
+    # The type embedding of DPA-1 says 'Linear'; DeepMD does not look at the case.
+    supported = {'none':'linear', 'linear':'linear', 'Linear':'linear', 'tanh':'tanh', 'sigmoid':'sigmoid', 'softplus':'softplus'}
     need(value in supported, f'{where}: unsupported activation {value!r}')
     return supported[value]
 
@@ -204,7 +206,7 @@ def descriptor(d, types, geometry, where):
     hybrid: the native descriptor and the number of its components."""
     nt = len(types)
     need(isinstance(d, dict) and d.get('type') in ('se_e2_a', 'se_r', 'se_e2_r', 'se_e3'),
-         f'{where}: only se_e2_a, se_e2_r (se_r), se_e3 and hybrids of them are supported (no hybrid in a hybrid/type embedding/spin)')
+         f'{where}: only se_e2_a, se_e2_r (se_r), se_e3, hybrids of them and dpa1 on its own are supported (no hybrid or dpa1 in a hybrid, no spin)')
     # se_e2_r: the radial entry of the environment only, and no axis neurons.
     radial = d['type'] in ('se_r', 'se_e2_r')
     # se_e3: the direction entries only, one net per pair of neighbor types
@@ -279,6 +281,73 @@ def descriptor(d, types, geometry, where):
              'normalization':normalization,**one_side,'embedding':embedding}, features)
 
 
+def dpa1(d, types, geometry, where='descriptor'):
+    """DPA-1 without attention layers and with the type embeddings as inputs of the
+    embedding net: the native descriptor and the number of inputs of the one fitting net."""
+    nt = len(types)
+    schema(d,'Descriptor',2,'type rcut rcut_smth sel ntypes neuron axis_neuron tebd_dim tebd_input_mode set_davg_zero attn attn_layer attn_dotr attn_mask activation_function resnet_dt scaling_factor normalize temperature trainable_ln ln_eps smooth_type_embedding type_one_side concat_output_tebd use_econf_tebd use_tebd_bias type_map precision embeddings attention_layers env_mat type_embedding exclude_types env_protection @variables trainable spin',where,('embeddings_strip',))
+    need(geometry == 'dpmodel',
+         'dpa1 is converted with --geometry dpmodel only: its frozen TensorFlow graphs have not been checked')
+    need(d['attn_layer'] == 0 and type(d['attn_layer']) is int,
+         f'{where}: attn_layer {d["attn_layer"]!r}: attention layers are unsupported, only attn_layer 0')
+    need(d['tebd_input_mode'] == 'concat',
+         f'{where}: tebd_input_mode {d["tebd_input_mode"]!r} is unsupported, only "concat"')
+    need('embeddings_strip' not in d, f'{where}: embeddings_strip in "concat" mode')
+    need(d['use_econf_tebd'] is False, f'{where}: use_econf_tebd=true is unsupported')
+    need(d['attn_mask'] is False, f'{where}: attn_mask=true is unsupported')
+    precision(d,where)
+    need(d['type_map'] is None or d['type_map'] == types, f'{where}: type_map mismatch')
+    need(d['ntypes'] == nt, f'{where}: ntypes mismatch')
+    need(d['exclude_types'] == [] and d['spin'] is None and d['env_protection'] == 0,
+         f'{where}: exclusions, spin, and environment protection are unsupported')
+    # Without attention layers and with "concat", nothing reads the other options.
+    for k in ('resnet_dt','trainable','set_davg_zero','type_one_side','concat_output_tebd','use_tebd_bias'):
+        boolean(d[k], f'{where}.{k}')
+    rc, rs = number(d['rcut'],f'{where}.rcut'), number(d['rcut_smth'],f'{where}.rcut_smth')
+    need(0 <= rs < rc and math.isfinite(rc*rc), f'{where}: invalid cutoff/smoothing radii')
+    env = fields(d['env_mat'],'rcut rcut_smth protection use_exp_switch',f'{where}.env_mat')
+    need(env == {'rcut':rc,'rcut_smth':rs,'protection':0.0,'use_exp_switch':False},
+         f'{where}: unsupported or inconsistent environment matrix (including exponential switch)')
+    # One list of the nearest neighbors of any type: only the sum of `sel` counts.
+    need(isinstance(d['sel'],list) and d['sel'],f'{where}: sel must be a list')
+    slots = sum(integer(x,f'{where}.sel') for x in d['sel'])
+    need(0 < slots <= 65536,f'{where}: sum(sel) outside native capacity range')
+    neurons = widths(d['neuron'],f'{where}: embedding neurons')
+    axis = integer(d['axis_neuron'],f'{where}.axis_neuron',1)
+    need(axis <= neurons[-1], f'{where}: axis_neuron exceeds embedding width')
+    dv = fields(d['@variables'],'davg dstd',f'{where}.variables')
+    # The flag set_davg_zero is no proof: the stored means are what DeePMD-kit uses.
+    need(array(dv['davg'],[nt,slots,4],f'{where}.davg') == [[[0.0]*4]*slots]*nt,
+         f'{where}: a mean of the environment other than zero is unsupported (set_davg_zero): the empty slots would have a type')
+    std = array(dv['dstd'],[nt,slots,4],f'{where}.dstd')
+    for i, rows in enumerate(std):
+        need(all(row == rows[0] for row in rows),
+             f'{where}: type {i}: nonuniform per-slot normalization is unsupported')
+        need(all(s>0 for s in rows[0]) and rows[0][1] == rows[0][2] == rows[0][3],
+             f'{where}: type {i}: angular normalization must be isotropic')
+    a = d['attention_layers']
+    schema(a,'NeighborGatedAttention',1,'layer_num nnei embed_dim hidden_dim dotr do_mask scaling_factor normalize temperature trainable_ln ln_eps precision attention_layers',f'{where}.attention_layers')
+    need(a['layer_num'] == 0 and a['attention_layers'] == [], f'{where}: attention layers are unsupported')
+    tebd = integer(d['tebd_dim'],f'{where}.tebd_dim',1)
+    t = d['type_embedding']
+    schema(t,'TypeEmbedNet',2,'ntypes neuron resnet_dt precision activation_function trainable padding use_econf_tebd use_tebd_bias type_map embedding',f'{where}.type_embedding')
+    precision(t,f'{where}.type_embedding')
+    need(t['ntypes'] == nt and t['neuron'] == [tebd] and t['use_econf_tebd'] is False
+         and t['use_tebd_bias'] is d['use_tebd_bias'] and (t['type_map'] is None or t['type_map'] == types)
+         and activation(t['activation_function'],f'{where}.type_embedding') == 'linear',
+         f'{where}.type_embedding: conflicts with the descriptor')
+    types_net = network(t['embedding'],'embedding',nt,[tebd],t['activation_function'],f'{where}.type_embedding')
+    need(t['embedding']['bias'] is d['use_tebd_bias'] and t['embedding']['layers'][0]['bias'] is d['use_tebd_bias']
+         and types_net['layers'][0]['timestep'] is None, f'{where}.type_embedding: conflicts with use_tebd_bias, or has a timestep')
+    # Inputs: the radial entry, the neighbor's type and, two-sided, the central type.
+    embedding, = collection(d['embeddings'],0,nt,'embedding',1+tebd*(1 if d['type_one_side'] else 2),neurons,d['activation_function'],f'{where}.embedding')
+    return ({'kind':'dpa1','attn_layer':0,'tebd_input_mode':'concat','rcut':rc,'rcut_smth':rs,'sel':[slots],
+             'axis_neuron':axis,'normalization':[{'mean':[0.0]*4,'std':rows[0]} for rows in std],
+             'type_one_side':d['type_one_side'],'concat_output_tebd':d['concat_output_tebd'],
+             'use_tebd_bias':d['use_tebd_bias'],'type_embedding':types_net,'embedding':embedding},
+            neurons[-1]*axis + (tebd if d['concat_output_tebd'] else 0))
+
+
 def hybrid(d, types, geometry):
     """A hybrid: the descriptors of its list, each with cutoffs, slots, normalization
     and nets of its own. DeePMD-kit makes one neighbor list for all of them, with the
@@ -325,6 +394,8 @@ def convert(data, geometry):
     need(isinstance(d, dict), 'descriptor: expected object')
     if d.get('type') == 'hybrid':
         native, features = hybrid(d, types, geometry)
+    elif d.get('type') == 'dpa1':
+        native, features = dpa1(d, types, geometry)
     else:
         native, features = descriptor(d, types, geometry, 'descriptor')
     f = m['fitting']
@@ -336,8 +407,11 @@ def convert(data, geometry):
     need(f['type_map'] is None or f['type_map'] == types,'fitting type_map mismatch')
     for k in ('numb_fparam','numb_aparam','dim_case_embd'):
         need(type(f[k]) is int and f[k] == 0, f'{k} is unsupported')
-    for k in ('mixed_types','tot_ener_zero','use_aparam_as_mask'):
+    for k in ('tot_ener_zero','use_aparam_as_mask'):
         need(f[k] is False, f'{k}=true is unsupported')
+    # One fitting net for all types goes with a descriptor that has the types in it.
+    mixed = native['kind'] == 'dpa1'
+    need(f['mixed_types'] is mixed, f'mixed_types={f["mixed_types"]!r} is unsupported with a {native["kind"]} descriptor')
     need(f['default_fparam'] is None and f['spin'] is None and f['exclude_types'] == [],
          'fitting defaults/spin/exclusions are unsupported')
     need(f['atom_ener'] is None or f['atom_ener'] == [] or f['atom_ener'] == [None]*nt, 'atom_ener vacuum subtraction is unsupported')
@@ -345,11 +419,11 @@ def convert(data, geometry):
     for k,v in fv.items():
         if k != 'bias_atom_e': need(v is None, f'{k} must be null')
     bias = array(fv['bias_atom_e'],[nt,1],'bias_atom_e')
-    fitting = collection(f['nets'],1,nt,'fitting',features,widths(f['neuron'],'fitting neurons'),f['activation_function'],'fitting networks')
+    fitting = collection(f['nets'],0 if mixed else 1,nt,'fitting',features,widths(f['neuron'],'fitting neurons'),f['activation_function'],'fitting networks')
     result = {'format':'omnimd-native-' + native['kind'].replace('_','-'),
               'version':1,'precision':'float64','units':'EvAngstrom',
               'type_map':types,'descriptor':native,
-              'fitting':fitting,'atom_energy_bias':[bias[i][0]+offset[i][0] for i in range(nt)]}
+              'fitting':fitting[0] if mixed else fitting,'atom_energy_bias':[bias[i][0]+offset[i][0] for i in range(nt)]}
     # Validate the entire result is JSON-finite before exposing any output file.
     json.dumps(result,allow_nan=False)
     return result

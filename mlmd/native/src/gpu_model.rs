@@ -3512,6 +3512,9 @@ impl<P: Scalar> GpuPotential<P> {
             return Err(Error("a committee needs at least one model".into()));
         };
         let mut metadata = first.validate()?;
+        for model in models {
+            model.refuse_dpa1("the GPU potential")?;
+        }
         // Once here, so that no evaluation validates the type map again.
         let type_keys = metadata.type_keys()?;
         let d = &first.descriptor;

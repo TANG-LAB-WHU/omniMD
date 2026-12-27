@@ -1929,6 +1929,7 @@ impl<P: Scalar> Part<P> {
 impl<P: Scalar> GpuTrainer<P> {
     pub fn new(model: &Model, device: Arc<Device>) -> Result<Self> {
         let metadata = model.validate()?;
+        model.refuse_dpa1("the GPU trainer")?;
         let d = &model.descriptor;
         // The parameters: the embedding nets of every descriptor in the
         // order of the descriptors, then the fitting nets.

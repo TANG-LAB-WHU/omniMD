@@ -1511,6 +1511,11 @@ A hybrid model, with several of these descriptors side by side (DeePMD-kit's
 `hybrid`; [format](native/README.md#model-format-v1)), is evaluated by the
 same commands as well, with tables for every descriptor if asked. The
 trainer trains a hybrid of any of the three descriptors.
+A DPA-1 model without attention layers (DeePMD-kit's `dpa1` with `attn_layer`
+0; [format](native/README.md#dpa-1-without-attention-layers)) is not evaluated
+by this runtime yet, only on the CPU (`"device":"cpu"`), which refuses a frame
+in which an atom has more neighbors than `sel`; DeePMD-kit leaves out the
+farthest there without a message.
 
 Requirements: an NVIDIA GPU with a current driver, and the CUDA 12 runtime
 libraries for NVRTC and cuBLAS on the library path (`%CUDA_PATH%\bin` on Windows,

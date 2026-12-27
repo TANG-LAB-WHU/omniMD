@@ -39,7 +39,9 @@ described in [Back to DeePMD-kit](#back-to-deepmd-kit).
   `se_e2_r` descriptor (serialized as `se_r`; see below), with a single
   `se_e3` descriptor (see below) or with a `hybrid` of such descriptors
   (Descriptor version 1; see below); explicit float64 arrays; scalar,
-  species-specific energy fitting; ordered chemical type maps.
+  species-specific energy fitting; ordered chemical type maps. Or a `dpa1`
+  descriptor without attention layers, which has one fitting net for all types
+  (see below).
 - One-sided or two-sided embeddings. For two-sided collections, DeepMD's flat
   index is `central + ntypes*neighbor`; the importer reorders this into native
   `[central][neighbor]`. A one-sided collection (`type_one_side`: one net per
@@ -52,9 +54,11 @@ described in [Back to DeePMD-kit](#back-to-deepmd-kit).
   appears in training metadata.
 - `fitting.bias_atom_e` and `model.out_bias` are added exactly once. `out_std`
   must be all ones because v3.1.3 dpmodel and TensorFlow interpret it differently.
-- No nonempty exclusions, spin, type embedding, attention, compression,
-  frame/atomic/case parameters, mixed/shared fitting, total-energy-zero
-  transform, or meaningful `atom_ener` vacuum subtraction. Unknown fields,
+- No nonempty exclusions, spin, attention layers, compression,
+  frame/atomic/case parameters, total-energy-zero
+  transform, or meaningful `atom_ener` vacuum subtraction. A type embedding
+  and a fitting net shared by the types (`mixed_types`) with `dpa1` only.
+  Unknown fields,
   classes, schema versions, malformed shapes, unsupported activations, and
   nonfinite parameter values fail. Known training-only metadata such as
   `rcond`, `preset_out_bias`, layer names, and trainability do not replace stored
@@ -113,6 +117,24 @@ list and in every descriptor, and the script checks that this is a case
 where the descriptors of a hybrid do not have the neighbors they would
 select alone (for 16, 22 and 18 of the 27 atoms).
 
+A `dpa1` descriptor (Descriptor version 2, also `se_atten` in an input file)
+becomes a native `omnimd-native-dpa1` model with the shared nets as DeePMD-kit
+stores them ([format](README.md#dpa-1-without-attention-layers)). It must have
+`attn_layer` 0, `tebd_input_mode` `"concat"`, and no `use_econf_tebd`. What
+the options of the attention layers say does not matter then, except
+`attn_mask`, which is refused. The stored means must all be zero; the flag
+`set_davg_zero` is not taken as proof of it. Only the sum of `sel` counts: it is
+the number of slots for neighbors of any type. It is converted with
+`--geometry dpmodel` only. **DeePMD-kit evaluates an atom with more neighbors
+than that with the nearest ones and gives no message; the native CPU evaluator
+refuses the frame.** So a converted model can fail on a frame that DeePMD-kit
+evaluates. `export_deepmd.py` does not write dpa1 models yet.
+`tools/make_dpa1_fixture.py` builds four such models in the DeePMD-kit image,
+converts them and records DeePMD's energy, forces and virial, against which
+`tests/dpa1.rs` compares. `tools/test_convert_dpa1.py` runs without
+DeePMD-kit, in CI too: one of the files DeePMD-kit wrote against its native
+model, and the refusals.
+
 This interchange converter does **not** consume `.pb`, `.pth`, checkpoint
 folders, or pickle. A separate [frozen-graph exporter](FROZEN.md) now supports
 two audited exact graph profiles, including the public `deeppot.pb` fixture
@@ -154,7 +176,7 @@ keep it: `omnimd-native-stat DATASET.jsonl --rcut RCUT` prints it as
 DeePMD-kit file states. Without it `dp --pt compress` asks for the training
 data (`-t input.json`).
 
-What the import accepts can go back: `se_e2_a` with a net per pair of types or
+What the import accepts can go back, except dpa1: `se_e2_a` with a net per pair of types or
 per neighbor type, `se_e2_r`, `se_e3` and hybrids of them, with their radii,
 `sel`, widths, activations, timesteps, statistics, type map and energy bias, all
 in float64. Exclusions, spin and parameters do not exist in a native model.
@@ -248,7 +270,8 @@ backends keep different neighbors, and omniMD follows the `.pth`.
 ### Checks
 
 `tools/test_export_deepmd.py` runs without DeePMD-kit, in CI too: every native
-model of `fixtures/` that DeePMD-kit can express (all but `synthetic-v1.json`)
+model of `fixtures/` that DeePMD-kit can express (all but `synthetic-v1.json`
+and the dpa1 models, which the export does not have yet)
 out and back bit for bit, a small hybrid that DeePMD-kit's PyTorch backend
 wrote (`fixtures/deepmd-3.1.3-interchange.yaml`, from
 `tools/make_interchange_fixture.py`) in and out against the file itself, both

@@ -1,9 +1,10 @@
 use omnimd_ml_contract::{Error, ModelMetadata, Result, Units};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Model {
+    #[serde(serialize_with = "write_format", deserialize_with = "read_format")]
     pub format: String,
     pub version: u32,
     pub precision: String,
@@ -14,18 +15,46 @@ pub struct Model {
     pub atom_energy_bias: Vec<f64>,
 }
 
+/// The file of a dpa1 model has shared nets, which a [`Model`] does not: read
+/// as one, or written from one, it would be another file of the same name.
+const DPA1_FILE: &str =
+    "the file of a dpa1 model is a Dpa1Model; NativePotential::from_json reads it";
+
+fn write_format<S: Serializer>(
+    format: &str,
+    serializer: S,
+) -> std::result::Result<S::Ok, S::Error> {
+    match format == DPA1_FORMAT {
+        true => Err(serde::ser::Error::custom(DPA1_FILE)),
+        false => serializer.serialize_str(format),
+    }
+}
+
+fn read_format<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> std::result::Result<String, D::Error> {
+    let format = String::deserialize(deserializer)?;
+    match format == DPA1_FORMAT {
+        true => Err(serde::de::Error::custom(DPA1_FILE)),
+        false => Ok(format),
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Descriptor {
     /// `se_e2_a`, `se_e2_r` or `se_e3`, with the `format` of the model that
     /// goes with it (see [`DescriptorKind`]), or `hybrid` ([`HYBRID_KIND`]):
-    /// the descriptors of `list` one after the other.
+    /// the descriptors of `list` one after the other. Or `dpa1`
+    /// ([`DPA1_KIND`]), in memory only.
     pub kind: String,
     /// hybrid: the neighbor list that every descriptor of `list` reads has
     /// the largest cutoff of them and, of every type, the most slots
     /// (`rcut_smth` is the smallest of theirs; nothing reads it).
     pub rcut: f64,
     pub rcut_smth: f64,
+    /// Neighbor slots of every type. dpa1: one number, the slots for
+    /// neighbors of any type.
     pub sel: Vec<usize>,
     /// se_e2_a: the first so many embedding outputs are the axis neurons.
     /// se_e2_r and se_e3 have none: zero, or left out.
@@ -70,12 +99,20 @@ pub const HYBRID_FORMAT: &str = "omnimd-native-hybrid";
 /// The most descriptors a hybrid can have.
 pub const MAX_HYBRID_PARTS: usize = 16;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Normalization {
     pub mean: [f64; 4],
     pub std: [f64; 4],
 }
+
+/// `descriptor.kind` of DeePMD-kit's DPA-1 without attention layers, folded
+/// as [`crate::dpa1`] says: the arithmetic of se_e2_a with a net per pair of
+/// types, but one neighbor list for all types. `sel` has one entry, the slots
+/// for neighbors of any type, by which the sum over the neighbors is divided.
+pub const DPA1_KIND: &str = "dpa1";
+/// The `format` of a native DPA-1 model.
+pub const DPA1_FORMAT: &str = "omnimd-native-dpa1";
 
 /// The descriptors a native model can have. The first two take the
 /// environment of an atom through one embedding net per pair of central and
@@ -124,7 +161,7 @@ impl DescriptorKind {
 
 impl Descriptor {
     /// The descriptor `kind` names, if the format has it. A hybrid is none
-    /// of them: see [`Self::parts`].
+    /// of them (see [`Self::parts`]), nor is dpa1 ([`Self::is_dpa1`]).
     pub fn descriptor_kind(&self) -> Option<DescriptorKind> {
         DescriptorKind::ALL
             .into_iter()
@@ -134,6 +171,11 @@ impl Descriptor {
     /// Whether this is a hybrid: the descriptors of `list` together.
     pub fn is_hybrid(&self) -> bool {
         self.kind == HYBRID_KIND
+    }
+
+    /// Whether this is a folded dpa1 descriptor ([`DPA1_KIND`]).
+    pub fn is_dpa1(&self) -> bool {
+        self.kind == DPA1_KIND
     }
 
     /// The descriptors whose components make up this one, in their order:
@@ -166,6 +208,7 @@ impl Descriptor {
         match self.descriptor_kind() {
             Some(DescriptorKind::SeE2A) => self.width() * self.axis_neuron,
             Some(DescriptorKind::SeE2R | DescriptorKind::SeE3) => self.width(),
+            None if self.is_dpa1() => self.width() * self.axis_neuron,
             None => self.list.iter().map(Descriptor::features).sum(),
         }
     }
@@ -219,7 +262,7 @@ fn finite(mut values: impl Iterator<Item = f64>) -> bool {
 
 impl Model {
     /// The descriptor of a validated model that has one; none for a hybrid,
-    /// which has several ([`Descriptor::parts`]).
+    /// which has several ([`Descriptor::parts`]), and for dpa1.
     pub fn descriptor_kind(&self) -> Option<DescriptorKind> {
         self.descriptor.descriptor_kind()
     }
@@ -236,12 +279,24 @@ impl Model {
         )
     }
 
+    /// The way of the parts of the crate that have no dpa1 descriptor yet to
+    /// say so. `what` names the part.
+    pub fn refuse_dpa1(&self, what: &str) -> Result<()> {
+        require(
+            !self.descriptor.is_dpa1(),
+            format!(
+                "{what} has no dpa1 descriptor yet: only the CPU evaluator (device \"cpu\") does"
+            ),
+        )
+    }
+
     pub fn validate(&self) -> Result<ModelMetadata> {
         let formats = DescriptorKind::ALL.map(DescriptorKind::format);
         require(
-            (formats.contains(&self.format.as_str()) || self.format == HYBRID_FORMAT)
+            (formats.contains(&self.format.as_str())
+                || [HYBRID_FORMAT, DPA1_FORMAT].contains(&self.format.as_str()))
                 && self.version == 1,
-            "unsupported native format/version (expected omnimd-native-se-e2-a, omnimd-native-se-e2-r, omnimd-native-se-e3 or omnimd-native-hybrid, v1)",
+            "unsupported native format/version (expected omnimd-native-se-e2-a, omnimd-native-se-e2-r, omnimd-native-se-e3, omnimd-native-dpa1 or omnimd-native-hybrid, v1)",
         )?;
         require(
             self.precision == "float64",
@@ -252,9 +307,10 @@ impl Model {
         let kind = d
             .descriptor_kind()
             .filter(|kind| kind.format() == self.format);
-        if kind.is_none() && !(d.is_hybrid() && self.format == HYBRID_FORMAT) {
+        let dpa1 = d.is_dpa1() && self.format == DPA1_FORMAT;
+        if kind.is_none() && !dpa1 && !(d.is_hybrid() && self.format == HYBRID_FORMAT) {
             return Err(Error(format!(
-                "unsupported descriptor {:?} for native format {}: omnimd-native-se-e2-a has se_e2_a, omnimd-native-se-e2-r has se_e2_r, omnimd-native-se-e3 has se_e3, omnimd-native-hybrid has hybrid",
+                "unsupported descriptor {:?} for native format {}: omnimd-native-se-e2-a has se_e2_a, omnimd-native-se-e2-r has se_e2_r, omnimd-native-se-e3 has se_e3, omnimd-native-dpa1 has dpa1, omnimd-native-hybrid has hybrid",
                 d.kind, self.format
             )));
         }
@@ -265,6 +321,7 @@ impl Model {
                 Some(DescriptorKind::SeE2A) => "native-se-e2-a-v1".into(),
                 Some(DescriptorKind::SeE2R) => "native-se-e2-r-v1".into(),
                 Some(DescriptorKind::SeE3) => "native-se-e3-v1".into(),
+                None if dpa1 => "native-dpa1-v1".into(),
                 None => "native-hybrid-v1".into(),
             },
             precision: self.precision.clone(),
@@ -273,7 +330,8 @@ impl Model {
         metadata.validate()?;
         let n = self.type_map.len();
         require(n <= 256, "native v1 supports at most 256 types")?;
-        let input = match kind {
+        // The arithmetic of dpa1 is that of se_e2_a.
+        let input = match kind.or(dpa1.then_some(DescriptorKind::SeE2A)) {
             Some(kind) => {
                 require(
                     d.list.is_empty(),
@@ -309,8 +367,9 @@ impl Model {
 }
 
 impl Descriptor {
-    /// Checks an se_e2_a, se_e2_r or se_e3 descriptor for `n` types and
-    /// returns the number of its components. `context` goes before every
+    /// Checks an se_e2_a, se_e2_r or se_e3 descriptor for `n` types, or dpa1
+    /// as an se_e2_a one with its own `sel` and zero means, and returns the
+    /// number of its components. `context` goes before every
     /// message: nothing for the descriptor of a model, the place in the list
     /// for a descriptor of a hybrid.
     fn validate_part(&self, kind: DescriptorKind, n: usize, context: &str) -> Result<usize> {
@@ -322,10 +381,16 @@ impl Descriptor {
                 && (d.rcut * d.rcut).is_finite(),
             format!("{context}invalid smoothing/cutoff radii"),
         )?;
-        require(
-            d.sel.len() == n,
-            format!("{context}sel must have one entry per ordered type"),
-        )?;
+        match d.is_dpa1() {
+            true => require(
+                d.sel.len() == 1,
+                "dpa1: sel must have one entry, the slots for neighbors of any type",
+            )?,
+            false => require(
+                d.sel.len() == n,
+                format!("{context}sel must have one entry per ordered type"),
+            )?,
+        }
         let slots = d
             .sel
             .iter()
@@ -357,6 +422,10 @@ impl Descriptor {
             require(
                 kind != DescriptorKind::SeE3 || (norm.mean[0] == 0.0 && norm.std[0] == 1.0),
                 format!("{context}normalization[{i}]: se_e3 has direction entries only; the radial mean must be zero and the radial width one"),
+            )?;
+            require(
+                !d.is_dpa1() || norm.mean[0] == 0.0,
+                format!("normalization[{i}]: the means of dpa1 must be zero (set_davg_zero): an empty slot has no type"),
             )?;
         }
         require(
@@ -482,7 +551,9 @@ impl Network {
         self.layers.last().unwrap().bias.len()
     }
 
-    fn validate(&self, mut input: usize, context: &str) -> Result<usize> {
+    /// Checks a net with `input` inputs and returns the number of its
+    /// outputs. `context` goes before every message.
+    pub(crate) fn validate(&self, mut input: usize, context: &str) -> Result<usize> {
         require(
             !self.layers.is_empty() && self.layers.len() <= 128,
             format!("{context}: layer count must be in 1..=128"),

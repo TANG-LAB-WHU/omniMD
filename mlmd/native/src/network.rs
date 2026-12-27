@@ -67,7 +67,8 @@ impl Activation {
 }
 
 impl Layer {
-    fn forward(&self, input: &[f64]) -> Result<(Vec<f64>, Vec<f64>)> {
+    /// The outputs and the slopes of the activated branch.
+    pub(crate) fn forward(&self, input: &[f64]) -> Result<(Vec<f64>, Vec<f64>)> {
         check(input)?;
         let mut y = self.bias.clone();
         for (i, x) in input.iter().enumerate() {

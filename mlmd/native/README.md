@@ -14,11 +14,12 @@ This is a progressively implemented subset, not all DeepMD functionality:
 | Native-v1 se_e2_r (radial descriptor) inference, E/F/virial | Implemented | On the [GPU runtime](../gpu/README.md) (`gpu` feature), whose [trainer](GPU_TRAINING.md) also trains it; the CUDA subset and the bounded trainers refuse it |
 | Native-v1 se_e3 (three-body descriptor) inference, E/F/virial | Implemented | On the [GPU runtime](../gpu/README.md) (`gpu` feature), with [tables for its embedding nets](#embedding-tables) if asked, whose [trainer](GPU_TRAINING.md) also trains it; the CUDA subset and the bounded trainers refuse it |
 | Native-v1 hybrid (several of these descriptors in one model) inference, E/F/virial | Implemented | On the [GPU runtime](../gpu/README.md) (`gpu` feature), with [tables](#embedding-tables) for every descriptor if asked; its [trainer](GPU_TRAINING.md) trains a hybrid of any of the three descriptors; the CUDA subset and the bounded trainers refuse it |
+| Native-v1 dpa1 (DeePMD-kit's DPA-1 with `attn_layer` 0, one embedding net and one fitting net that are told the types) inference, E/F/virial | Implemented; it refuses a frame in which an atom has more neighbors than `sel`, where [DeePMD-kit drops the farthest without a message](#dpa-1-without-attention-layers) | Not yet: the GPU runtime, the CUDA subset and all trainers refuse it |
 | tanh/linear, explicit residuals and timesteps | Implemented | Implemented |
 | sigmoid/softplus inference | Implemented | Rejected |
 | Final-readout E/F fitting | Implemented, bounded | Implemented: GPU features, CPU QR/assessment |
 | Full supported tanh-network E/F + optional virial training and Adam restart | Implemented, bounded | [Bounded GPU gradients/Adam; optional GPU loss](DEVICE_LOSS_TRAINING.md) |
-| Arbitrary DeepMD models, attention/spin/type embedding, compression | Not implemented | Not implemented (the GPU runtime has embedding tables) |
+| Arbitrary DeepMD models, attention layers, spin, other type embeddings, compression | Not implemented | Not implemented (the GPU runtime has embedding tables) |
 
 Conversion supports a pinned DeepMD 3.1.3 interchange subset and two audited
 frozen graph profiles. Unsupported formats/architectures fail explicitly.
@@ -215,6 +216,10 @@ Every native model object rejects unknown fields.
 | `fitting` | One network per central type; final output is a scalar |
 | `atom_energy_bias` | One finite additive energy offset per central type |
 
+The formats above have the nets of every type or pair of types. A DPA-1 model
+has shared nets and a layout of its own,
+[`omnimd-native-dpa1`](#dpa-1-without-attention-layers).
+
 Normalization requires zero angular means, equal positive angular standard
 deviations, and a positive radial standard deviation. All embedding networks
 start with a scalar input and share one output width. Fitting input width is
@@ -313,6 +318,55 @@ from the result. The CPU reference does not select at all: it refuses a
 frame in which the list, or a descriptor within its own cutoff, has more
 neighbors of a type than slots. The GPU runtime selects as described and
 reports it.
+
+### DPA-1 without attention layers
+
+A dpa1 model (DeePMD-kit's `dpa1`, also `se_atten`, with `attn_layer` 0,
+`tebd_input_mode` `"concat"` and `set_davg_zero`) has one embedding net and one
+fitting net for all types. A third net, the type embedding, makes a vector `T`
+of each type, and the other two get it as input. With `s`, `R` and `B` as for
+se_e2_a:
+
+```text
+T_t = type_embedding(one_hot(t))
+G = embedding(R[0], T_neighbor, T_center)      type_one_side: (R[0], T_neighbor)
+B = G^T R / sel
+D[m,k] = sum_a B[m,a] B[k,a],  k < axis_neuron
+E = sum_i (fitting(flatten_m_then_k(D_i), T_i) + atom_energy_bias[type_i])
+                                               concat_output_tebd false: without T_i
+```
+
+`sel` is one number: slots for neighbors of any type. **The CPU evaluator, the
+only one that has this descriptor yet, refuses a frame in which an atom has
+more neighbors within `rcut` than that. DeePMD-kit evaluates such a frame with
+the nearest `sel` neighbors and does not say that it left others out.** The
+means are zero, so an empty slot adds nothing, but the denominator counts it.
+
+The file, `"format": "omnimd-native-dpa1"`, version 1, has `precision`,
+`units`, `type_map` and `atom_energy_bias` as above, `fitting` as one network,
+and a `descriptor` with these fields. None may be left out, and an unknown one
+is refused:
+
+| Field | Required meaning |
+| --- | --- |
+| `kind` | `"dpa1"` |
+| `attn_layer` | `0`: this version has no attention layers and refuses any other number |
+| `tebd_input_mode` | `"concat"` |
+| `rcut_smth`, `rcut`, `axis_neuron` | As for se_e2_a |
+| `sel` | A list of one number, the slots for neighbors of any type |
+| `normalization` | One `{mean, std}` per central type, as for se_e2_a; every mean is zero |
+| `type_one_side` | True: the embedding net gets the type of the neighbor only |
+| `concat_output_tebd` | True: the fitting net gets the type of the center |
+| `use_tebd_bias` | Whether the type embedding has a bias; if not, `bias` is zero |
+| `type_embedding` | A network of one linear layer; its inputs are the types |
+| `embedding` | The one embedding network |
+
+With the parameters fixed, `T` is a constant of the type, and it can go into
+the biases of the first layers. [`Dpa1Model::folded`](src/dpa1.rs) makes that
+model, with an embedding net of `s` alone for every pair of types and a
+fitting net for every type, and the CPU evaluator evaluates it like se_e2_a. A
+first layer with a residual hands its inputs on, the constant ones too: it
+gets a linear layer in front. The folded model exists in memory only.
 
 Forces use the analytic chain rule through the quintic switch, environment
 normalization, embeddings, descriptor contraction, and fitting networks.
@@ -525,7 +579,8 @@ E/F/virial errors of 4.44e-16 / 5.03e-17 / 3.47e-17. This establishes numerical
 compatibility for that fixture, not pretrained-model physical accuracy.
 Native training modes are documented below. This crate has no MD integrator;
 MD is provided by the shared engine. Compression tables on the CPU (the GPU
-runtime has them), attention, spin, type embedding, exclusions,
+runtime has them), attention layers, spin, type embeddings other than those of
+[dpa1](#dpa-1-without-attention-layers), exclusions,
 frame/atomic parameters, environment protection and vacuum subtraction are not
 implemented. Such architectures
 must not be relabeled as this format; unknown fields and unsupported enums fail.

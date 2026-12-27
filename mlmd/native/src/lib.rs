@@ -1,10 +1,12 @@
 //! CPU float64 inference for the explicitly versioned native se_e2_a,
-//! se_e2_r and se_e3 subsets and for hybrids of them.
+//! se_e2_r and se_e3 subsets, for hybrids of them and for DPA-1 without
+//! attention layers.
 #[cfg(any(test, feature = "gpu"))]
 mod adaptive_table;
 mod autodiff;
 #[cfg(feature = "cuda")]
 pub mod cuda;
+pub mod dpa1;
 #[cfg(feature = "cuda")]
 mod fixed_geometry;
 pub mod full_gradient;
@@ -28,7 +30,7 @@ pub mod training_data;
 
 pub use model::{
     Activation, Descriptor, DescriptorKind, Layer, Model, Network, Normalization, Residual,
-    HYBRID_FORMAT, HYBRID_KIND, MAX_HYBRID_PARTS,
+    DPA1_FORMAT, DPA1_KIND, HYBRID_FORMAT, HYBRID_KIND, MAX_HYBRID_PARTS,
 };
 use neighbor::Neighbor;
 /// The rule by which device tests skip, for the engine's.
@@ -46,10 +48,15 @@ pub struct NativePotential {
 }
 
 impl NativePotential {
+    /// Reads the file of any native model. That of a dpa1 model has shared
+    /// nets; the potential has them folded ([`dpa1::Dpa1Model::folded`]).
     pub fn from_json(json: &str) -> Result<Self> {
-        let model: Model =
-            serde_json::from_str(json).map_err(|e| Error(format!("native model JSON: {e}")))?;
-        Self::new(model)
+        let failed = |e| Error(format!("native model JSON: {e}"));
+        if is_dpa1(json) {
+            let model: dpa1::Dpa1Model = serde_json::from_str(json).map_err(failed)?;
+            return Self::new(model.folded()?);
+        }
+        Self::new(serde_json::from_str::<Model>(json).map_err(failed)?)
     }
 
     pub fn load(path: impl AsRef<Path>) -> Result<Self> {
@@ -128,6 +135,16 @@ impl NativePotential {
     }
 }
 
+/// Whether the file says it is a dpa1 model. False for a text that is no
+/// native model: reading it as one then says what is wrong with it.
+fn is_dpa1(json: &str) -> bool {
+    #[derive(serde::Deserialize)]
+    struct Format {
+        format: String,
+    }
+    serde_json::from_str::<Format>(json).is_ok_and(|model| model.format == DPA1_FORMAT)
+}
+
 /// A slot of the environment of an atom: the neighbor type it is for, its
 /// neighbor if it has one, the normalized row and the Jacobian of the row
 /// with respect to the neighbor vector.
@@ -167,9 +184,15 @@ fn components<'a>(
     descriptor: &mut Vec<f64>,
 ) -> Result<Tape<'a>> {
     let width = d.embedding[kind][0].output_size();
-    match d.descriptor_kind() {
+    let arithmetic = match d.is_dpa1() {
+        true => Some(DescriptorKind::SeE2A),
+        false => d.descriptor_kind(),
+    };
+    match arithmetic {
         // D = B·B[:axis]ᵀ with B the mean over the slots of the embedding
-        // row times the environment row.
+        // row times the environment row (of dpa1: over the slots for
+        // neighbors of any type, of which `rows` has the filled ones; the
+        // row of an empty one is zero).
         Some(DescriptorKind::SeE2A) => {
             let slots = d.sel.iter().sum::<usize>() as f64;
             let mut b = vec![[0.0; 4]; width];
@@ -365,6 +388,7 @@ impl Potential for NativePotential {
         self.metadata.validate()?;
         let types = frame.type_ids(&self.metadata)?;
         let geometry = neighbor::Geometry::new(frame, self.model.descriptor.rcut)?;
+        let types_of_model = self.model.type_map.len();
         let mut result = Evaluation {
             energy: 0.0,
             forces: vec![[0.0; 3]; frame.positions.len()],
@@ -374,9 +398,21 @@ impl Potential for NativePotential {
         for center in 0..frame.positions.len() {
             // The neighbors of each type, nearest first: one list for all
             // descriptors of a hybrid, with the cutoff and the slots of the
-            // model's descriptor.
-            let neighbors =
-                geometry.neighbors(frame, &types, center, &self.model.descriptor.sel)?;
+            // model's descriptor. The list of dpa1 has slots for neighbors
+            // of any type, not of each type.
+            let d = &self.model.descriptor;
+            let any_type = d.is_dpa1();
+            let neighbors = match any_type {
+                true => geometry.all_neighbors(frame, &types, center, types_of_model)?,
+                false => geometry.neighbors(frame, &types, center, &d.sel)?,
+            };
+            let count: usize = neighbors.iter().map(Vec::len).sum();
+            if any_type && count > d.sel[0] {
+                return Err(Error(format!(
+                    "neighbor capacity overflow at atom {center}: {count} neighbors within {} angstrom, more than sel={}. The CPU evaluator refuses such a frame; DeePMD-kit keeps the {} nearest without a message",
+                    d.rcut, d.sel[0], d.sel[0]
+                )));
+            }
             let neighbors = &neighbors;
             let kind = types[center] as usize;
             self.atom(
@@ -386,10 +422,16 @@ impl Potential for NativePotential {
                     // A descriptor of a hybrid has the nearest neighbors of each
                     // type in its own slots, and those at or beyond its own
                     // cutoff are empty slots to it. Like the list itself, it
-                    // does not drop a neighbor within its cutoff here.
+                    // does not drop a neighbor within its cutoff here. Of
+                    // dpa1, whose empty slots have no type, a type has the
+                    // slots its neighbors fill.
+                    let slots = move |species: usize| match any_type {
+                        true => neighbors[species].len(),
+                        false => d.sel[species],
+                    };
                     for (species, group) in neighbors.iter().enumerate() {
                         if group
-                            .get(d.sel[species])
+                            .get(slots(species))
                             .is_some_and(|n| n.distance < d.rcut)
                         {
                             return Err(Error(format!(
@@ -399,7 +441,7 @@ impl Potential for NativePotential {
                         }
                     }
                     Ok(neighbors.iter().enumerate().flat_map(move |(species, group)| {
-                        (0..d.sel[species]).map(move |slot| {
+                        (0..slots(species)).map(move |slot| {
                             let n = group.get(slot).filter(|n| n.distance < d.rcut);
                             let (r, jac) = environment(n, &d.normalization[kind], d.rcut_smth, d.rcut);
                             (species, n, r, jac)
