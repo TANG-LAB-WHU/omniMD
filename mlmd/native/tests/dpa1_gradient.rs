@@ -200,8 +200,8 @@ fn layer(input: usize, output: usize, activation: Activation, residual: Residual
 /// Small models that together have every way a parameter goes into the energy.
 /// The first: both types in the embedding net and that of the center in the
 /// fitting net, a type embedding with a bias that hands on the one-hot
-/// vector, a first layer of the embedding net that hands on its inputs
-/// twice, timesteps in both nets. The second has a type embedding without a
+/// vector, a first layer of the embedding net that hands on its inputs, the
+/// types among them, twice, timesteps in both nets. The second has a type embedding without a
 /// bias, tells the embedding net the neighbor's type only and the fitting net
 /// nothing, and has a linear layer in the middle.
 fn small_models() -> [Dpa1Model; 2] {
@@ -238,7 +238,10 @@ fn small_models() -> [Dpa1Model; 2] {
                 layers: vec![layer(3, 3, Linear, Identity)],
             },
             embedding: Network {
-                layers: vec![layer(7, 3, Tanh, Plain), steps(layer(3, 6, Tanh, Concat2))],
+                layers: vec![
+                    steps(layer(7, 14, Tanh, Concat2)),
+                    layer(14, 6, Tanh, Plain),
+                ],
             },
         },
         fitting: Network {
@@ -397,12 +400,32 @@ fn what_the_gradient_does_not_do_is_refused() {
     assert!(error.contains("more than sel=9"), "{error}");
 
     // The evaluator has these layers, the gradient has not.
-    for activation in [Activation::Sigmoid, Activation::Softplus] {
-        let mut other = model.clone();
-        other.fitting.layers[0].activation = activation;
-        let error = gradient(&other, &crystal).unwrap_err().to_string();
+    let mut others = [model.clone(), model.clone(), model.clone()];
+    others[0].fitting.layers[0].activation = Activation::Sigmoid;
+    others[1].fitting.layers[0].activation = Activation::Softplus;
+    others[2].descriptor.embedding.layers[1].activation = Activation::Sigmoid;
+    for other in &others {
+        eval(other, &crystal.frame);
+        let error = gradient(other, &crystal).unwrap_err().to_string();
         assert!(error.contains("tanh and linear"), "{error}");
     }
+
+    // A label that the loss needs and the frame has not, and no loss at all.
+    let refused = |record: &DatasetFrame, loss: &TrainConfig, virial: Option<&VirialLoss>| {
+        let result = dpa1_frame_gradient(&model, record, loss, virial, 1);
+        result.unwrap_err().to_string()
+    };
+    let mut unlabelled = crystal.clone();
+    unlabelled.labels.virial = None;
+    assert!(gradient(&model, &unlabelled).is_ok());
+    let error = refused(&unlabelled, &loss(1.0, 1.0), Some(&virial_loss(1.0)));
+    assert!(error.contains("nine finite virial labels"), "{error}");
+    let mut short = crystal.clone();
+    short.labels.forces.as_mut().unwrap().pop();
+    let error = refused(&short, &loss(1.0, 1.0), None);
+    assert!(error.contains("all force labels"), "{error}");
+    let error = refused(&crystal, &loss(0.0, 0.0), None);
+    assert!(error.contains("invalid training loss weights"), "{error}");
 
     let layout = Dpa1Layout::new(&model).unwrap();
     let mut values = layout.values(&model);

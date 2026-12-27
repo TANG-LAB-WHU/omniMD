@@ -2,31 +2,41 @@
 
 Run in the DeePMD-kit image from `mlmd`:
 
-    python native/tools/make_dpa1_gradient_fixture.py native/fixtures
+    python native/tools/make_dpa1_gradient_fixture.py native/fixtures NEW.json
 
-Reads the frames and the labels of `dpa1-gradient-deepmd-reference.json`,
-builds the models of `make_dpa1_fixture.py` again and writes the file with the
-loss and the gradients that PyTorch has for them (CPU, float64). The labels
-are the values of the model plus fixed random numbers. The loss is written out
-here, without DeePMD-kit's loss class, so that a test can repeat it:
+Reads two files of the folder: the frames, the labels and the weights of
+`dpa1-gradient-deepmd-reference.json`, and the slots of every model from
+`dpa1-deepmd-reference.json`. Builds the models of `make_dpa1_fixture.py`
+again and writes NEW.json, the first file with the loss and the gradients that
+PyTorch has for them (CPU, float64). It overwrites nothing. The labels are the
+values of the model plus fixed random numbers. The loss is written out here,
+without DeePMD-kit's loss class, so that a test can repeat it:
 
     a (dE/N)^2 + b mean(dF^2) + c mean((dV/N)^2)
 
 with the weights of the file, for a frame of N atoms.
+
+Then it compares the two files and ends with 1 if they differ: another version
+of DeePMD-kit, other names or shapes of the arrays, a number that is not
+finite, a loss further off than 1e-13 relative, or a gradient further off than
+1e-13 of the largest entry of its array.
 """
 import json
 import sys
 from pathlib import Path
 
-from make_dpa1_fixture import build  # first: it hides the GPU
 import numpy as np
-import torch
-import deepmd
-from deepmd.pt.model.model import get_model  # noqa: F401  (registers the models)
-from deepmd.pt.model.model.model import BaseModel
+
+BAR = 1e-13
 
 
 def gradient(case, sel, weights):
+    # First of these imports: it hides the GPU.
+    from make_dpa1_fixture import build
+    import torch
+    from deepmd.pt.model.model.model import BaseModel
+
+    torch.set_default_dtype(torch.float64)
     name = case['model'].removeprefix('dpa1-').removesuffix('-model.native.json')
     types, data = build(name, sel)
     model = BaseModel.deserialize(data['model'])
@@ -48,21 +58,58 @@ def gradient(case, sel, weights):
     return {**case, 'loss': float(loss.detach()), 'gradient': gradients}
 
 
+def differences(new, old):
+    """What is wrong with `new`, as text, and the largest differences of a loss and of a gradient."""
+    wrong, worst = [], {'loss': 0.0, 'gradient': 0.0}
+    for key in ('deepmd_version', 'weights'):
+        if new[key] != old[key]:
+            wrong.append(f'{key}: {new[key]} and {old[key]}')
+    if len(new['cases']) != len(old['cases']):
+        wrong.append(f"{len(new['cases'])} and {len(old['cases'])} cases")
+    for i, (a, b) in enumerate(zip(new['cases'], old['cases'])):
+        name = f"case {i}, {b['model']}"
+        for key in ('model', 'frame', 'labels'):
+            if a[key] != b[key]:
+                wrong.append(f'{name}: another {key}')
+        pairs = [('loss', 'loss', a['loss'], b['loss'])]
+        for array in sorted(a['gradient'].keys() | b['gradient'].keys()):
+            if array in a['gradient'] and array in b['gradient']:
+                pairs.append(('gradient', array, a['gradient'][array], b['gradient'][array]))
+            else:
+                wrong.append(f'{name}: {array} in one file only')
+        for kind, array, x, y in pairs:
+            x, y = np.array(x, dtype=float), np.array(y, dtype=float)
+            if x.shape != y.shape:
+                wrong.append(f'{name}: {array} has the shapes {x.shape} and {y.shape}')
+            elif not (np.isfinite(x).all() and np.isfinite(y).all()):
+                wrong.append(f'{name}: {array} is not finite')
+            else:
+                off = np.abs(x - y).max()
+                off = float(off / np.abs(y).max()) if off else 0.0
+                worst[kind] = max(worst[kind], off)
+                if not off <= BAR:
+                    wrong.append(f'{name}: {array} is off by {off:.1e}')
+    return wrong, worst
+
+
 def main():
-    path = Path(sys.argv[1]) / 'dpa1-gradient-deepmd-reference.json'
-    torch.set_default_dtype(torch.float64)
-    old = json.loads(path.read_text())
-    models = json.loads((path.parent / 'dpa1-deepmd-reference.json').read_text())
+    folder, path = Path(sys.argv[1]), Path(sys.argv[2])
+    if path.exists():
+        sys.exit(f'{path} exists')
+    old = json.loads((folder / 'dpa1-gradient-deepmd-reference.json').read_text())
+    models = json.loads((folder / 'dpa1-deepmd-reference.json').read_text())
     sel = {case['model']: case['sel'] for case in models['cases']}
-    cases = []
-    for case in old['cases']:
-        cases.append(gradient(case, sel[case['model']], old['weights']))
-        far = [np.abs(np.array(cases[-1]['gradient'][k]) - np.array(v)).max() / np.abs(np.array(v)).max()
-               for k, v in case['gradient'].items()]
-        print(case['model'], 'against the file before:', f'{max(far):.1e} relative')
-    head = {'deepmd_version': deepmd.__version__, 'weights': old['weights']}
-    text = json.dumps(head)[:-1] + ', "cases": [\n' + ',\n'.join(json.dumps(c) for c in cases) + '\n]}\n'
+    cases = [gradient(case, sel[case['model']], old['weights']) for case in old['cases']]
+    import deepmd
+    new = {'deepmd_version': deepmd.__version__, 'weights': old['weights'], 'cases': cases}
+    head = json.dumps({k: v for k, v in new.items() if k != 'cases'})
+    text = head[:-1] + ', "cases": [\n' + ',\n'.join(json.dumps(c) for c in cases) + '\n]}\n'
     path.write_text(text, newline='\n')
+    wrong, worst = differences(new, old)
+    print(f"{len(cases)} cases; largest differences: loss {worst['loss']:.1e}, gradient {worst['gradient']:.1e}")
+    for line in wrong:
+        print('DIFFERENT:', line)
+    sys.exit(1 if wrong else 0)
 
 
 if __name__ == '__main__':
