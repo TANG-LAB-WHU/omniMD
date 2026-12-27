@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 
 /// The `tebd_input_mode` this version has: the type embeddings are inputs of
 /// the embedding net beside the radial entry.
-const INPUT_MODE: &str = "concat";
+pub(crate) const INPUT_MODE: &str = "concat";
 /// The most numbers the folded nets may have (2 GiB): they have an embedding
 /// net for every pair of types. The usual widths with 118 types fit.
 pub const MAX_FOLDED: usize = 1 << 28;

@@ -18,6 +18,7 @@ use crate::{
     Activation, NativePotential, Network,
 };
 use omnimd_ml_contract::{Error, Potential, Result};
+use std::ops::Range;
 
 /// The nets of a dpa1 model, each shared by all types.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -94,6 +95,16 @@ impl Dpa1Layout {
             }
         }
         Ok(Self { parameters })
+    }
+
+    /// Where the parameters of a net stand among all of them, one after the
+    /// other: layer by layer the weights `[input][output]`, the bias and the
+    /// timestep. Of the type embedding they are the weights and, only if it
+    /// is a parameter, the bias.
+    pub fn range(&self, network: Dpa1Network) -> Range<usize> {
+        let own = |p: &&Dpa1Parameter| p.network == network;
+        let first = self.parameters.iter().take_while(|p| !own(p)).count();
+        first..first + self.parameters.iter().filter(own).count()
     }
 
     pub fn values(&self, model: &Dpa1Model) -> Vec<f64> {

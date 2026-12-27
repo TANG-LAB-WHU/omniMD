@@ -6,6 +6,10 @@ DeePMD-kit's `ener` loss, learning-rate schedule and Adam settings. It is
 separate from the bounded CPU/CUDA trainers behind `omnimd-mlmd
 train-native`, which are limited to small se_e2_a networks.
 
+**The training of dpa1 (DPA-1 without attention layers) is written, but had not
+been compiled or run when this was written.** Do not rely on it before its
+tests have passed on a device. See [dpa1](#dpa1-what-is-there).
+
 Build (same runtime requirements as [guide step 28](../GETTING_STARTED.md#28-run-se_e2_a-on-the-gpu-runtime-and-compute-dataset-statistics)):
 
 ```sh
@@ -342,6 +346,63 @@ initial model.
   stage (neighbors, environment, embedding, descriptor, fitting, forces, loss,
   tangent, the two parameter-gradient passes, descriptor reverse, optimizer).
 
+## dpa1: what is there
+
+**Written, and not compiled or run when this was written** (2026-12-27); no
+dpa1 model has been trained:
+
+- The `model` section: `{"type": "dpa1", "attn_layer": 0, "sel": "auto",
+  "rcut": 6.0, "rcut_smth": 0.5, "neuron": [25, 50, 100], "axis_neuron": 16,
+  "tebd_dim": 8, "seed": 11}`, also with the type `se_atten`. Keys, other
+  names and defaults are those of DeePMD-kit 3.1.3. `attn_layer` must be
+  written as 0, because left out it means 2 there.
+- `sel` is one number, the slots for neighbors of any type. `"auto"` takes the
+  most neighbors *of all types together* around an atom, times the factor; the
+  sum of the largest counts per type can be more. A list is refused:
+  DeePMD-kit's neighbor statistics take its first entry, not its sum.
+- Refused by name: `attn_mask` true, `tebd_input_mode` other than `"concat"`
+  (or `stripped_type_embedding` true), `set_davg_zero` false,
+  `use_econf_tebd` true, `exclude_types`, `env_protection` other than 0,
+  `trainable` false, an activation other than `tanh`, a `precision` other than
+  float64, and dpa1 in the list of a hybrid. The options of the attention
+  layers (`attn`, `attn_dotr`, `normalize`, `temperature`, `scaling_factor`,
+  `smooth_type_embedding`, `trainable_ln`, `ln_eps`) are ignored: without
+  such layers nothing reads them in DeePMD-kit either.
+- Fresh parameters: one embedding net, one fitting net and the type embedding,
+  by the distributions above. The type embedding is linear without a timestep,
+  and adds its input when `tebd_dim` is the number of types or twice that. Its
+  bias is zero and is not trained unless `use_tebd_bias` is set.
+- Statistics: `davg` is zero, and `dstd` is that of
+  [`stats::dpa1_env_mat_stat`](README.md#dpa-1-without-attention-layers), which
+  has not been compared with DeePMD-kit's own numbers. The energy bias is that
+  of the other models.
+- The file. Continuing reads the shared nets, not the folded ones the
+  evaluators use, and snapshots and output have the format
+  `omnimd-native-dpa1`.
+
+Before the first step of any run the trainer's model is written and read back
+in memory and must come back equal, so that a model that cannot be saved shows
+at once and not at the first snapshot. No file is written for that.
+
+The trainer (`GpuTrainer::for_model`) trains the shared nets themselves. A row
+of the embedding net gets the radial entry and the embeddings of the types of
+the neighbor and, without `type_one_side`, of the center; with
+`concat_output_tebd` the fitting net gets that of the center behind the
+descriptor. The derivatives with respect to these inputs are summed for every
+type and give the gradient of the type embedding. Between the nets it is
+se_e2_a, with the same kernels. The parameters, the gradient and the optimizer
+state have the order of [`Dpa1Layout`](src/dpa1_gradient.rs). An atom with
+more neighbors of all types together than `sel` keeps the nearest, and its
+frame is counted as for the other descriptors.
+
+The tests without a device are
+[`tests/dpa1_training.rs`](tests/dpa1_training.rs) and the unit tests of the
+program. Those on a device, not run yet, are in
+[`tests/gpu_dpa1.rs`](tests/gpu_dpa1.rs): the gradient against DeePMD-kit
+3.1.3 on nine frames, two of them with more neighbors than slots, against the
+CPU library and against slopes of the loss. No whole training has been
+compared with DeePMD-kit.
+
 ## Limits
 
 - A training set of at most 10,000 frames and 128 MiB: the dataset is read
@@ -352,9 +413,9 @@ initial model.
   171 frames of the full run below, their cache included; the intermediates
   grow with the number of atoms times their neighbors.
 - se_e2_a, se_e2_r, se_e3 or a hybrid of such descriptors, tanh activations
-  and an energy fitting net. No type embedding (`se_e3_tebd`, `se_atten`),
-  excluded type pairs, fparam/aparam, atomic energies or force-only
-  prefactors (`pref_pf`, `pref_gf`).
+  and an energy fitting net. No type embedding (`se_e3_tebd`; of `se_atten` see
+  [dpa1](#dpa1-what-is-there)), excluded type pairs, fparam/aparam, atomic
+  energies or force-only prefactors (`pref_pf`, `pref_gf`).
 - An se_e3 descriptor has a row of its embedding nets for every pair of an
   atom's neighbors, and a step holds the rows of a whole frame with their
   recorded intermediates: with nets of [10, 20, 40] a row takes 3.2 kB in

@@ -1,19 +1,28 @@
 //! DPA-1 without attention layers on the omnimd-gpu runtime: against
 //! DeePMD-kit's own numbers, against the CPU reference, and what happens to
 //! a frame in which an atom has more neighbors than `sel`: the CPU refuses
-//! it, the GPU keeps the nearest and reports it. Skips without a CUDA driver
-//! unless OMNIMD_REQUIRE_GPU=1; the first tests need none.
+//! it, the GPU keeps the nearest and reports it. Then the trainer of the
+//! shared nets: its gradient against DeePMD-kit's, the CPU's and slopes of
+//! its loss, and its updates. Skips without a CUDA driver unless
+//! OMNIMD_REQUIRE_GPU=1; the first tests need none.
 #![cfg(feature = "gpu")]
 mod common;
-use common::{compare, device, frame, layer, model, FLOAT64, TYPES};
+use common::{compare, device, frame, layer, model, values, FLOAT64, TYPES};
 use omnimd_gpu::{Device, Scalar};
 use omnimd_ml_contract::{Committee, Evaluation, Frame, Potential, Units};
 use omnimd_native::{
     dpa1::{Dpa1Descriptor, Dpa1Model},
+    dpa1_gradient::{dpa1_frame_gradient, Dpa1Layout, Dpa1Network, Dpa1Parameter},
+    full_gradient::ParameterField,
+    full_training::VirialLoss,
     gpu_model::{committee_mismatch, open, GpuOptions, GpuPotential},
-    gpu_train::GpuTrainer,
-    Activation, Layer, Model, NativePotential, Network, Normalization, Residual,
+    gpu_train::{FrameLabels, GpuTrainer, LossWeights},
+    training::{Split, TrainConfig},
+    training_data::{DatasetFrame, Labels},
+    Activation, Layer, Model, NativeModel, NativePotential, Network, Normalization, Residual,
 };
+use serde_json::Value;
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 /// The bar of float32 networks, and that of float64 ones as tables.
@@ -36,6 +45,13 @@ struct Shape {
     /// How the first layers of both nets hand on their inputs, the constant
     /// ones among them. `None` is the usual case, without a layer more.
     first: Residual,
+    /// What the layer of the type embedding does with the one-hot vector.
+    /// `None` leaves it, and the embedding has four components; the others
+    /// add it, and it has as many as there are types, or twice as many.
+    types: Residual,
+    /// `use_tebd_bias` and `concat_output_tebd`.
+    bias: bool,
+    concat: bool,
 }
 
 const USUAL: Shape = Shape {
@@ -46,12 +62,24 @@ const USUAL: Shape = Shape {
     axis: 4,
     one_side: false,
     first: Residual::None,
+    types: Residual::None,
+    bias: true,
+    concat: true,
 };
 
-/// A model of random shared nets, folded. The widths of the environment
-/// entries differ from type to type.
-fn mixed(shape: Shape, seed: u64) -> Model {
-    const TEBD: usize = 4;
+/// A model of random shared nets. The widths of the environment entries
+/// differ from type to type.
+fn with_shared_nets(shape: Shape, seed: u64) -> Dpa1Model {
+    let tebd = match shape.types {
+        Residual::None => 4,
+        Residual::Concat2 => 2 * shape.ntypes,
+        _ => shape.ntypes,
+    };
+    let linear = Activation::Linear;
+    let mut types = layer(shape.ntypes, tebd, linear, shape.types, false, seed);
+    if !shape.bias {
+        types.bias.fill(0.0);
+    }
     let tanh = Activation::Tanh;
     let Shape { width, axis, .. } = shape;
     // The layer in front of the others, if any, and what it gives them.
@@ -65,19 +93,20 @@ fn mixed(shape: Shape, seed: u64) -> Model {
         (vec![first], outputs)
     };
     let sides = if shape.one_side { 1 } else { 2 };
-    let (mut embedding, inputs) = lead(1 + TEBD * sides, seed + 100);
+    let (mut embedding, inputs) = lead(1 + tebd * sides, seed + 100);
     embedding.extend([
         layer(inputs, width / 2, tanh, Residual::None, false, seed + 200),
         layer(width / 2, width, tanh, Residual::Concat2, false, seed + 300),
         layer(width, width, tanh, Residual::Identity, true, seed + 400),
     ]);
-    let (mut fitting, inputs) = lead(width * axis + TEBD, seed + 500);
+    let behind = if shape.concat { tebd } else { 0 };
+    let (mut fitting, inputs) = lead(width * axis + behind, seed + 500);
     fitting.extend([
         layer(inputs, 20, tanh, Residual::None, false, seed + 600),
         layer(20, 20, tanh, Residual::Identity, true, seed + 700),
-        layer(20, 1, Activation::Linear, Residual::None, false, seed + 800),
+        layer(20, 1, linear, Residual::None, false, seed + 800),
     ]);
-    let shared = Dpa1Model {
+    Dpa1Model {
         format: "omnimd-native-dpa1".into(),
         version: 1,
         precision: "float64".into(),
@@ -104,24 +133,21 @@ fn mixed(shape: Shape, seed: u64) -> Model {
                 })
                 .collect(),
             type_one_side: shape.one_side,
-            concat_output_tebd: true,
-            use_tebd_bias: true,
+            concat_output_tebd: shape.concat,
+            use_tebd_bias: shape.bias,
             type_embedding: Network {
-                layers: vec![layer(
-                    shape.ntypes,
-                    TEBD,
-                    Activation::Linear,
-                    Residual::None,
-                    false,
-                    seed,
-                )],
+                layers: vec![types],
             },
             embedding: Network { layers: embedding },
         },
         fitting: Network { layers: fitting },
         atom_energy_bias: (0..shape.ntypes).map(|t| -3.0 - t as f64).collect(),
-    };
-    shared.folded().unwrap()
+    }
+}
+
+/// The same, folded.
+fn mixed(shape: Shape, seed: u64) -> Model {
+    with_shared_nets(shape, seed).folded().unwrap()
 }
 
 /// The numbers of neighbors of every atom within the cutoff: of any type,
@@ -761,13 +787,624 @@ fn open_takes_a_dpa1_model() {
     }
 }
 
+// The trainer, on a card.
+
+/// A trainer of the shared nets of `model`.
+fn trainer<P: Scalar>(model: &Dpa1Model, device: &Arc<Device>) -> GpuTrainer<P> {
+    GpuTrainer::for_model(&NativeModel::Dpa1(model.clone()), device.clone()).unwrap()
+}
+
+/// The model a trainer has now.
+fn shared_nets<P: Scalar>(trainer: &GpuTrainer<P>) -> Dpa1Model {
+    match trainer.native_model().unwrap() {
+        NativeModel::Dpa1(model) => model,
+        NativeModel::PerType(_) => panic!("the shared nets are gone"),
+    }
+}
+
+/// `frame` with labels some way off `prediction`, so that every term of the
+/// loss has something to it.
+fn labeled(frame: &Frame, prediction: &Evaluation, seed: u64) -> DatasetFrame {
+    let atoms = frame.positions.len();
+    let noise = values(9 + 3 * atoms, seed);
+    let (of_virial, of_forces) = noise.split_at(9);
+    let forces = prediction.forces.iter().zip(of_forces.chunks_exact(3));
+    let row = |a: usize| std::array::from_fn(|b| prediction.virial[a][b] + of_virial[3 * a + b]);
+    DatasetFrame {
+        index: 0,
+        id: "0".into(),
+        frame: frame.clone(),
+        labels: Labels {
+            energy: Some(prediction.energy + 0.5 * atoms as f64),
+            forces: Some(
+                forces
+                    .map(|(f, by)| std::array::from_fn(|a| f[a] + 0.2 * by[a]))
+                    .collect(),
+            ),
+            virial: Some(std::array::from_fn(row)),
+        },
+    }
+}
+
+/// [`labeled`] for a frame the CPU takes.
+fn near(model: &Dpa1Model, frame: &Frame, seed: u64) -> DatasetFrame {
+    labeled(frame, &on_cpu(&model.folded().unwrap(), frame), seed)
+}
+
+/// The weights a, b and c of the loss of the CPU's gradient and of the
+/// fixtures, a (dE/N)² + b mean(dF²) + c mean((dV/N)²).
+const EACH: [f64; 3] = [0.7, 1.3, 0.4];
+
+/// The same loss by the weights of the trainer. Its loss of a frame is that
+/// of DeePMD-kit's `ener`, p_e dE²/N + p_f mean(dF²) + p_v mean(dV²)/N, with
+/// N where the other has N², so p_e = a/N, p_f = b and p_v = c/N.
+fn prefactors([a, b, c]: [f64; 3], atoms: usize) -> LossWeights {
+    LossWeights {
+        energy: a / atoms as f64,
+        force: b,
+        virial: c / atoms as f64,
+    }
+}
+
+/// Adds `scale` times the gradient of a frame; its loss and its prediction.
+fn accumulate<P: Scalar>(
+    trainer: &mut GpuTrainer<P>,
+    data: &DatasetFrame,
+    weights: [f64; 3],
+    scale: f64,
+) -> (f64, Evaluation) {
+    let labels = FrameLabels {
+        energy: data.labels.energy,
+        forces: data.labels.forces.as_deref(),
+        virial: data.labels.virial,
+    };
+    let weights = prefactors(weights, data.frame.positions.len());
+    let (terms, prediction) = trainer
+        .accumulate(&data.frame, &labels, &weights, scale)
+        .unwrap();
+    (terms.loss, prediction)
+}
+
+/// The loss and the gradient of one frame.
+fn gradient_of<P: Scalar>(
+    trainer: &mut GpuTrainer<P>,
+    data: &DatasetFrame,
+    weights: [f64; 3],
+) -> (f64, Vec<f64>) {
+    trainer.zero_gradient().unwrap();
+    let (loss, _) = accumulate(trainer, data, weights, 1.0);
+    (loss, trainer.gradient().unwrap())
+}
+
+/// The same by the CPU's own arithmetic.
+fn on_a_tape(model: &Dpa1Model, data: &DatasetFrame, [a, b, c]: [f64; 3]) -> (f64, Vec<f64>) {
+    let loss = TrainConfig {
+        split: Split::Explicit {
+            validation_ids: Vec::new(),
+        },
+        fit_bias: false,
+        energy_weight: a,
+        force_weight: b,
+        energy_scale_ev_per_atom: 1.0,
+        force_scale_ev_per_angstrom: 1.0,
+        ridge_inverse_ev2: 0.0,
+        rank_rtol: 1e-12,
+    };
+    let virial = VirialLoss {
+        weight: c,
+        scale_ev_per_atom: 1.0,
+    };
+    dpa1_frame_gradient(model, data, &loss, (c > 0.0).then_some(&virial), 1).unwrap()
+}
+
+fn largest(numbers: &[f64]) -> f64 {
+    assert!(numbers.iter().all(|x| x.is_finite()));
+    numbers.iter().fold(0.0, |m, x| m.max(x.abs()))
+}
+
+/// The name of the array of a parameter in DeePMD-kit's PyTorch model, and
+/// its place there (as in `dpa1_gradient.rs`).
+fn place(p: &Dpa1Parameter) -> (String, usize, Option<usize>) {
+    let net = match p.network {
+        Dpa1Network::TypeEmbedding => "descriptor.type_embedding.embedding.embedding_net",
+        Dpa1Network::Embedding => "descriptor.se_atten.filter_layers.networks.0",
+        Dpa1Network::Fitting => "fitting_net.filter_layers.networks.0",
+    };
+    let (field, first, second) = match p.field {
+        ParameterField::Weight { input, output } => ("matrix", input, Some(output)),
+        ParameterField::Bias { output } => ("bias", output, None),
+        ParameterField::Timestep { output } => ("idt", output, None),
+    };
+    let array = format!("atomic_model.{net}.layers.{}.{field}", p.layer);
+    (array, first, second)
+}
+
+/// Loss and gradient against `expected`: the loss within 1e-12 of itself,
+/// every array of parameters within 1e-9 of its largest entry, or of `least`
+/// times the largest of all where that is more (arrays of zeros). The number
+/// of arrays, and by how much of its scale the worst was off.
+fn same_gradient(
+    label: &str,
+    model: &Dpa1Model,
+    got: (f64, Vec<f64>),
+    expected: (f64, Vec<f64>),
+    least: f64,
+) -> (usize, f64) {
+    let error = (got.0 - expected.0).abs();
+    assert!(
+        error <= 1e-12 * expected.0,
+        "{label}: loss {} vs {}",
+        got.0,
+        expected.0
+    );
+    let layout = Dpa1Layout::new(model).unwrap();
+    assert_eq!(got.1.len(), layout.parameters.len(), "{label}");
+    assert_eq!(expected.1.len(), layout.parameters.len(), "{label}");
+    let floor = least * largest(&expected.1);
+    assert!(largest(&expected.1) > 1e-6 && largest(&got.1) > 1e-6);
+    // By array: the largest difference and the largest entry.
+    let mut arrays = BTreeMap::<String, (f64, f64)>::new();
+    for (p, (got, expected)) in layout.parameters.iter().zip(got.1.iter().zip(&expected.1)) {
+        let (off, scale) = arrays.entry(place(p).0).or_default();
+        *off = off.max((got - expected).abs());
+        *scale = scale.max(expected.abs());
+    }
+    let mut worst = 0.0_f64;
+    for (array, (off, scale)) in &arrays {
+        let scale = scale.max(floor);
+        assert!(
+            *off <= 1e-9 * scale,
+            "{label}, {array}: off by {off:e} of {scale:e}"
+        );
+        worst = worst.max(off / scale);
+    }
+    (arrays.len(), worst)
+}
+
+/// PyTorch's gradients of DeePMD-kit's own models, among them those of the
+/// two frames with more neighbors than slots, which the CPU refuses.
 #[test]
-fn the_trainer_refuses_dpa1() {
+fn the_trainer_has_deepmd_kits_gradient() {
+    #[derive(serde::Deserialize)]
+    struct Reference {
+        deepmd_version: String,
+        weights: Weights,
+        cases: Vec<Case>,
+    }
+    #[derive(serde::Deserialize)]
+    struct Weights {
+        energy: f64,
+        force: f64,
+        virial: f64,
+    }
+    #[derive(serde::Deserialize)]
+    struct Case {
+        model: String,
+        frame: Frame,
+        labels: Labels,
+        loss: f64,
+        gradient: BTreeMap<String, Value>,
+    }
+    fn numbers(value: &Value) -> usize {
+        match value {
+            Value::Array(rows) => rows.iter().map(numbers).sum(),
+            _ => 1,
+        }
+    }
+    let Some(device) = device() else { return };
+    let files = [
+        ("dpa1-gradient-deepmd-reference.json", false, (7, 96)),
+        ("dpa1-cut-gradient-deepmd-reference.json", true, (2, 22)),
+    ];
+    for (file, cut, counts) in files {
+        let read: Reference = serde_json::from_str(&fixture(file)).unwrap();
+        assert_eq!(read.deepmd_version, "3.1.3");
+        let w = &read.weights;
+        let weights = [w.energy, w.force, w.virial];
+        let (cases, mut arrays, mut worst) = (read.cases.len(), 0, 0.0_f64);
+        for (index, case) in read.cases.into_iter().enumerate() {
+            let label = format!("{file}, case {index}");
+            let model: Dpa1Model = serde_json::from_str(&fixture(&case.model)).unwrap();
+            let layout = Dpa1Layout::new(&model).unwrap();
+            let expected: Vec<f64> = layout
+                .parameters
+                .iter()
+                .map(|p| {
+                    let (array, first, second) = place(p);
+                    let row = &case.gradient[&array][first];
+                    second.map_or(row, |i| &row[i]).as_f64().unwrap()
+                })
+                .collect();
+            // Every number of the file has its parameter.
+            let entries: usize = case.gradient.values().map(numbers).sum();
+            assert_eq!(expected.len(), entries, "{label}");
+            let data = DatasetFrame {
+                index: 0,
+                id: "0".into(),
+                frame: case.frame,
+                labels: case.labels,
+            };
+            let mut trainer = trainer::<f64>(&model, &device);
+            let got = gradient_of(&mut trainer, &data, weights);
+            assert_eq!(trainer.last_truncated(), cut, "{label}");
+            let (count, off) = same_gradient(&label, &model, got, (case.loss, expected), 0.0);
+            assert_eq!(count, case.gradient.len(), "{label}");
+            arrays += count;
+            worst = worst.max(off);
+        }
+        eprintln!("{file}: the worst of {arrays} arrays within {worst:.1e} of its largest entry");
+        assert_eq!((cases, arrays), counts);
+    }
+}
+
+/// Every way the types go into the nets, against the CPU's gradient, which
+/// goes back through the shared nets on a tape of its own.
+#[test]
+fn the_trainer_has_the_gradient_of_the_cpu() {
+    use Residual::{Concat2, Identity};
+    let Some(device) = device() else { return };
+    let narrow = Shape { width: 16, ..USUAL };
+    let shapes = [
+        ("two-sided", narrow),
+        (
+            "one-sided",
+            Shape {
+                one_side: true,
+                ..narrow
+            },
+        ),
+        (
+            "without a bias",
+            Shape {
+                bias: false,
+                ..narrow
+            },
+        ),
+        (
+            "no type for the fitting net",
+            Shape {
+                concat: false,
+                ..narrow
+            },
+        ),
+        (
+            "the type of the neighbor only",
+            Shape {
+                one_side: true,
+                bias: false,
+                concat: false,
+                ..narrow
+            },
+        ),
+        (
+            "one-hot vector added",
+            Shape {
+                types: Identity,
+                ..narrow
+            },
+        ),
+        (
+            "one-hot vector added twice, one-sided, without a bias",
+            Shape {
+                types: Concat2,
+                one_side: true,
+                bias: false,
+                ..narrow
+            },
+        ),
+        (
+            "identity first",
+            Shape {
+                first: Identity,
+                ..narrow
+            },
+        ),
+        (
+            "doubling first, one-hot vector added twice",
+            Shape {
+                first: Concat2,
+                types: Concat2,
+                ..narrow
+            },
+        ),
+    ];
+    let mut without = frame(CUBIC, 3, 3, false, 103);
+    for kind in &mut without.species {
+        if kind == TYPES[0] {
+            *kind = TYPES[2].into();
+        }
+    }
+    let mut alone = frame(CUBIC, 2, 3, false, 104);
+    alone.positions.truncate(1);
+    alone.species.truncate(1);
+    let frames = [
+        ("periodic", frame(TRICLINIC, 3, 3, true, 101)),
+        ("small cell", frame(SMALL, 2, 3, true, 102)),
+        ("open, without the first type", without),
+        ("one atom", alone),
+    ];
+    let mut worst = 0.0_f64;
+    for (seed, (name, shape)) in shapes.into_iter().enumerate() {
+        let model = with_shared_nets(shape, 1000 * seed as u64 + 105);
+        let mut trainer = trainer::<f64>(&model, &device);
+        for (kind, frame) in &frames {
+            let data = near(&model, frame, 106);
+            // Each term alone, where a frame costs the CPU the least and has
+            // the most neighbors.
+            let terms: &[[f64; 3]] = match *kind {
+                "small cell" => &[EACH, [0.7, 0.0, 0.0], [0.0, 1.3, 0.0], [0.0, 0.0, 0.4]],
+                _ => &[EACH],
+            };
+            for &weights in terms {
+                let label = format!("{name}, {kind}, {weights:?}");
+                let got = gradient_of(&mut trainer, &data, weights);
+                assert!(!trainer.last_truncated(), "{label}");
+                let expected = on_a_tape(&model, &data, weights);
+                let (_, off) = same_gradient(&label, &model, got, expected, 1e-5);
+                worst = worst.max(off);
+            }
+        }
+    }
+    eprintln!("dpa1 gradient against the CPU: the worst array within {worst:.1e} of its scale");
+}
+
+/// The gradient against central differences of the trainer's own loss, for
+/// every parameter of the type embedding and some 60 of the two nets: at the
+/// size of the HAP models, and where atoms lose neighbors.
+#[test]
+fn the_trainers_gradient_is_the_slope_of_its_loss() {
+    let Some(device) = device() else { return };
+    let wide = Shape {
+        ntypes: 5,
+        sel: 212,
+        rcut: 6.0,
+        width: 100,
+        axis: 16,
+        ..USUAL
+    };
+    let wide = with_shared_nets(wide, 110);
+    let many = frame(TRICLINIC, 5, 5, true, 111);
+    assert!(most(&wide.folded().unwrap(), &many) > 128);
+    let tight: Dpa1Model = serde_json::from_str(&fixture(TIGHT)).unwrap();
+    let [(all, of_all), (some, of_some)] = cut_cases();
+    let runs = [
+        ("wide", &wide, near(&wide, &many, 112)),
+        ("cut", &tight, labeled(&all, &of_all, 113)),
+        ("some cut", &tight, labeled(&some, &of_some, 114)),
+    ];
+    for (name, model, data) in runs {
+        let mut trainer = trainer::<f64>(model, &device);
+        let (_, gradient) = gradient_of(&mut trainer, &data, EACH);
+        assert_eq!(trainer.last_truncated(), name != "wide", "{name}");
+        let theta = trainer.parameters().unwrap();
+        let scale = largest(&gradient);
+        let types = Dpa1Layout::new(model)
+            .unwrap()
+            .range(Dpa1Network::TypeEmbedding);
+        assert!(largest(&gradient[types.clone()]) > 1e-3 * scale, "{name}");
+        let stride = (theta.len() - types.end) / 60 + 1;
+        let others = (types.end..theta.len()).step_by(stride);
+        let h = 1e-5;
+        for k in types.chain(others) {
+            let mut loss = |shift: f64| {
+                let mut moved = theta.clone();
+                moved[k] += shift;
+                trainer.set_parameters(&moved).unwrap();
+                accumulate(&mut trainer, &data, EACH, 1.0).0
+            };
+            let slope = (loss(h) - loss(-h)) / (2.0 * h);
+            assert!(
+                (gradient[k] - slope).abs() < 1e-6 * scale + 1e-5 * slope.abs(),
+                "{name}, parameter {k}: {} vs {slope} (scale {scale})",
+                gradient[k]
+            );
+        }
+    }
+}
+
+/// What the trainer predicts is what the potential gives for its model, also
+/// after an update: nothing of the types is left from before it.
+#[test]
+fn the_trainer_predicts_what_the_potential_gives() {
+    let Some(device) = device() else { return };
+    let usual = with_shared_nets(USUAL, 120);
+    let tight: Dpa1Model = serde_json::from_str(&fixture(TIGHT)).unwrap();
+    let [(all, of_all), (some, of_some)] = cut_cases();
+    let whole = |frame: Frame| near(&usual, &frame, 121);
+    let runs = [
+        ("whole", &usual, whole(frame(TRICLINIC, 5, 3, true, 122))),
+        ("whole", &usual, whole(frame(SMALL, 2, 3, true, 123))),
+        ("cut", &tight, labeled(&all, &of_all, 124)),
+        ("cut", &tight, labeled(&some, &of_some, 125)),
+    ];
+    for (name, model, data) in runs {
+        let mut trainer = trainer::<f64>(model, &device);
+        assert_eq!(&shared_nets(&trainer), model);
+        assert!(trainer.model().is_err());
+        for updates in 0..3 {
+            let label = format!("{name}, {updates} updates");
+            trainer.zero_gradient().unwrap();
+            let (_, got) = accumulate(&mut trainer, &data, EACH, 1.0);
+            let now = shared_nets(&trainer).folded().unwrap();
+            let mut potential = GpuPotential::<f64>::new(&now, device.clone()).unwrap();
+            let expected = potential.eval(&data.frame).unwrap();
+            assert_eq!(trainer.last_truncated(), name == "cut", "{label}");
+            assert_eq!(potential.last_truncated(), name == "cut", "{label}");
+            let error = (got.energy - expected.energy).abs();
+            assert!(error < 1e-10, "{label}: energy off by {error:e}");
+            let off = |a: &[[f64; 3]], b: &[[f64; 3]]| {
+                let pairs = a.iter().flatten().zip(b.iter().flatten());
+                pairs.map(|(a, b)| (a - b).abs()).fold(0.0, f64::max)
+            };
+            let error = off(&got.forces, &expected.forces);
+            assert!(error < 1e-10, "{label}: forces off by {error:e}");
+            let error = off(&got.virial, &expected.virial);
+            assert!(error < 1e-9, "{label}: virial off by {error:e}");
+            trainer.adam_step(1e-3).unwrap();
+        }
+        assert_ne!(&shared_nets(&trainer), model);
+    }
+}
+
+#[test]
+fn the_trainer_in_float32_follows_the_one_in_float64() {
+    let Some(device) = device() else { return };
+    for one_side in [false, true] {
+        let model = with_shared_nets(Shape { one_side, ..USUAL }, 130);
+        let data = near(&model, &frame(TRICLINIC, 5, 3, true, 131), 132);
+        let mut double = trainer::<f64>(&model, &device);
+        let mut single = trainer::<f32>(&model, &device);
+        // The parameters it keeps are not rounded.
+        assert_eq!(shared_nets(&single), model);
+        let (exact, of_double) = gradient_of(&mut double, &data, EACH);
+        let (rounded, of_single) = gradient_of(&mut single, &data, EACH);
+        assert!(
+            (rounded - exact).abs() < 1e-5 * exact,
+            "loss {rounded} vs {exact}"
+        );
+        let differences: Vec<f64> = of_double
+            .iter()
+            .zip(&of_single)
+            .map(|(a, b)| a - b)
+            .collect();
+        let (worst, scale) = (largest(&differences), largest(&of_double));
+        eprintln!(
+            "dpa1 in float32, one-sided {one_side}: loss off by {:.1e}, gradient by {:.1e} of its largest entry",
+            (rounded - exact).abs() / exact,
+            worst / scale
+        );
+        assert!(worst < 2e-5 * scale, "{worst:e} of {scale:e}");
+    }
+}
+
+/// Two frames of other sizes as a batch, then two updates against
+/// `torch.optim.Adam`'s rule.
+#[test]
+fn a_batch_averages_and_adam_updates_the_shared_nets() {
+    let Some(device) = device() else { return };
+    let model = with_shared_nets(USUAL, 140);
+    let mut trainer = trainer::<f64>(&model, &device);
+    let batch = [
+        near(&model, &frame(TRICLINIC, 4, 3, true, 141), 142),
+        near(&model, &frame(CUBIC, 3, 3, false, 143), 144),
+    ];
+    let alone = batch
+        .each_ref()
+        .map(|data| gradient_of(&mut trainer, data, EACH).1);
+    trainer.zero_gradient().unwrap();
+    for data in &batch {
+        accumulate(&mut trainer, data, EACH, 0.5);
+    }
+    let gradient = trainer.gradient().unwrap();
+    let scale = largest(&gradient);
+    for (g, (a, b)) in gradient.iter().zip(alone[0].iter().zip(&alone[1])) {
+        assert!((g - 0.5 * (a + b)).abs() < 1e-11 * scale);
+    }
+    let mut expected = trainer.parameters().unwrap();
+    assert_eq!(expected, Dpa1Layout::new(&model).unwrap().values(&model));
+    let (mut m, mut v) = (vec![0.0; gradient.len()], vec![0.0; gradient.len()]);
+    for step in 1..=2 {
+        trainer.adam_step(1e-3).unwrap();
+        for (k, g) in gradient.iter().enumerate() {
+            m[k] = 0.9 * m[k] + 0.1 * g;
+            v[k] = 0.999 * v[k] + 0.001 * g * g;
+            let first = m[k] / (1.0 - 0.9_f64.powi(step));
+            let second = v[k] / (1.0 - 0.999_f64.powi(step));
+            expected[k] -= 1e-3 * first / (second.sqrt() + 1e-8);
+        }
+    }
+    let got = trainer.parameters().unwrap();
+    for (k, (got, expected)) in got.iter().zip(&expected).enumerate() {
+        assert!((got - expected).abs() < 1e-12, "parameter {k}");
+    }
+}
+
+/// Six updates in one run, and three with three more by a trainer of the
+/// model and the optimizer state that the first three left.
+#[test]
+fn a_run_of_shared_nets_goes_on_from_its_model_and_optimizer_state() {
+    let Some(device) = device() else { return };
+    let model = with_shared_nets(USUAL, 150);
+    let data = near(&model, &frame(TRICLINIC, 4, 3, true, 151), 152);
+    let steps = |trainer: &mut GpuTrainer<f64>, count: usize| {
+        for _ in 0..count {
+            trainer.zero_gradient().unwrap();
+            accumulate(trainer, &data, EACH, 1.0);
+            trainer.adam_step(1e-3).unwrap();
+        }
+    };
+    let mut straight = trainer::<f64>(&model, &device);
+    steps(&mut straight, 6);
+    let mut first = trainer::<f64>(&model, &device);
+    steps(&mut first, 3);
+    let (snapshot, state) = (shared_nets(&first), first.optimizer_state().unwrap());
+    assert_eq!(state.step, 3);
+    assert_eq!(state.m.len(), first.parameter_count());
+    let mut second = trainer::<f64>(&snapshot, &device);
+    second.set_optimizer_state(&state).unwrap();
+    steps(&mut second, 3);
+    let mut cold = trainer::<f64>(&snapshot, &device);
+    steps(&mut cold, 3);
+    let one = straight.parameters().unwrap();
+    let apart = |other: &GpuTrainer<f64>| {
+        let other = other.parameters().unwrap();
+        let differences: Vec<f64> = one.iter().zip(&other).map(|(a, b)| a - b).collect();
+        largest(&differences)
+    };
+    assert!(apart(&second) < 1e-11, "{:e}", apart(&second));
+    // Without the state it is another run.
+    assert!(apart(&cold) > 1e-6, "{:e}", apart(&cold));
+}
+
+/// Slots for exactly the neighbors there are, and one slot fewer: then the
+/// frame is trained with the nearest ones, and the trainer says so.
+#[test]
+fn the_trainer_reports_only_more_neighbors_than_slots() {
+    let Some(device) = device() else { return };
+    let frame = frame(TRICLINIC, 3, 3, true, 160);
+    let mut model = with_shared_nets(Shape { width: 16, ..USUAL }, 161);
+    let most = most(&model.folded().unwrap(), &frame);
+    model.descriptor.sel = vec![most];
+    let data = near(&model, &frame, 162);
+    let mut full = trainer::<f64>(&model, &device);
+    let got = gradient_of(&mut full, &data, EACH);
+    assert!(!full.last_truncated());
+    let expected = on_a_tape(&model, &data, EACH);
+    same_gradient("every slot taken", &model, got, expected, 1e-5);
+    model.descriptor.sel = vec![most - 1];
+    let mut short = trainer::<f64>(&model, &device);
+    let (_, got) = accumulate(&mut short, &data, EACH, 1.0);
+    assert!(short.last_truncated());
+    let folded = model.folded().unwrap();
+    let mut potential = GpuPotential::<f64>::new(&folded, device).unwrap();
+    let expected = potential.eval(&frame).unwrap();
+    compare("one slot fewer", &got, &expected, FLOAT64);
+}
+
+/// What validation does: the loss, and a gradient that stays as it is.
+#[test]
+fn a_frame_at_scale_zero_adds_nothing_to_the_gradient() {
+    let Some(device) = device() else { return };
+    let model = with_shared_nets(USUAL, 170);
+    let mut trainer = trainer::<f64>(&model, &device);
+    let trained = near(&model, &frame(TRICLINIC, 3, 3, true, 171), 172);
+    let looked_at = near(&model, &frame(SMALL, 2, 3, true, 173), 174);
+    let (loss, _) = gradient_of(&mut trainer, &looked_at, EACH);
+    let (_, before) = gradient_of(&mut trainer, &trained, EACH);
+    let (again, _) = accumulate(&mut trainer, &looked_at, EACH, 0.0);
+    assert!((again - loss).abs() <= 1e-12 * loss);
+    assert_eq!(trainer.gradient().unwrap(), before);
+}
+
+/// Folded, a dpa1 model has the nets of a model by types; trained so, they
+/// would no longer be shared.
+#[test]
+fn the_trainer_refuses_a_folded_dpa1_model() {
     let Some(device) = device() else { return };
     let error = GpuTrainer::<f64>::new(&mixed(USUAL, 91), device).err();
     let error = error.unwrap().to_string();
     assert!(
-        error.contains("the GPU trainer has no dpa1 descriptor yet"),
+        error.contains("a folded dpa1 model cannot be trained"),
         "{error}"
     );
 }

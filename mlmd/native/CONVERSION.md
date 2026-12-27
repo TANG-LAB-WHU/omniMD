@@ -140,7 +140,11 @@ DeePMD-kit, in CI too: two of the files DeePMD-kit wrote against their native
 models, and the refusals. `tests/dpa1_gradient.rs` compares the parameter
 gradient of a loss with DeePMD-kit's. That fixture was made by another script
 with the same arithmetic; `tools/make_dpa1_gradient_fixture.py`, which is to
-make it again, has not been run yet.
+make it again, has not been run yet. `tests/gpu_dpa1.rs` compares the GPU
+trainer with the same numbers and with those of two frames that have more
+neighbors than slots (`fixtures/dpa1-cut-gradient-deepmd-reference.json`, also
+made by the other script). The tool makes that file again when it is given its
+name as the third argument, which has not been run either.
 
 This interchange converter does **not** consume `.pb`, `.pth`, checkpoint
 folders, or pickle. A separate [frozen-graph exporter](FROZEN.md) now supports

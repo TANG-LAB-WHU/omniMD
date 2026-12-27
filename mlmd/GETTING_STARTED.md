@@ -1513,7 +1513,8 @@ same commands as well, with tables for every descriptor if asked. The
 trainer trains a hybrid of any of the three descriptors.
 A DPA-1 model without attention layers (DeePMD-kit's `dpa1` with `attn_layer`
 0; [format](native/README.md#dpa-1-without-attention-layers)) is evaluated by
-the same commands too, with tables if asked; no trainer takes it yet. Its `sel`
+the same commands too, with tables if asked. The GPU trainer has the code to train it, not run on a
+device yet ([state](native/GPU_TRAINING.md#dpa1-what-is-there)). Its `sel`
 is one number for neighbors of any type. A frame in which an atom has more
 neighbors than that is refused by the CPU (`"device":"cpu"`), while this
 runtime evaluates it with the nearest `sel` and reports it: energy and forces

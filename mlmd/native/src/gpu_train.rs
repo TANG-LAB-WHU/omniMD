@@ -56,12 +56,32 @@
 //! or fewer slots reads its own table of that list (of every type the
 //! nearest neighbors in its slots, none at or beyond its cutoff), which is
 //! kept with the frame like the list itself.
+//!
+//! A dpa1 model (DPA-1 without attention layers, [`crate::dpa1`]) has one
+//! embedding net and one fitting net for all types. They are trained as they
+//! are, not folded: the embedding T(k) of a type k is among their inputs, and
+//! a row of the embedding net has the input (s, T(neighbor), T(center)), or
+//! (s, T(neighbor)) with `type_one_side`, and the tangent (1, 0, ..., 0),
+//! since T does not depend on the positions. With `concat_output_tebd` the
+//! fitting net gets D with T(center) behind it, whose tangent is that of D
+//! with zeros behind. The reverse passes give the adjoints of these inputs,
+//! and ∂L/∂T(k) is their sum over the rows with a neighbor of type k, the
+//! rows with a center of type k and the atoms of type k. T(k) is row k of the
+//! weights W of the type embedding, plus its bias b and, if that layer hands
+//! on its input, the one-hot vector of k; so ∂L/∂W is ∂L/∂T row by row, and
+//! ∂L/∂b its sum over the types. The neighbor list is made as the potential
+//! makes it for these models: every atom of type 0, which has all the slots.
+//! What lies between the two nets is se_e2_a, with its kernels.
+use crate::dpa1::Dpa1Model;
+use crate::dpa1_gradient::{Dpa1Layout, Dpa1Network};
 use crate::gpu_model::{
     angular_force_shared, descriptor_warps, launch_error, pair_dtheta_shared, pair_force_shared,
-    pair_shared, radial_force_shared, source as model_source, PAIR_BLOCK, PAIR_FORCE_BLOCK,
+    pair_shared, radial_force_shared, slots_by_type, source as model_source, PAIR_BLOCK,
+    PAIR_FORCE_BLOCK,
 };
 use crate::{
-    Activation, Descriptor, DescriptorKind, Layer, Model, Network, Residual, RADIAL_RESCALE,
+    Activation, Descriptor, DescriptorKind, Layer, Model, NativeModel, Network, Residual,
+    RADIAL_RESCALE,
 };
 use omnimd_gpu::{
     Activation as DeviceActivation, Cell, CudaFunction, CudaSlice, Device, LaunchConfig,
@@ -371,6 +391,189 @@ INSTANTIATE(float, f32)
 INSTANTIATE(double, f64)
 "#;
 
+/// The kernels that only a dpa1 model needs, a module of their own: those of
+/// the other descriptors stay as they are, to the last byte of their text.
+const DPA1_SOURCE: &str = r#"
+// `train_switch` of the trainer's kernels, whose arithmetic this has to have.
+__device__ void type_switch(double r, double rmin, double inv_range, double* q, double* dq) {
+    if (r < rmin) { *q = 1.0; *dq = 0.0; return; }
+    double t = (r - rmin) * inv_range, z = 1.0 - t;
+    *q = z * z * z * (1.0 + 3.0 * t + 6.0 * t * t);
+    *dq = -30.0 * t * t * z * z * inv_range;
+}
+
+// Component `j` of T(k), the embedding of type `k`: the output of one linear
+// layer for the one-hot vector of `k`. `theta` starts with its weights
+// [ntypes][tebd] and, with `bias`, its bias [tebd]; a layer without one has
+// other parameters there. With `residual` (`tebd` is `ntypes` or twice that)
+// the layer adds its input to its output, over again to the second half.
+template <typename P>
+__device__ P type_embedding(const P* theta, int ntypes, int tebd, int bias, int residual, int k,
+        int j) {
+    P value = theta[(long long)k * tebd + j];
+    if (bias) value += theta[(long long)ntypes * tebd + j];
+    if (residual && j % ntypes == k) value += P(1);
+    return value;
+}
+
+// The normalized environment rows of an atom whose slots are for neighbors of
+// any type and, for every embedding row, its radial entry and its pair of
+// types: center type * ntypes + neighbor type. The means are zero. One thread
+// per slot; the slots all count as those of neighbor type 0 in `rows`, the
+// table of `train_row`.
+//
+// An empty slot has no neighbor and so no type. All empty slots of a center
+// type write the same to the row they share: the radial entry 0 and neighbor
+// type 0, any valid type would do. The net runs on that row like on any
+// other, but the descriptor multiplies its output by an environment row of
+// zeros, so it adds nothing there and its adjoint is zero.
+template <typename P>
+__device__ void type_env_rows(const int* index, const double* delta, const double* dist,
+        const int* atype, const double* dstd_inv, const int* rows, int natoms, int slots,
+        int ntypes, double rmin, double inv_range, double* env, P* radial, int* pair) {
+    long long idx = (long long)blockIdx.x * blockDim.x + threadIdx.x;
+    if (idx >= (long long)natoms * slots) return;
+    int i = (int)(idx / slots), s = (int)(idx % slots), j = index[idx];
+    const int* entry = rows + 3 * ((long long)i * ntypes);
+    long long row = entry[2];
+    int neighbor = 0;
+    double r4[4] = {0.0, 0.0, 0.0, 0.0};
+    if (j >= 0) {
+        row = (long long)entry[0] + s;
+        neighbor = atype[j];
+        const double* d = delta + 3 * idx;
+        double r = dist[idx], inv = 1.0 / r, q, dq;
+        type_switch(r, rmin, inv_range, &q, &dq);
+        double sw = q * inv;
+        r4[0] = sw;
+        for (int a = 0; a < 3; ++a) r4[a + 1] = sw * (d[a] * inv);
+    }
+    const double* inv_std = dstd_inv + 4 * atype[i];
+    for (int a = 0; a < 4; ++a) {
+        r4[a] *= inv_std[a];
+        env[4 * idx + a] = r4[a];
+    }
+    radial[row] = (P)r4[0];
+    pair[row] = atype[i] * ntypes + neighbor;
+}
+
+// The inputs of the embedding rows and their tangents, both [rows][inputs]:
+// the radial entry, T of the neighbor's type and, if there are as many inputs,
+// T of the center's. Only the radial entry has a tangent, 1. One thread per
+// number.
+template <typename P>
+__device__ void type_inputs(const P* radial, const int* pair, const P* theta, long long rows,
+        int inputs, int ntypes, int tebd, int bias, int residual, P* x, P* xdot) {
+    long long idx = (long long)blockIdx.x * blockDim.x + threadIdx.x;
+    if (idx >= rows * inputs) return;
+    long long row = idx / inputs;
+    int column = (int)(idx % inputs);
+    if (column == 0) {
+        x[idx] = radial[row];
+        xdot[idx] = P(1);
+        return;
+    }
+    int j = column - 1;
+    int k = j < tebd ? pair[row] % ntypes : pair[row] / ntypes;
+    x[idx] = type_embedding(theta, ntypes, tebd, bias, residual, k, j % tebd);
+    xdot[idx] = P(0);
+}
+
+// T of every atom's own type, at the columns from `first` on of its row in
+// `out`, or with `tangent` the zeros that are its tangent. One thread per
+// number.
+template <typename P>
+__device__ void type_centers(const int* atype, const P* theta, int natoms, int ntypes, int tebd,
+        int bias, int residual, int first, int stride, int tangent, P* out) {
+    long long idx = (long long)blockIdx.x * blockDim.x + threadIdx.x;
+    if (idx >= (long long)natoms * tebd) return;
+    long long i = idx / tebd;
+    int j = (int)(idx % tebd);
+    out[i * stride + first + j] =
+        tangent ? P(0) : type_embedding(theta, ntypes, tebd, bias, residual, atype[i], j);
+}
+
+// Adds to `dt` ([ntypes][tebd]) the adjoints of the inputs that are T of a
+// type: the columns from `first` on of `xbar` ([rows][stride]). The type of a
+// row is kind[row] / divisor % ntypes: of a pair of types the neighbor's with
+// the divisor 1 and the center's with the divisor `ntypes`; and with the
+// divisor 1 the type itself, where `kind` has the types of atoms. The sums
+// are in double precision for both precisions of the networks: a type can
+// have every row of a frame. One thread per component and `piece` rows, which
+// adds its sum when the type changes.
+template <typename P>
+__device__ void type_adjoint(const P* xbar, const int* kind, int divisor, long long rows,
+        int stride, int first, int ntypes, int tebd, int piece, double* dt) {
+    long long idx = (long long)blockIdx.x * blockDim.x + threadIdx.x;
+    long long begin = idx / tebd * piece, end = begin + piece;
+    int j = (int)(idx % tebd);
+    if (begin >= rows) return;
+    if (end > rows) end = rows;
+    int k = kind[begin] / divisor % ntypes;
+    double sum = 0.0;
+    for (long long row = begin; row < end; ++row) {
+        int own = kind[row] / divisor % ntypes;
+        if (own != k) {
+            atomicAdd(&dt[(long long)k * tebd + j], sum);
+            k = own;
+            sum = 0.0;
+        }
+        sum += (double)xbar[row * stride + first + j];
+    }
+    atomicAdd(&dt[(long long)k * tebd + j], sum);
+}
+
+// Adds to the gradient what the type embedding has of it, from dL/dT in `dt`:
+// the input of its layer is one-hot, so dL/dW is dL/dT, and with `bias` dL/db
+// is its sum over the types. One thread per weight.
+template <typename P>
+__device__ void type_gradient(const double* dt, int ntypes, int tebd, int bias, P* gradient) {
+    long long idx = (long long)blockIdx.x * blockDim.x + threadIdx.x;
+    long long weights = (long long)ntypes * tebd;
+    if (idx >= weights) return;
+    gradient[idx] += (P)dt[idx];
+    if (!bias || idx >= tebd) return;
+    double sum = 0.0;
+    for (int k = 0; k < ntypes; ++k) sum += dt[(long long)k * tebd + idx];
+    gradient[weights + idx] += (P)sum;
+}
+
+#define INSTANTIATE(P, S)                                                                         \
+extern "C" __global__ void dpa1_env_rows_##S(const int* index, const double* delta,               \
+        const double* dist, const int* atype, const double* dstd_inv, const int* rows,            \
+        int natoms, int slots, int ntypes, double rmin, double inv_range, double* env,            \
+        P* radial, int* pair) {                                                                   \
+    type_env_rows<P>(index, delta, dist, atype, dstd_inv, rows, natoms, slots, ntypes, rmin,      \
+                     inv_range, env, radial, pair);                                               \
+}                                                                                                 \
+extern "C" __global__ void dpa1_inputs_##S(const P* radial, const int* pair, const P* theta,      \
+        long long rows, int inputs, int ntypes, int tebd, int bias, int residual, P* x,           \
+        P* xdot) {                                                                                \
+    type_inputs<P>(radial, pair, theta, rows, inputs, ntypes, tebd, bias, residual, x, xdot);     \
+}                                                                                                 \
+extern "C" __global__ void dpa1_centers_##S(const int* atype, const P* theta, int natoms,         \
+        int ntypes, int tebd, int bias, int residual, int first, int stride, int tangent,         \
+        P* out) {                                                                                 \
+    type_centers<P>(atype, theta, natoms, ntypes, tebd, bias, residual, first, stride, tangent,   \
+                    out);                                                                         \
+}                                                                                                 \
+extern "C" __global__ void dpa1_adjoint_##S(const P* xbar, const int* kind, int divisor,          \
+        long long rows, int stride, int first, int ntypes, int tebd, int piece, double* dt) {     \
+    type_adjoint<P>(xbar, kind, divisor, rows, stride, first, ntypes, tebd, piece, dt);           \
+}                                                                                                 \
+extern "C" __global__ void dpa1_gradient_##S(const double* dt, int ntypes, int tebd, int bias,    \
+        P* gradient) {                                                                            \
+    type_gradient<P>(dt, ntypes, tebd, bias, gradient);                                           \
+}
+INSTANTIATE(float, f32)
+INSTANTIATE(double, f64)
+"#;
+
+/// Rows a thread of the kernel that sums the adjoints of T goes through:
+/// enough that the additions of the threads do not matter where the types of
+/// the rows follow each other, few enough that no thread loops for long.
+const ADJOINT_ROWS: usize = 64;
+
 const BLOCK: u32 = 128;
 const SHARED_LIMIT: usize = 48 * 1024;
 
@@ -508,7 +711,11 @@ pub struct GpuTrainer<P: Scalar> {
     device: Arc<Device>,
     metadata: ModelMetadata,
     /// Structure, normalization and bias; parameters are refreshed on export.
+    /// For a dpa1 model what [`Self::for_dpa1`] makes of its folded one: not
+    /// a model to export or to evaluate.
     model: Model,
+    /// The dpa1 model that is trained.
+    dpa1: Option<Shared>,
     /// The descriptors: one for a model of one descriptor, those of the list
     /// of a hybrid in its order.
     parts: Vec<Part<P>>,
@@ -540,6 +747,38 @@ pub struct GpuTrainer<P: Scalar> {
     truncated: bool,
 }
 
+/// A dpa1 model in training: the one that was given, which gives the trained
+/// one its structure, the order of its parameters, and the type embedding.
+struct Shared {
+    start: Dpa1Model,
+    layout: Dpa1Layout,
+    types: TypeEmbedding,
+}
+
+/// The type embedding of a dpa1 model on the device. Its parameters are the
+/// first of all: the weights `[ntypes][width]`, then the bias if it has one.
+/// Every kernel works out T from them itself, so there is no copy of T that
+/// an update would leave behind.
+struct TypeEmbedding {
+    ntypes: usize,
+    /// Components of T.
+    width: usize,
+    /// Whether it has a bias among the parameters (`use_tebd_bias`).
+    bias: bool,
+    /// Whether its layer adds the one-hot vector to its output.
+    residual: bool,
+    /// The embedding net gets T of the center too (no `type_one_side`).
+    both: bool,
+    /// Where T of the center starts among the inputs of the fitting net:
+    /// behind the components of the descriptor. None if it does not get it
+    /// (no `concat_output_tebd`).
+    behind: Option<usize>,
+    write_inputs: CudaFunction,
+    write_centers: CudaFunction,
+    sum_adjoints: CudaFunction,
+    add_gradient: CudaFunction,
+}
+
 /// One descriptor of the model: its embedding nets among the parameters and
 /// what its kernels read. A model has one; a hybrid has one for every
 /// descriptor of its list, each with cutoffs, slots, statistics and nets of
@@ -551,6 +790,8 @@ struct Part<P: Scalar> {
     rcut_smth: f64,
     /// 1 / (rcut - rcut_smth), for the switching function.
     inv_range: f64,
+    /// One entry per type; dpa1: all slots, which are for neighbors of any
+    /// type, in the first.
     sel: Vec<usize>,
     slots: usize,
     width: usize,
@@ -561,13 +802,19 @@ struct Part<P: Scalar> {
     features: usize,
     first_feature: usize,
     /// The embedding nets depend on the neighbor type only: the parameters
-    /// hold one per neighbor type instead of one per pair of types.
+    /// hold one per neighbor type instead of one per pair of types. Also set
+    /// for dpa1, whose slots are all of one type and whose rows are all one
+    /// net's.
     one_side: bool,
+    /// dpa1: the slots are for neighbors of any type, and the inputs of the
+    /// embedding net are the radial entry and the embeddings of the types.
+    any_type: bool,
     /// Net `center type · ntypes + neighbor type`, or net `neighbor type`
     /// when the nets do not depend on the center: the layouts, and all of
     /// them as one set that evaluates every row with the net it names.
     /// se_e3: net `neighbor type · ntypes + neighbor type`, where the two
-    /// orders of a pair of types name the same parameters.
+    /// orders of a pair of types name the same parameters. dpa1: every pair
+    /// `center type · ntypes + neighbor type` names those of the one net.
     embedding: Vec<Vec<TrainLayer>>,
     embedding_set: TrainSet<P>,
     davg: CudaSlice<f64>,
@@ -922,7 +1169,8 @@ struct Rows<P: Scalar> {
     /// se_e2_a: the normalized environment rows. The others have none.
     env: Option<CudaSlice<f64>>,
     /// The input and the net of every embedding row. se_e3 in a frame
-    /// without a pair: one value that nothing reads.
+    /// without a pair: one value that nothing reads. dpa1: the first of the
+    /// inputs, the radial entry, and the net that is the pair of types.
     input: CudaSlice<P>,
     network: CudaSlice<i32>,
     /// se_e3: what every pair counts in the descriptor.
@@ -966,12 +1214,218 @@ fn per_atom(natoms: usize, shared: usize) -> LaunchConfig {
     }
 }
 
+/// Blocks for at least `threads` threads.
+fn at_least(threads: usize) -> Result<LaunchConfig> {
+    let blocks = i32::try_from(threads.div_ceil(BLOCK as usize)).map_err(|_| {
+        Error(format!(
+            "a dpa1 kernel with {threads} threads is out of range"
+        ))
+    })?;
+    Ok(LaunchConfig {
+        grid_dim: (blocks as u32, 1, 1),
+        block_dim: (BLOCK, 1, 1),
+        shared_mem_bytes: 0,
+    })
+}
+
+impl TypeEmbedding {
+    /// That of `model`, a valid one, for networks in `P`; `features` are the
+    /// components of its descriptor.
+    fn new<P: Scalar>(device: &Device, model: &Dpa1Model, features: usize) -> Result<Self> {
+        let d = &model.descriptor;
+        let kernel = |name: &str| {
+            device
+                .kernels()
+                .function(DPA1_SOURCE, &format!("{name}_{}", P::SUFFIX))
+        };
+        Ok(Self {
+            ntypes: model.type_map.len(),
+            width: d.type_embedding.output_size(),
+            bias: d.use_tebd_bias,
+            residual: !matches!(d.type_embedding.layers[0].residual, Residual::None),
+            both: !d.type_one_side,
+            behind: d.concat_output_tebd.then_some(features),
+            write_inputs: kernel("dpa1_inputs")?,
+            write_centers: kernel("dpa1_centers")?,
+            sum_adjoints: kernel("dpa1_adjoint")?,
+            add_gradient: kernel("dpa1_gradient")?,
+        })
+    }
+
+    /// Inputs of the embedding net.
+    fn inputs(&self) -> usize {
+        1 + self.width * if self.both { 2 } else { 1 }
+    }
+
+    /// The inputs of the embedding net for all its rows, and their tangents.
+    fn embedding_inputs<P: Scalar>(
+        &self,
+        device: &Device,
+        theta: &CudaSlice<P>,
+        rows: &Rows<P>,
+        count: usize,
+    ) -> Result<(CudaSlice<P>, CudaSlice<P>)> {
+        let values = count * self.inputs();
+        // SAFETY: the kernel writes every element.
+        let mut x = unsafe { device.alloc_uninit::<P>(values)? };
+        let mut xdot = unsafe { device.alloc_uninit::<P>(values)? };
+        let (count_i, inputs_i) = (count as i64, self.inputs() as i32);
+        let (ntypes_i, width_i) = (self.ntypes as i32, self.width as i32);
+        let (bias_i, residual_i) = (i32::from(self.bias), i32::from(self.residual));
+        let stream = device.stream();
+        let mut launch = stream.launch_builder(&self.write_inputs);
+        launch
+            .arg(&rows.input)
+            .arg(&rows.network)
+            .arg(theta)
+            .arg(&count_i)
+            .arg(&inputs_i)
+            .arg(&ntypes_i)
+            .arg(&width_i)
+            .arg(&bias_i)
+            .arg(&residual_i)
+            .arg(&mut x)
+            .arg(&mut xdot);
+        unsafe { launch.launch(at_least(values)?) }
+            .map(drop)
+            .map_err(launch_error("embedding input"))?;
+        Ok((x, xdot))
+    }
+
+    /// Writes behind the components of the descriptor of every atom, in
+    /// `out` with `stride` values per atom, the embedding of its type; with
+    /// `tangent` the zeros that belong behind the tangent of the descriptor.
+    /// Nothing if the fitting net does not get the type.
+    #[allow(clippy::too_many_arguments)]
+    fn behind_descriptor<P: Scalar>(
+        &self,
+        device: &Device,
+        theta: &CudaSlice<P>,
+        atype: &CudaSlice<i32>,
+        natoms: usize,
+        stride: usize,
+        tangent: bool,
+        out: &mut CudaSlice<P>,
+    ) -> Result<()> {
+        let Some(first) = self.behind else {
+            return Ok(());
+        };
+        let (n_i, first_i, stride_i) = (natoms as i32, first as i32, stride as i32);
+        let (ntypes_i, width_i) = (self.ntypes as i32, self.width as i32);
+        let (bias_i, residual_i) = (i32::from(self.bias), i32::from(self.residual));
+        let tangent_i = i32::from(tangent);
+        let stream = device.stream();
+        let mut launch = stream.launch_builder(&self.write_centers);
+        launch
+            .arg(atype)
+            .arg(theta)
+            .arg(&n_i)
+            .arg(&ntypes_i)
+            .arg(&width_i)
+            .arg(&bias_i)
+            .arg(&residual_i)
+            .arg(&first_i)
+            .arg(&stride_i)
+            .arg(&tangent_i)
+            .arg(out);
+        unsafe { launch.launch(at_least(natoms * self.width)?) }
+            .map(drop)
+            .map_err(launch_error("type of the centers"))
+    }
+
+    /// Adds to `gradient` what the type embedding has of it, from the
+    /// adjoints of the inputs of both nets: `xbar` of the embedding net, for
+    /// `rows` rows with the pairs of types `pair`, and `dbar` of the fitting
+    /// net, for `natoms` atoms with `stride` inputs each.
+    #[allow(clippy::too_many_arguments)]
+    fn backward<P: Scalar>(
+        &self,
+        device: &Device,
+        xbar: &CudaSlice<P>,
+        pair: &CudaSlice<i32>,
+        rows: usize,
+        dbar: &CudaSlice<P>,
+        atype: &CudaSlice<i32>,
+        natoms: usize,
+        stride: usize,
+        gradient: &mut CudaSlice<P>,
+    ) -> Result<()> {
+        // dL/dT of every type: the sum over all places where T is an input.
+        let mut dt = device.zeros::<f64>(self.ntypes * self.width)?;
+        // The type of the neighbor of a pair, or an atom's own; that of its
+        // center.
+        let (own, center) = (1, self.ntypes);
+        let inputs = self.inputs();
+        self.sum(device, xbar, pair, own, rows, inputs, 1, &mut dt)?;
+        if self.both {
+            let first = 1 + self.width;
+            self.sum(device, xbar, pair, center, rows, inputs, first, &mut dt)?;
+        }
+        if let Some(first) = self.behind {
+            self.sum(device, dbar, atype, own, natoms, stride, first, &mut dt)?;
+        }
+        let (ntypes_i, width_i) = (self.ntypes as i32, self.width as i32);
+        let bias_i = i32::from(self.bias);
+        let stream = device.stream();
+        let mut launch = stream.launch_builder(&self.add_gradient);
+        launch
+            .arg(&dt)
+            .arg(&ntypes_i)
+            .arg(&width_i)
+            .arg(&bias_i)
+            .arg(gradient);
+        unsafe { launch.launch(at_least(self.ntypes * self.width)?) }
+            .map(drop)
+            .map_err(launch_error("type embedding gradient"))
+    }
+
+    /// Adds to `dt` the columns of `xbar` (`rows` rows of `stride` values)
+    /// from `first` on, which are adjoints of T of the type
+    /// `kind[row] / divisor % ntypes`.
+    #[allow(clippy::too_many_arguments)]
+    fn sum<P: Scalar>(
+        &self,
+        device: &Device,
+        xbar: &CudaSlice<P>,
+        kind: &CudaSlice<i32>,
+        divisor: usize,
+        rows: usize,
+        stride: usize,
+        first: usize,
+        dt: &mut CudaSlice<f64>,
+    ) -> Result<()> {
+        let (divisor_i, rows_i) = (divisor as i32, rows as i64);
+        let (stride_i, first_i) = (stride as i32, first as i32);
+        let (ntypes_i, width_i) = (self.ntypes as i32, self.width as i32);
+        let piece_i = ADJOINT_ROWS as i32;
+        let stream = device.stream();
+        let mut launch = stream.launch_builder(&self.sum_adjoints);
+        launch
+            .arg(xbar)
+            .arg(kind)
+            .arg(&divisor_i)
+            .arg(&rows_i)
+            .arg(&stride_i)
+            .arg(&first_i)
+            .arg(&ntypes_i)
+            .arg(&width_i)
+            .arg(&piece_i)
+            .arg(dt);
+        unsafe { launch.launch(at_least(rows.div_ceil(ADJOINT_ROWS) * self.width)?) }
+            .map(drop)
+            .map_err(launch_error("type adjoint"))
+    }
+}
+
 impl<P: Scalar> Part<P> {
     /// The descriptor `d` of a model whose neighbor list has the slots
     /// `list_sel` within `list_rcut`. Its embedding nets go to the end of
     /// `theta`; `first_feature` is the place of its components among those
     /// of the model, and `context` goes before the message of a descriptor
-    /// that cannot be trained (its place in the list of a hybrid).
+    /// that cannot be trained (its place in the list of a hybrid). `one_net`
+    /// is for dpa1: its embedding net with the number of its inputs, in the
+    /// place of the folded ones of `d`, whose `sel` is by type here.
+    #[allow(clippy::too_many_arguments)]
     fn new(
         device: &Device,
         d: &Descriptor,
@@ -980,8 +1434,13 @@ impl<P: Scalar> Part<P> {
         first_feature: usize,
         theta: &mut Vec<f64>,
         context: &str,
+        one_net: Option<(&Network, usize)>,
     ) -> Result<Self> {
-        let Some(kind) = d.descriptor_kind() else {
+        // dpa1 has the kernels of se_e2_a, but for that of its rows.
+        let kind = d
+            .descriptor_kind()
+            .or(one_net.map(|_| DescriptorKind::SeE2A));
+        let Some(kind) = kind else {
             return Err(Error(format!(
                 "{context}the GPU trainer supports the se_e2_a, se_e2_r and se_e3 descriptors and hybrids of them, not {}",
                 d.kind
@@ -1008,17 +1467,22 @@ impl<P: Scalar> Part<P> {
         if shared > SHARED_LIMIT {
             return Err(Error(format!(
                 "{context}GPU {} training does not fit shared memory with embedding width {width} and {slots} neighbor slots",
-                kind.name()
+                d.kind
             )));
         }
         // One net per neighbor type when the nets are shared between the
-        // central types, else the net of every pair of types.
-        let one_side = d.type_one_side;
-        let embedding: Vec<Vec<TrainLayer>> = match kind {
+        // central types, else the net of every pair of types. For dpa1 the
+        // key says something else (whether the net gets the type of the
+        // center), and the rows of its one neighbor type are one net's.
+        let one_side = one_net.is_some() || d.type_one_side;
+        let embedding: Vec<Vec<TrainLayer>> = match (one_net, kind) {
+            // dpa1: the one net is among the parameters once, and every
+            // pair of types names it.
+            (Some((network, inputs)), _) => vec![pack(network, inputs, theta); ntypes * ntypes],
             // se_e3: the net of a pair of neighbor types is among the
             // parameters once, in the order of the pairs t <= u, and both
             // orders of the pair name it.
-            DescriptorKind::SeE3 => {
+            (None, DescriptorKind::SeE3) => {
                 let mut layouts = vec![Vec::new(); ntypes * ntypes];
                 for t in 0..ntypes {
                     for u in t..ntypes {
@@ -1029,7 +1493,7 @@ impl<P: Scalar> Part<P> {
                 }
                 layouts
             }
-            _ => {
+            (None, _) => {
                 let nets: Vec<&Network> = match one_side {
                     true => d.embedding[0].iter().collect(),
                     false => d.embedding.iter().flatten().collect(),
@@ -1082,7 +1546,12 @@ impl<P: Scalar> Part<P> {
                 descriptor_reverse: model_kernel("se_e3_reverse")?,
             },
             _ => Kernels {
-                env: model_kernel("se_e2_a_env_rows")?,
+                env: match one_net {
+                    Some(_) => device
+                        .kernels()
+                        .function(DPA1_SOURCE, &format!("dpa1_env_rows_{}", P::SUFFIX))?,
+                    None => model_kernel("se_e2_a_env_rows")?,
+                },
                 descriptor: model_kernel(&format!("{name}_descriptor_rows"))?,
                 force: model_kernel(&format!("{name}_backward_rows"))?,
                 pair_force: None,
@@ -1137,6 +1606,7 @@ impl<P: Scalar> Part<P> {
             features: d.features(),
             first_feature,
             one_side,
+            any_type: one_net.is_some(),
             embedding,
             embedding_set,
             davg: device.upload(&davg)?,
@@ -1264,6 +1734,7 @@ impl<P: Scalar> Part<P> {
         }
         // Embedding rows: one per neighbor, and one per pair of types for
         // all its empty slots, whose input is the same normalized zero.
+        // (dpa1: one per center type; its slots have one neighbor type.)
         let (row_table, blocks, rows_embedding) =
             embedding_rows(&filled, block, &self.sel, self.one_side)?;
         let seen = Seen {
@@ -1334,6 +1805,52 @@ impl<P: Scalar> Part<P> {
         })
     }
 
+    /// dpa1: the normalized environment rows of every atom, and the radial
+    /// entry and the pair of types of every embedding row.
+    fn any_type_rows(
+        &self,
+        device: &Device,
+        list: &NeighborList,
+        seen: &Seen,
+        row_table: &CudaSlice<i32>,
+        atype: &CudaSlice<i32>,
+    ) -> Result<Rows<P>> {
+        let natoms = list.natoms;
+        let (index, delta, dist) = seen.slots(list);
+        let (n_i, slots_i, ntypes_i) = (natoms as i32, self.slots as i32, self.sel.len() as i32);
+        // SAFETY: the kernel writes every element: the slots of every atom,
+        // and a row for each of its neighbors and for its empty slots.
+        let mut env = unsafe { device.alloc_uninit::<f64>(natoms * self.slots * 4)? };
+        let mut input = unsafe { device.alloc_uninit::<P>(seen.rows_embedding)? };
+        let mut network = unsafe { device.alloc_uninit::<i32>(seen.rows_embedding)? };
+        let stream = device.stream();
+        let mut launch = stream.launch_builder(&self.kernels.env);
+        launch
+            .arg(index)
+            .arg(delta)
+            .arg(dist)
+            .arg(atype)
+            .arg(&self.dstd_inv)
+            .arg(row_table)
+            .arg(&n_i)
+            .arg(&slots_i)
+            .arg(&ntypes_i)
+            .arg(&self.rcut_smth)
+            .arg(&self.inv_range)
+            .arg(&mut env)
+            .arg(&mut input)
+            .arg(&mut network);
+        unsafe { launch.launch(self.per_slot(natoms)) }
+            .map(drop)
+            .map_err(launch_error("environment"))?;
+        Ok(Rows {
+            env: Some(env),
+            input,
+            network,
+            weight: None,
+        })
+    }
+
     /// The normalized environment rows of every atom (se_e2_a) and, for the
     /// embedding nets, the radial entry and the net of every row; for se_e3
     /// the rows of the pairs ([`Self::pairs`]).
@@ -1348,6 +1865,9 @@ impl<P: Scalar> Part<P> {
             Layout::Slots(row_table) => row_table,
             Layout::Pairs(start) => return self.pairs(device, list, seen, start, atype),
         };
+        if self.any_type {
+            return self.any_type_rows(device, list, seen, row_table, atype);
+        }
         let natoms = list.natoms;
         let (index, delta, dist) = seen.slots(list);
         let (zero_i, n_i, slots_i) = (0i32, natoms as i32, self.slots as i32);
@@ -1927,9 +2447,86 @@ impl<P: Scalar> Part<P> {
 }
 
 impl<P: Scalar> GpuTrainer<P> {
+    /// The trainer of either kind of model. [`Self::native_model`] gives the
+    /// trained one back in the same kind.
+    pub fn for_model(model: &NativeModel, device: Arc<Device>) -> Result<Self> {
+        match model {
+            NativeModel::PerType(model) => Self::new(model, device),
+            NativeModel::Dpa1(model) => Self::for_dpa1(model, device),
+        }
+    }
+
+    /// The trainer of the shared nets of a dpa1 model. Its parameters,
+    /// gradient and optimizer state have the order of [`Dpa1Layout`].
+    fn for_dpa1(model: &Dpa1Model, device: Arc<Device>) -> Result<Self> {
+        let layout = Dpa1Layout::new(model)?;
+        let mut folded = model.folded()?;
+        let metadata = folded.validate()?;
+        let (d, ntypes) = (&model.descriptor, model.type_map.len());
+        // By type, as the list and the kernels take the slots: all of them
+        // are type 0's, and the search is told that every atom is of type 0.
+        // From here on `sel` has an entry for every type, as it has for the
+        // other descriptors.
+        folded.descriptor.sel = slots_by_type(&folded.descriptor, ntypes);
+        // The parameters: the type embedding, whose bias is one only with
+        // `use_tebd_bias`, then the embedding net and the fitting net.
+        let values = layout.values(model);
+        let mut theta = values[layout.range(Dpa1Network::TypeEmbedding)].to_vec();
+        let tebd = d.type_embedding.output_size();
+        let inputs = 1 + tebd * if d.type_one_side { 1 } else { 2 };
+        let part = Part::new(
+            &device,
+            &folded.descriptor,
+            &folded.descriptor.sel,
+            d.rcut,
+            0,
+            &mut theta,
+            "",
+            Some((&d.embedding, inputs)),
+        )?;
+        let types = TypeEmbedding::new::<P>(&device, model, part.features)?;
+        // The fitting net gets the type of the center behind the components
+        // of the descriptor. Every type names the one net.
+        let features = part.features + if d.concat_output_tebd { tebd } else { 0 };
+        let fitting = vec![pack(&model.fitting, features, &mut theta); ntypes];
+        if theta != values {
+            return Err(Error(
+                "the GPU trainer has the parameters of a dpa1 model in another order than its layout"
+                    .into(),
+            ));
+        }
+        // The folded nets are not trained: nothing may take them for the
+        // model.
+        folded.descriptor.embedding.clear();
+        folded.fitting.clear();
+        let shared = Shared {
+            start: model.clone(),
+            layout,
+            types,
+        };
+        Self::assemble(
+            device,
+            metadata,
+            folded,
+            Some(shared),
+            vec![part],
+            features,
+            fitting,
+            &theta,
+        )
+    }
+
+    /// The trainer of a model with a net for every type or pair of types. It
+    /// refuses a dpa1 model, which is one only when folded: training that
+    /// would train every copy of a shared net on its own.
     pub fn new(model: &Model, device: Arc<Device>) -> Result<Self> {
         let metadata = model.validate()?;
-        model.refuse_dpa1("the GPU trainer")?;
+        if model.descriptor.is_dpa1() {
+            return Err(Error(
+                "a folded dpa1 model cannot be trained, its shared nets are gone: give GpuTrainer::for_model the Dpa1Model of its file"
+                    .into(),
+            ));
+        }
         let d = &model.descriptor;
         // The parameters: the embedding nets of every descriptor in the
         // order of the descriptors, then the fitting nets.
@@ -1942,7 +2539,7 @@ impl<P: Scalar> GpuTrainer<P> {
                 false => String::new(),
             };
             let part = Part::new(
-                &device, part, &d.sel, d.rcut, features, &mut theta, &context,
+                &device, part, &d.sel, d.rcut, features, &mut theta, &context, None,
             )?;
             features += part.features;
             parts.push(part);
@@ -1955,6 +2552,31 @@ impl<P: Scalar> GpuTrainer<P> {
             }
             fitting.push(layers);
         }
+        Self::assemble(
+            device,
+            metadata,
+            model.clone(),
+            None,
+            parts,
+            features,
+            fitting,
+            &theta,
+        )
+    }
+
+    /// The trainer of these descriptors and fitting nets, laid out among the
+    /// parameters `theta`. `features` are the inputs of a fitting net.
+    #[allow(clippy::too_many_arguments)]
+    fn assemble(
+        device: Arc<Device>,
+        metadata: ModelMetadata,
+        model: Model,
+        dpa1: Option<Shared>,
+        parts: Vec<Part<P>>,
+        features: usize,
+        fitting: Vec<Vec<TrainLayer>>,
+        theta: &[f64],
+    ) -> Result<Self> {
         let fitting_set = TrainSet::new(&device, fitting.clone())?;
         let narrow = match parts.iter().any(|part| part.view.is_some()) {
             true => Some(device.kernels().function(model_source(), "hybrid_slots")?),
@@ -1967,13 +2589,14 @@ impl<P: Scalar> GpuTrainer<P> {
         let cast: Vec<P> = theta.iter().map(|&v| P::from_f64(v)).collect();
         Ok(Self {
             metadata,
-            model: model.clone(),
+            model,
+            dpa1,
             parts,
             features,
             gradient: device.zeros::<P>(cast.len())?,
             theta: device.upload(&cast)?,
             master: match P::SUFFIX {
-                "f32" => Some(device.upload(&theta)?),
+                "f32" => Some(device.upload(theta)?),
                 _ => None,
             },
             adam: None,
@@ -2005,9 +2628,9 @@ impl<P: Scalar> GpuTrainer<P> {
 
     /// Whether some atom of the frame last given to [`Self::accumulate`] had
     /// more neighbors of a type than the descriptor, or one descriptor of a
-    /// hybrid, has slots for (`sel`). The frame was then trained on with the
-    /// nearest ones, as `GpuPotential` evaluates it. Unspecified after an
-    /// error.
+    /// hybrid, has slots for (`sel`); for a dpa1 model, more neighbors of
+    /// all types together. The frame was then trained on with the nearest
+    /// ones, as `GpuPotential` evaluates it. Unspecified after an error.
     pub fn last_truncated(&self) -> bool {
         self.truncated
     }
@@ -2048,7 +2671,18 @@ impl<P: Scalar> GpuTrainer<P> {
         clock.lap(|t| &mut t.host_prepare)?;
         // One list for all descriptors: of a hybrid, with the largest of
         // their cutoffs and of every type the most slots any of them has.
-        let list = NeighborList::build(device, &positions, &sorted_types, &cell, d.rcut, &d.sel)?;
+        // Of dpa1 the slots are for neighbors of any type: to the search all
+        // atoms are of type 0, which has them all. (The list keeps those as
+        // its types; the kernels get `atype`.)
+        let all_alike: Vec<i32>;
+        let searched = match &self.dpa1 {
+            Some(_) => {
+                all_alike = vec![0; natoms];
+                &all_alike
+            }
+            None => &sorted_types,
+        };
+        let list = NeighborList::build(device, &positions, searched, &cell, d.rcut, &d.sel)?;
         let mut truncated = list.check(device)?;
         let mut parts = Vec::with_capacity(self.parts.len());
         for part in &self.parts {
@@ -2105,7 +2739,9 @@ impl<P: Scalar> GpuTrainer<P> {
     /// `type_one_side` one per neighbor type; of se_e3 one per pair of
     /// neighbor types `t <= u`, `t` major; of a hybrid those of its
     /// descriptors in the order of its list), then the fitting nets; per
-    /// layer weights `[input][output]`, bias, timestep.
+    /// layer weights `[input][output]`, bias, timestep. Of a dpa1 model in
+    /// the order of [`Dpa1Layout`]: the type embedding, whose bias is there
+    /// only with `use_tebd_bias`, the embedding net, the fitting net.
     ///
     /// Float32 networks compute with these rounded to float32; the values
     /// here are the float64 ones the optimizer keeps.
@@ -2137,8 +2773,24 @@ impl<P: Scalar> GpuTrainer<P> {
         Ok(())
     }
 
-    /// The model with the current parameters.
+    /// The model with the current parameters, in the kind it was given in.
+    pub fn native_model(&self) -> Result<NativeModel> {
+        let Some(shared) = &self.dpa1 else {
+            return self.model().map(NativeModel::PerType);
+        };
+        let mut model = shared.start.clone();
+        shared.layout.apply(&mut model, &self.parameters()?)?;
+        Ok(NativeModel::Dpa1(model))
+    }
+
+    /// [`Self::native_model`] of a model with a net for every type or pair
+    /// of types; fails for a dpa1 model.
     pub fn model(&self) -> Result<Model> {
+        if self.dpa1.is_some() {
+            return Err(Error(
+                "a dpa1 model has shared nets: take it with native_model".into(),
+            ));
+        }
         let theta = self.parameters()?;
         let mut model = self.model.clone();
         for (part, descriptor) in self.parts.iter().zip(model.descriptor.parts_mut()) {
@@ -2344,15 +2996,18 @@ impl<P: Scalar> GpuTrainer<P> {
         // a neighbor within its cutoff) has no pass.
         let mut tapes: Vec<Option<SetTape<P>>> = Vec::with_capacity(self.parts.len());
         for ((part, seen), rows) in parts.clone().zip(&rows) {
-            tapes.push(match seen.rows_embedding {
-                0 => None,
-                count => Some(part.embedding_set.forward(
-                    device,
-                    &self.theta,
-                    &rows.input,
-                    &rows.network,
-                    count,
-                )?),
+            let (set, count) = (&part.embedding_set, seen.rows_embedding);
+            let (theta, network) = (&self.theta, &rows.network);
+            tapes.push(match &self.dpa1 {
+                _ if count == 0 => None,
+                None => Some(set.forward(device, theta, &rows.input, network, count)?),
+                // The embeddings of the types are inputs too, and have no
+                // tangent.
+                Some(shared) => {
+                    let (x, xdot) = shared.types.embedding_inputs(device, theta, rows, count)?;
+                    let tape = set.forward_with_tangent(device, theta, &x, &xdot, network, count)?;
+                    Some(tape)
+                }
             });
         }
         // G and dG/d(input) of the rows of every descriptor; for one without
@@ -2370,12 +3025,18 @@ impl<P: Scalar> GpuTrainer<P> {
         // SAFETY (all `alloc_uninit` below): each buffer is fully written by
         // the kernels or the copy that follow before anything reads it; of
         // the buffers of D and of what goes with it, every descriptor
-        // writes its own components of every atom.
+        // writes its own components of every atom, and the type embedding of
+        // a dpa1 model those behind them.
         let mut descriptor = unsafe { device.alloc_uninit::<P>(natoms * features)? };
         // B of every se_e2_a descriptor.
         let mut b = Vec::with_capacity(self.parts.len());
         for (((part, seen), rows), (g, _)) in parts.clone().zip(&rows).zip(&embedded) {
             b.push(part.descriptor(device, seen, natoms, rows, g, &mut descriptor, features)?);
+        }
+        if let Some(shared) = &self.dpa1 {
+            let (types, theta) = (&shared.types, &self.theta);
+            let out = &mut descriptor;
+            types.behind_descriptor(device, theta, atype, natoms, features, false, out)?;
         }
         clock.lap(|t| &mut t.descriptor)?;
 
@@ -2530,6 +3191,10 @@ impl<P: Scalar> GpuTrainer<P> {
                 features,
             )?);
         }
+        if let Some(shared) = &self.dpa1 {
+            let (types, theta) = (&shared.types, &self.theta);
+            types.behind_descriptor(device, theta, atype, natoms, features, true, &mut ddot)?;
+        }
         clock.lap(|t| &mut t.tangent)?;
 
         // Fitting with the tangent, then its reverse pass with seeds
@@ -2585,6 +3250,40 @@ impl<P: Scalar> GpuTrainer<P> {
             let (Some(tape), Some((gbar, gpbar))) = (&tapes[number], &adjoints[number]) else {
                 continue;
             };
+            if let Some(shared) = &self.dpa1 {
+                // With the adjoints of the inputs, those of the types among
+                // them. The adjoints of their tangents, which are constants,
+                // are of no use.
+                let count = seen.rows_embedding;
+                let values = count * part.embedding_set.input();
+                let mut xbar = unsafe { device.alloc_uninit::<P>(values)? };
+                let mut xdbar = unsafe { device.alloc_uninit::<P>(values)? };
+                part.embedding_set.backward_to_input(
+                    device,
+                    &self.theta,
+                    &mut self.gradient,
+                    true,
+                    tape,
+                    &rows.network,
+                    gbar,
+                    gpbar,
+                    &seen.blocks,
+                    &mut xbar,
+                    &mut xdbar,
+                )?;
+                shared.types.backward(
+                    device,
+                    &xbar,
+                    &rows.network,
+                    count,
+                    &dbar,
+                    atype,
+                    natoms,
+                    features,
+                    &mut self.gradient,
+                )?;
+                continue;
+            }
             part.embedding_set.backward(
                 device,
                 &self.theta,
@@ -2643,6 +3342,7 @@ mod tests {
             &[
                 ("potential", super::model_source()),
                 ("trainer", super::SOURCE),
+                ("dpa1 trainer", super::DPA1_SOURCE),
             ],
         );
     }

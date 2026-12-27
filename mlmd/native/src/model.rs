@@ -1,7 +1,7 @@
 use omnimd_ml_contract::{Error, ModelMetadata, Result, Units};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Model {
     #[serde(serialize_with = "write_format", deserialize_with = "read_format")]
@@ -40,7 +40,7 @@ fn read_format<'de, D: Deserializer<'de>>(
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Descriptor {
     /// `se_e2_a`, `se_e2_r` or `se_e3`, with the `format` of the model that
@@ -275,17 +275,6 @@ impl Model {
             format!(
                 "{what} supports the se_e2_a descriptor only, not {}",
                 self.descriptor.kind
-            ),
-        )
-    }
-
-    /// The way of the parts of the crate that have no dpa1 descriptor yet to
-    /// say so. `what` names the part.
-    pub fn refuse_dpa1(&self, what: &str) -> Result<()> {
-        require(
-            !self.descriptor.is_dpa1(),
-            format!(
-                "{what} has no dpa1 descriptor yet: only the evaluators have, on the CPU and on the GPU runtime"
             ),
         )
     }
