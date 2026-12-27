@@ -29,7 +29,7 @@ enum NetworkPrecision {
     Float32,
 }
 
-/// Selects the omnimd-gpu se_e2_a runtime for a native model on `cuda:N`.
+/// Selects the omnimd-gpu runtime for a native model on `cuda:N`.
 #[derive(Clone, Copy, Default, Deserialize, PartialEq, Debug)]
 #[serde(deny_unknown_fields)]
 struct GpuRuntimeOptions {

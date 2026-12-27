@@ -130,8 +130,9 @@ stored means must all be zero; the flag `set_davg_zero` is not taken as proof
 of it. Only the sum of `sel` counts: it is the number of slots for neighbors of
 any type. It is converted with `--geometry dpmodel` only. **DeePMD-kit evaluates an atom with more neighbors
 than that with the nearest ones and gives no message; the native CPU evaluator
-refuses the frame.** So a converted model can fail on a frame that DeePMD-kit
-evaluates.
+refuses the frame, and the GPU runtime evaluates it as DeePMD-kit does and
+reports it.** So a converted model can fail on the CPU on a frame that
+DeePMD-kit evaluates.
 `tools/make_dpa1_fixture.py` builds four such models in the DeePMD-kit image,
 converts them and records DeePMD's energy, forces and virial, against which
 `tests/dpa1.rs` compares. `tools/test_convert_dpa1.py` runs without

@@ -1,5 +1,5 @@
-//! se_e2_a, se_e2_r, se_e3 and hybrid inference on the omnimd-gpu runtime
-//! (plan W6–W7).
+//! se_e2_a, se_e2_r, se_e3, hybrid and dpa1 inference on the omnimd-gpu
+//! runtime (plan W6–W7).
 //!
 //! Pipeline per frame, all on the device after one upload:
 //! cell-list neighbors (DeePMD truncation to `sel`) → environment matrix →
@@ -34,6 +34,18 @@
 //! embedding nets and the components of each descriptor, then through the
 //! fitting nets once, then back through each descriptor to the forces.
 //!
+//! A dpa1 model (without attention layers, folded: see
+//! [`crate::dpa1::Dpa1Model::folded`]) is an se_e2_a model but for its
+//! neighbor list, whose `sel` is one number for neighbors of any type. The
+//! search is told that all atoms are of one type, which has all the slots
+//! (`slots_by_type`, `AnyTypeSearch`), so it keeps the nearest of any
+//! type, nearest first. The environment kernel then names the net of a
+//! neighbor's row by the type of the neighbor, where that of se_e2_a names it
+//! by the type of the slot, and every later kernel is that of se_e2_a: a row
+//! has its net by number, and an empty slot, which has no type here, adds an
+//! embedding times the normalized zero, which is zero since the means of a
+//! dpa1 model are.
+//!
 //! `P` is the network precision (ADR-3). Geometry is always float64: the
 //! neighbor vectors, the environment rows as they are worked out, and their
 //! Jacobian with the sums that give forces and virial. What lies between is
@@ -44,7 +56,8 @@
 //!
 //! Unlike the CPU `NativePotential`, which rejects frames with more
 //! neighbors than `sel`, this path selects neighbors like DeePMD-kit 3 (the
-//! nearest `sum(sel)` of any type, then at most `sel[t]` per type);
+//! nearest `sum(sel)` of any type, then at most `sel[t]` per type, or for
+//! dpa1 the nearest `sel` of any type);
 //! [`GpuPotential::last_truncated`] and [`GpuPotential::truncated_frames`]
 //! report when that dropped neighbors. The search is given the atoms sorted
 //! by type, so candidates at exactly the same distance across the overall
@@ -146,11 +159,14 @@ struct RowTables {
 // term. With `rows` the empty slots write the normalized zero to the row
 // they share. `one_side` names the embedding net of a row by its neighbor
 // type alone: the nets of a trainer whose model has one per neighbor type.
+// `ANY_TYPE` is for a descriptor whose slots are for neighbors of any type
+// (dpa1): the net of a row goes by the type of the neighbor in the slot. An
+// empty slot has none, so this is not for launches with `rows`.
 // With `unshifted` the input of a neighbor's row is its radial entry over
 // the width alone, s/std, without the mean taken off: the place of the
 // neighbor in the tables of the nets, which count from the entry of a
 // neighbor at the cutoff. (The environment rows are normalized as always.)
-template <typename P, typename E>
+template <typename P, typename E, bool ANY_TYPE = false>
 __device__ void env_impl(const int* index, const double* delta, const double* dist,
         const int* atype, const double* davg, const double* dstd_inv, const int* slot_type,
         const int* slot_local, const int* sel, const int* offset, int first, int count, int slots,
@@ -190,7 +206,8 @@ __device__ void env_impl(const int* index, const double* delta, const double* di
     radial[row] = (P)(unshifted ? place : r4[0]);
     // Embedding net of this row: (model, center type, neighbor type), or the
     // neighbor type when the nets are the same for every center.
-    network[row] = one_side ? slot_type[s] : c * ntypes + slot_type[s];
+    if (ANY_TYPE) network[row] = c * ntypes + atype[index[slot]];
+    else network[row] = one_side ? slot_type[s] : c * ntypes + slot_type[s];
 }
 
 // How many neighbors of each type an atom has, counted by all threads of its
@@ -1427,6 +1444,15 @@ extern "C" __global__ void se_e2_a_env_##S(const int* index, const double* delta
                    offset, first, count, slots, ntypes, rmin, inv_range, env, radial, network,    \
                    nullptr, 0, unshifted);                                                        \
 }                                                                                                 \
+extern "C" __global__ void dpa1_env_##S(const int* index, const double* delta,                    \
+        const double* dist, const int* atype, const double* davg, const double* dstd_inv,         \
+        const int* slot_type, const int* slot_local, const int* sel, const int* offset,           \
+        int first, int count, int slots, int ntypes, double rmin, double inv_range, P* env,       \
+        P* radial, int* network, int unshifted) {                                                 \
+    env_impl<P, P, true>(index, delta, dist, atype, davg, dstd_inv, slot_type, slot_local, sel,   \
+                         offset, first, count, slots, ntypes, rmin, inv_range, env, radial,       \
+                         network, nullptr, 0, unshifted);                                         \
+}                                                                                                 \
 extern "C" __global__ void se_e2_a_env_rows_##S(const int* index, const double* delta,            \
         const double* dist, const int* atype, const double* davg, const double* dstd_inv,         \
         const int* slot_type, const int* slot_local, const int* sel, const int* offset,           \
@@ -2347,10 +2373,13 @@ pub struct GpuPotential<P: Scalar> {
     /// of a descriptor that go by center type hold model `m` at center type
     /// `m * ntypes + type`.
     models: usize,
-    /// The slots of the neighbor list by type: those of the model's
-    /// descriptor, which for a hybrid are the most of any of its
-    /// descriptors.
+    /// The slots of the neighbor list by type (see [`slots_by_type`]):
+    /// those of the model's descriptor, which for a hybrid are the most of
+    /// any of its descriptors.
     sel: Vec<usize>,
+    /// dpa1: what the search is told of the atoms' types, and the types
+    /// themselves for the kernels. For the others the list has them.
+    any_type: Option<AnyTypeSearch>,
     /// The descriptors of the models on the device: one, or those of a
     /// hybrid in the order of their components.
     parts: Vec<Part<P>>,
@@ -2425,6 +2454,73 @@ pub struct GpuPotential<P: Scalar> {
     profile: Option<StageTimes>,
 }
 
+/// The slots of a descriptor by neighbor type, as the neighbor search and
+/// the kernels take them: an entry for each of the `ntypes` types. A dpa1
+/// descriptor has one number, for neighbors of any type; the type that its
+/// search is told of all atoms has them all ([`AnyTypeSearch`]).
+fn slots_by_type(d: &Descriptor, ntypes: usize) -> Vec<usize> {
+    let mut sel = d.sel.clone();
+    if d.is_dpa1() {
+        sel.resize(ntypes, 0);
+    }
+    sel
+}
+
+/// The slots of `sel` as the kernels read them: the type of each slot, its
+/// place among those of its type, and the first slot of each type.
+fn slot_tables(sel: &[usize]) -> (Vec<i32>, Vec<i32>, Vec<i32>) {
+    let (mut types, mut places) = (Vec::new(), Vec::new());
+    let mut offsets = Vec::with_capacity(sel.len());
+    for (t, &count) in sel.iter().enumerate() {
+        offsets.push(types.len() as i32);
+        types.extend(std::iter::repeat_n(t as i32, count));
+        places.extend(0..count as i32);
+    }
+    (types, places, offsets)
+}
+
+/// The two answers to "of what type is this atom" of a model whose slots
+/// are for neighbors of any type. The neighbor list keeps the first of them
+/// as its `types`, so for such a model no kernel may read those: every
+/// center would have the statistics and the nets of type 0.
+#[derive(Default)]
+struct AnyTypeSearch {
+    /// For the neighbor search: type 0, whatever the atom is.
+    all_alike: Vec<i32>,
+    /// For the kernels: the type the atom has.
+    of_atoms: AtomTypes,
+}
+
+impl AnyTypeSearch {
+    /// What the search of `natoms` atoms is told.
+    fn for_search(&mut self, natoms: usize) -> &[i32] {
+        self.all_alike.resize(natoms, 0);
+        &self.all_alike
+    }
+}
+
+/// The types of the atoms of a pass, in its order, on the device: kept
+/// between evaluations and copied when they change.
+#[derive(Default)]
+struct AtomTypes {
+    known: Vec<i32>,
+    on_device: Option<CudaSlice<i32>>,
+}
+
+impl AtomTypes {
+    fn for_kernels(&mut self, device: &Device, types: &[i32]) -> Result<&CudaSlice<i32>> {
+        if self.on_device.is_none() || self.known != types {
+            // Nothing is known until the copy is made.
+            self.known.clear();
+            self.on_device = Some(device.upload(types)?);
+            self.known.extend_from_slice(types);
+        }
+        self.on_device
+            .as_ref()
+            .ok_or_else(|| Error("the types of the atoms are not on the device".into()))
+    }
+}
+
 /// The atoms of a pass sorted by type (see `GpuPotential::run`): the frame
 /// and the index in it of every atom, its position, its type and, for a
 /// batch, its frame again as the search takes it. With them the vectors of
@@ -2453,8 +2549,10 @@ struct SortScratch {
 /// its kernels read. A model has one; a hybrid has one for every descriptor
 /// of its list, each with cutoffs, slots, statistics and nets of its own.
 struct Part<P: Scalar> {
-    /// Which kernels the embedding rows go to.
+    /// Which kernels the embedding rows go to: for dpa1 those of se_e2_a.
     kind: DescriptorKind,
+    /// The descriptor as the model names it, for messages.
+    name: String,
     rcut: f64,
     rcut_smth: f64,
     /// 1 / (rcut - rcut_smth), for the switching function.
@@ -2966,7 +3064,8 @@ fn same_layout(a: &Descriptor, b: &Descriptor) -> bool {
 impl<P: Scalar> Part<P> {
     /// The descriptor `descriptors[m]` of model `m` on the device (all laid
     /// out like the first). `list_sel` and `list_rcut` are the slots and the
-    /// cutoff of the neighbor list it reads, `first_feature` is the place of
+    /// cutoff of the neighbor list it reads (by type: [`slots_by_type`]),
+    /// `first_feature` is the place of
     /// its components among those of the model, and `same_shape` words the
     /// error of nets that cannot be one set.
     fn new(
@@ -2979,11 +3078,17 @@ impl<P: Scalar> Part<P> {
         same_shape: &dyn Fn(Error) -> Error,
     ) -> Result<Self> {
         let d = descriptors[0];
-        let kind = d
-            .descriptor_kind()
-            .ok_or_else(|| Error(format!("no kernels for the descriptor {:?}", d.kind)))?;
+        // The arithmetic of dpa1 is that of se_e2_a once the environment
+        // kernel has named the nets.
+        let kind = match d.is_dpa1() {
+            true => DescriptorKind::SeE2A,
+            false => d
+                .descriptor_kind()
+                .ok_or_else(|| Error(format!("no kernels for the descriptor {:?}", d.kind)))?,
+        };
         let width = d.width();
-        let slots: usize = d.sel.iter().sum();
+        let sel = slots_by_type(d, ntypes);
+        let slots: usize = sel.iter().sum();
         // Of the force kernel, without the room for the sums of a block
         // across its warps: a pass has that where it fits.
         let backward_shared = match kind {
@@ -3001,7 +3106,7 @@ impl<P: Scalar> Part<P> {
         if backward_shared.max(before) > SHARED_LIMIT {
             return Err(Error(format!(
                 "GPU {} needs {backward_shared} bytes of shared memory per atom (embedding width {width}, {slots} neighbor slots); the limit is {SHARED_LIMIT}",
-                kind.name()
+                d.kind
             )));
         }
         // Model `m` has its nets and statistics at center type `m * ntypes +
@@ -3050,17 +3155,9 @@ impl<P: Scalar> Part<P> {
                 &mut tangent,
             )?;
         }
-        let mut slot_type = Vec::new();
-        let mut slot_local = Vec::new();
-        let mut offsets = Vec::with_capacity(ntypes);
-        for (t, &count) in d.sel.iter().enumerate() {
-            offsets.push(slot_type.len() as i32);
-            slot_type.extend(std::iter::repeat_n(t as i32, count));
-            slot_local.extend(0..count as i32);
-        }
-        let sel_i: Vec<i32> = d.sel.iter().map(|&s| s as i32).collect();
-        let sel_inv: Vec<f64> = d
-            .sel
+        let (slot_type, slot_local, offsets) = slot_tables(&sel);
+        let sel_i: Vec<i32> = sel.iter().map(|&s| s as i32).collect();
+        let sel_inv: Vec<f64> = sel
             .iter()
             .map(|&s| if s == 0 { 0.0 } else { 1.0 / s as f64 })
             .collect();
@@ -3073,7 +3170,10 @@ impl<P: Scalar> Part<P> {
         // The environment kernel serves se_e2_a and se_e2_r; se_e3 has its
         // rows from a kernel of its own.
         let kernels = Kernels {
-            env: function("se_e2_a_env")?,
+            env: function(match d.is_dpa1() {
+                true => "dpa1_env",
+                false => "se_e2_a_env",
+            })?,
             descriptor: function(&format!("{}_descriptor", kind.name()))?,
             backward: function(&format!("{}_backward", kind.name()))?,
             count: match three_body {
@@ -3127,7 +3227,7 @@ impl<P: Scalar> Part<P> {
         };
         // A descriptor with the slots and the cutoff of the list reads the
         // list as it is; any other, its own table of it.
-        let view = match d.sel == list_sel && d.rcut == list_rcut {
+        let view = match sel == list_sel && d.rcut == list_rcut {
             true => None,
             false => {
                 let mut first = 0i32;
@@ -3150,6 +3250,7 @@ impl<P: Scalar> Part<P> {
         };
         Ok(Self {
             kind,
+            name: d.kind.clone(),
             rcut: d.rcut,
             rcut_smth: d.rcut_smth,
             inv_range: 1.0 / (d.rcut - d.rcut_smth),
@@ -3378,7 +3479,7 @@ impl<P: Scalar> Part<P> {
             let table = NetTable::build(network, span, options).map_err(|e| {
                 Error(format!(
                     "the embedding net of {}{} for a center of type {center} and neighbors of type {neighbor}: {e}",
-                    self.kind.name(),
+                    self.name,
                     of_model(model, models)
                 ))
             })?;
@@ -3512,9 +3613,6 @@ impl<P: Scalar> GpuPotential<P> {
             return Err(Error("a committee needs at least one model".into()));
         };
         let mut metadata = first.validate()?;
-        for model in models {
-            model.refuse_dpa1("the GPU potential")?;
-        }
         // Once here, so that no evaluation validates the type map again.
         let type_keys = metadata.type_keys()?;
         let d = &first.descriptor;
@@ -3522,6 +3620,7 @@ impl<P: Scalar> GpuPotential<P> {
             Some(DescriptorKind::SeE2A) => "native-gpu-se-e2-a".into(),
             Some(DescriptorKind::SeE2R) => "native-gpu-se-e2-r".into(),
             Some(DescriptorKind::SeE3) => "native-gpu-se-e3".into(),
+            None if d.is_dpa1() => "native-gpu-dpa1".into(),
             None => "native-gpu-hybrid".into(),
         };
         // Network precision; geometry, forces and virial are float64 either way.
@@ -3554,6 +3653,9 @@ impl<P: Scalar> GpuPotential<P> {
                 "the members of a committee need networks of one shape: {e}"
             )),
         };
+        // The slots of the neighbor list, for the search and for the
+        // descriptors that read it.
+        let sel = slots_by_type(d, ntypes);
         // The descriptors of the models, each with the same one of every
         // member; their components follow each other.
         let mut parts = Vec::with_capacity(d.parts().len());
@@ -3567,7 +3669,7 @@ impl<P: Scalar> GpuPotential<P> {
                 &device,
                 &descriptors,
                 ntypes,
-                &d.sel,
+                &sel,
                 d.rcut,
                 features,
                 &same_shape,
@@ -3641,7 +3743,9 @@ impl<P: Scalar> GpuPotential<P> {
             metadata,
             type_keys,
             models: models.len(),
-            sel: d.sel.clone(),
+            search: NeighborSearch::new(d.rcut, &sel)?,
+            sel,
+            any_type: d.is_dpa1().then(AnyTypeSearch::default),
             parts,
             features,
             bias: models
@@ -3666,7 +3770,6 @@ impl<P: Scalar> GpuPotential<P> {
             block_sums_shared: false,
             inline_tables: None,
             tables_looked_up: false,
-            search: NeighborSearch::new(d.rcut, &d.sel)?,
             results_host: device.host_buffer(),
             frame_sums: device
                 .kernels()
@@ -4350,15 +4453,24 @@ impl<P: Scalar> GpuPotential<P> {
         let mut partial = unsafe { view_as::<f64>(&mut partial_part, 10 * segments * members)? };
         let mut partial_bits = unsafe { view_as::<i32>(&mut partial_bits_part, segments)? };
 
+        let searched_types: &[i32] = match &mut self.any_type {
+            Some(any) => any.for_search(natoms),
+            None => sorted_types,
+        };
         let list: &NeighborList = self.search.run_systems_mirrored(
             device,
             positions,
-            sorted_types,
+            searched_types,
             system,
             &cells,
             &mut status,
         )?;
-        let atype = &list.types;
+        // The types of the atoms as they are: the list has them when the
+        // search was given them.
+        let atype = match &mut self.any_type {
+            Some(any) => any.of_atoms.for_kernels(device, sorted_types)?,
+            None => &list.types,
+        };
         // hybrid: the tables of the descriptors that do not read the list
         // as it is. They add to the status what the search cannot know.
         for part in &mut self.parts {
@@ -5319,7 +5431,6 @@ pub fn open(model: &Model, ordinal: usize, options: GpuOptions) -> Result<Box<dy
         }
         Ok(Box::new(potential))
     }
-    model.refuse_dpa1("the GPU potential")?;
     let device = Arc::new(Device::new(ordinal)?);
     if options.float32 {
         build::<f32>(model, device, options)
@@ -5412,9 +5523,6 @@ pub fn open_committee(
         }
         Ok(Box::new(potential))
     }
-    for model in models {
-        model.refuse_dpa1("the GPU potential")?;
-    }
     let device = Arc::new(Device::new(ordinal)?);
     if options.float32 {
         build::<f32>(models, device, options)
@@ -5470,11 +5578,45 @@ impl<P: Scalar> Committee for GpuPotential<P> {
 mod tests {
     use super::{
         angular_descriptor_shared, angular_table_shared, check_layout, check_pass, force_way,
-        frame_sums_on_host, in_parallel, int_at, pair_chunks, pair_starts, set_int_at, sums_layout,
-        sums_segments, FittingPath, FittingRule, Scalar, BLOCK, FORCE_WAYS, FRAME_SUMS_THREADS,
-        GROUPED_MAX_GROUPS, MAX_ATOMS, WIDE_BLOCK,
+        frame_sums_on_host, in_parallel, int_at, pair_chunks, pair_starts, set_int_at, slot_tables,
+        slots_by_type, sums_layout, sums_segments, AnyTypeSearch, FittingPath, FittingRule, Scalar,
+        BLOCK, FORCE_WAYS, FRAME_SUMS_THREADS, GROUPED_MAX_GROUPS, MAX_ATOMS, WIDE_BLOCK,
     };
+    use crate::{Descriptor, NativePotential};
     use FittingPath::{Fused, Grouped, NetByNet};
+
+    fn descriptor(file: &str) -> Descriptor {
+        let model = NativePotential::from_json(file).unwrap();
+        model.model().descriptor.clone()
+    }
+
+    /// The slots of a dpa1 model are those of the one type that the search
+    /// is told all atoms have; those of the others stay by type.
+    #[test]
+    fn slots_for_any_type_are_those_of_one_type() {
+        let dpa1 = descriptor(include_str!("../fixtures/dpa1-tight-model.native.json"));
+        assert_eq!(dpa1.sel, [9]);
+        let sel = slots_by_type(&dpa1, 3);
+        assert_eq!(sel, [9, 0, 0]);
+        let (types, places, offsets) = slot_tables(&sel);
+        assert_eq!(types, [0; 9]);
+        assert_eq!(places, [0, 1, 2, 3, 4, 5, 6, 7, 8]);
+        assert_eq!(offsets, [0, 9, 9]);
+        assert_eq!(slots_by_type(&dpa1, 1), [9]);
+
+        let by_type = descriptor(include_str!("../fixtures/se-r-model.native.json"));
+        assert_eq!(slots_by_type(&by_type, by_type.sel.len()), by_type.sel);
+        let (types, places, offsets) = slot_tables(&[2, 0, 3]);
+        assert_eq!(types, [0, 0, 2, 2, 2]);
+        assert_eq!(places, [0, 1, 0, 1, 2]);
+        assert_eq!(offsets, [0, 2, 2]);
+
+        // Whatever was searched before.
+        let mut any = AnyTypeSearch::default();
+        for natoms in [3, 5, 2] {
+            assert_eq!(any.for_search(natoms), vec![0; natoms]);
+        }
+    }
 
     #[test]
     fn a_pass_stays_within_32_bit_indices() {

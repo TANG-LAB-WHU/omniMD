@@ -2774,6 +2774,16 @@ fn equidistant_neighbors_are_ranked_by_atom_then_delta() {
         2.5,
         &[4],
     );
+    // The same with types that no atom is told to have and no slot is for:
+    // the list of a model whose slots are for neighbors of any type.
+    check_neighbors(
+        "cubic lattice, all told to be of the first of three types",
+        &positions,
+        &types,
+        Cell::Periodic(lattice),
+        2.5,
+        &[4, 0, 0],
+    );
     // Room for exactly the six: full, and nothing dropped.
     check_neighbors(
         "full shell",

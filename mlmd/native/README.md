@@ -14,7 +14,7 @@ This is a progressively implemented subset, not all DeepMD functionality:
 | Native-v1 se_e2_r (radial descriptor) inference, E/F/virial | Implemented | On the [GPU runtime](../gpu/README.md) (`gpu` feature), whose [trainer](GPU_TRAINING.md) also trains it; the CUDA subset and the bounded trainers refuse it |
 | Native-v1 se_e3 (three-body descriptor) inference, E/F/virial | Implemented | On the [GPU runtime](../gpu/README.md) (`gpu` feature), with [tables for its embedding nets](#embedding-tables) if asked, whose [trainer](GPU_TRAINING.md) also trains it; the CUDA subset and the bounded trainers refuse it |
 | Native-v1 hybrid (several of these descriptors in one model) inference, E/F/virial | Implemented | On the [GPU runtime](../gpu/README.md) (`gpu` feature), with [tables](#embedding-tables) for every descriptor if asked; its [trainer](GPU_TRAINING.md) trains a hybrid of any of the three descriptors; the CUDA subset and the bounded trainers refuse it |
-| Native-v1 dpa1 (DeePMD-kit's DPA-1 with `attn_layer` 0, one embedding net and one fitting net that are told the types) inference, E/F/virial | Implemented; it refuses a frame in which an atom has more neighbors than `sel`, where [DeePMD-kit drops the farthest without a message](#dpa-1-without-attention-layers) | Not yet: the GPU runtime, the CUDA subset and all trainers refuse it |
+| Native-v1 dpa1 (DeePMD-kit's DPA-1 with `attn_layer` 0, one embedding net and one fitting net that are told the types) inference, E/F/virial | Implemented; it refuses a frame in which an atom has more neighbors than `sel` | On the [GPU runtime](../gpu/README.md) (`gpu` feature), with [tables](#embedding-tables) if asked; it [evaluates such a frame with the nearest `sel` neighbors and reports it](#dpa-1-without-attention-layers). The CUDA subset and all trainers refuse the model |
 | tanh/linear, explicit residuals and timesteps | Implemented | Implemented |
 | sigmoid/softplus inference | Implemented | Rejected |
 | Final-readout E/F fitting | Implemented, bounded | Implemented: GPU features, CPU QR/assessment |
@@ -336,11 +336,18 @@ E = sum_i (fitting(flatten_m_then_k(D_i), T_i) + atom_energy_bias[type_i])
                                                concat_output_tebd false: without T_i
 ```
 
-`sel` is one number: slots for neighbors of any type. **The CPU evaluator, the
-only one that has this descriptor yet, refuses a frame in which an atom has
-more neighbors within `rcut` than that. DeePMD-kit evaluates such a frame with
-the nearest `sel` neighbors and does not say that it left others out.** The
-means are zero, so an empty slot adds nothing, but the denominator counts it.
+`sel` is one number: slots for neighbors of any type. The means are zero, so an
+empty slot adds nothing, but the denominator counts it.
+
+**The two evaluators differ when an atom has more neighbors within `rcut` than
+`sel`: the CPU evaluator refuses the frame; the GPU runtime evaluates it with
+the nearest `sel` neighbors and reports the frame.** DeePMD-kit evaluates it
+like the GPU runtime and says nothing. Such an energy is not a continuous
+function of the positions: where another atom becomes the `sel`-th neighbor,
+energy and forces jump, so a run in which it happens does not conserve its
+energy. Neighbors at the same distance on both sides of the cut, as in an ideal
+crystal, are kept by the order of the atoms, in which two programs may differ
+and then give different energies. Choose a `sel` that is not reached.
 
 The file, `"format": "omnimd-native-dpa1"`, version 1, has `precision`,
 `units`, `type_map` and `atom_energy_bias` as above, `fitting` as one network,
@@ -364,13 +371,13 @@ is refused:
 With the parameters fixed, `T` is a constant of the type, and it can go into
 the biases of the first layers. [`Dpa1Model::folded`](src/dpa1.rs) makes that
 model, with an embedding net of `s` alone for every pair of types and a
-fitting net for every type, and the CPU evaluator evaluates it like se_e2_a. A
+fitting net for every type, and both evaluators evaluate it like se_e2_a. A
 first layer with a residual hands its inputs on, the constant ones too: it
 gets a linear layer in front. The folded model exists in memory only, and its
 nets may have 2^28 numbers (2 GiB): the usual widths with 118 types fit.
 
-No trainer takes a dpa1 model yet. The library has two parts of one, as the
-references for it:
+No trainer takes a dpa1 model yet. The library has two parts of one on the CPU,
+as the references for it:
 
 - [`dpa1_frame_gradient`](src/dpa1_gradient.rs): the gradient of the
   [full training](FULL_TRAINING.md) loss for the shared
