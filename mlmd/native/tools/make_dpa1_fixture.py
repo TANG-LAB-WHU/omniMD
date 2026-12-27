@@ -39,8 +39,8 @@ RCUT, SMTH, SEED = 4.0, 0.5, 20261227
 MODELS = {
     'two-side': (2, None, [4, 8, 16], 4, 8, False, True, False, [12, 12], True),
     'one-side': (3, None, [6, 12], 3, 4, True, False, True, [10, 10], True),
-    # A first layer as wide as its inputs (9 and 80), in both nets. Large, so it is
-    # not written; it is here because the types of the atoms are drawn model by model.
+    # A first layer as wide as its inputs (9 and 80), in both nets. Large, so there is
+    # no fixture of it; `check_export_deepmd.py` takes it from here.
     'residual': (4, None, [9, 18], 4, 8, True, True, False, [80, 80], True),
     'tight': (3, 9, [4, 8], 4, 8, False, True, False, [12, 12], False),
     # A first layer twice as wide as its inputs (5 and 44), in both nets, with timesteps.
@@ -87,10 +87,10 @@ def main():
             sel = spec[1] or max(counts) + 3
             types, data = build(name, sel)
             atype = rng.permutation(np.arange(len(coords)) % len(types))
+            stem = Path(tmp) / f'dpa1-{name}'
+            save_dp_model(str(stem.with_suffix('.dp')), deepcopy(data))
             if name == 'residual':
                 continue
-            stem = Path(tmp) / name
-            save_dp_model(str(stem.with_suffix('.dp')), deepcopy(data))
             deserialize_to_file(str(stem.with_suffix('.pth')), deepcopy(data))
             if name in ('one-side', 'two-side'):
                 save_dp_model(str(out / f'dpa1-{name}-deepmd-3.1.3.yaml'), deepcopy(data))

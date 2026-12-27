@@ -12,11 +12,9 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import export_deepmd
 from convert_deepmd import ConversionError, convert, load_data
 
 FIXTURES = Path(__file__).resolve().parents[1] / 'fixtures'
-MODEL = 'dpa1-one-side-model.native.json'
 
 
 def written(name):
@@ -74,10 +72,12 @@ class Dpa1(unittest.TestCase):
         with self.assertRaises(ConversionError) as caught: convert(deepcopy(self.data), 'tensorflow')
         self.assertIn('--geometry dpmodel only', str(caught.exception))
 
-    def test_the_way_back_is_refused(self):
-        with self.assertRaises(ConversionError) as caught:
-            export_deepmd.export(json.loads((FIXTURES / MODEL).read_text(encoding='utf-8')))
-        self.assertIn("unsupported native format 'omnimd-native-dpa1'", str(caught.exception))
+    def test_the_options_of_the_absent_attention_layers_change_nothing(self):
+        data = deepcopy(self.data)
+        d = data['model']['descriptor']
+        d.update(attn=64, attn_dotr=False, scaling_factor=2.0, normalize=False, temperature=3.0, trainable_ln=False,
+                 ln_eps=1e-2, smooth_type_embedding=False)
+        self.assertEqual(convert(data, 'dpmodel'), convert(deepcopy(self.data), 'dpmodel'))
 
 
 if __name__ == '__main__':

@@ -1,5 +1,6 @@
 """omnimd-native v1 model -> DeepMD-kit 3.1.3 .dp/.yaml: the way back from
-convert_deepmd.py, for se_e2_a, se_e2_r, se_e3 and hybrids of them.
+convert_deepmd.py, for se_e2_a, se_e2_r, se_e3, hybrids of them, and dpa1
+without attention layers.
 
 Writes DeepMD-kit's own interchange format. DeepMD-kit then makes the frozen
 model that LAMMPS loads, and compresses it (which of them to give to LAMMPS:
@@ -29,7 +30,8 @@ from convert_deepmd import ConversionError, convert, fields, need, unique
 KINDS = {'se_e2_a': ('omnimd-native-se-e2-a', 'se_e2_a', 'se_e2_a'),
          'se_e2_r': ('omnimd-native-se-e2-r', 'se_r', 'se_e2_r'),
          'se_e3': ('omnimd-native-se-e3', 'se_e3', 'se_e3'),
-         'hybrid': ('omnimd-native-hybrid', 'hybrid', 'hybrid')}
+         'hybrid': ('omnimd-native-hybrid', 'hybrid', 'hybrid'),
+         'dpa1': ('omnimd-native-dpa1', 'dpa1', 'dpa1')}
 
 
 def ndarray(value):
@@ -114,7 +116,7 @@ def descriptor(d, types, where):
     section of an input script, and the number of its components."""
     nt = len(types)
     need(isinstance(d, dict) and d.get('kind') in ('se_e2_a', 'se_e2_r', 'se_e3'),
-         f'{where}: only se_e2_a, se_e2_r, se_e3 and hybrids of them are supported (no hybrid in a hybrid)')
+         f'{where}: only se_e2_a, se_e2_r, se_e3, hybrids of them and dpa1 on its own are supported (no hybrid or dpa1 in a hybrid)')
     fields(d, 'kind rcut rcut_smth sel normalization embedding', where, ('axis_neuron', 'type_one_side', 'list'))
     kind, table, sel, axis = d['kind'], d['embedding'], d['sel'], d.get('axis_neuron', 0)
     one_side = d.get('type_one_side', False)
@@ -171,13 +173,75 @@ def descriptor(d, types, where):
     return serialized, {'type':KINDS[kind][2], **common}, arch['neuron'][-1] * (axis if kind == 'se_e2_a' else 1)
 
 
+def dpa1(d, types):
+    """The native dpa1 descriptor: DeepMD's serialized one, its section of an input
+    script, and the number of inputs of the fitting net."""
+    where, nt = 'descriptor', len(types)
+    fields(d, 'kind attn_layer tebd_input_mode rcut rcut_smth sel axis_neuron normalization type_one_side '
+              'concat_output_tebd use_tebd_bias type_embedding embedding', where)
+    need(type(d['attn_layer']) is int and d['attn_layer'] == 0 and d['tebd_input_mode'] == 'concat',
+         f'{where}: only attn_layer 0 with tebd_input_mode "concat" is supported')
+    for k in ('type_one_side', 'concat_output_tebd', 'use_tebd_bias'):
+        need(type(d[k]) is bool, f'{where}.{k}: expected boolean')
+    sel, axis = d['sel'], d['axis_neuron']
+    need(isinstance(sel, list) and len(sel) == 1 and type(sel[0]) is int and 0 < sel[0] <= 65536,
+         f'{where}.sel: expected one capacity for neighbors of any type')
+    need(type(axis) is int, f'{where}.axis_neuron: expected an integer')
+    need(isinstance(d['normalization'], list) and len(d['normalization']) == nt, f'{where}.normalization: expected an entry per type')
+    of_types = architecture([('.type_embedding', d['type_embedding'])], False, where)
+    need(len(of_types['neuron']) == 1 and of_types['activation_function'] == 'linear' and not of_types['resnet_dt'],
+         f'{where}.type_embedding: DeepMD-kit has one linear layer there, without a timestep')
+    tebd, biased = of_types['neuron'][0], d['use_tebd_bias']
+    of_types['activation_function'] = 'Linear'  # DeepMD-kit's spelling here
+    embedded = {**network(d['type_embedding'], of_types, nt, False, f'{where}.type_embedding'), 'bias':biased}
+    if not biased:
+        # Whether the bias that is left out was zero, reading the result back tells.
+        for l in embedded['layers']:
+            l['bias'] = False
+            l['@variables']['b'] = None
+    arch = architecture([('.embedding', d['embedding'])], False, where)
+    net = network(d['embedding'], arch, 1 + tebd*(1 if d['type_one_side'] else 2), False, f'{where}.embedding')
+    davg, dstd = [], []
+    for i, norm in enumerate(d['normalization']):
+        spot = f'{where}.normalization[{i}]'
+        fields(norm, 'mean std', spot)
+        for rows, key in ((davg, 'mean'), (dstd, 'std')):
+            values = nested(norm[key], spot)
+            need(isinstance(values, list) and len(values) == 4, f'{spot}: expected four entries')
+            rows.append([values for _ in range(sel[0])])
+    rc, rs = nested([d['rcut'], d['rcut_smth']], f'{where}: radii')
+    # Without attention layers these options have no effect. They are the defaults of
+    # DeepMD-kit's input files; the TensorFlow backend reads no other smooth_type_embedding.
+    of_attention = {'scaling_factor':1.0, 'normalize':True, 'trainable_ln':True, 'ln_eps':1e-5}
+    common = {'rcut':rc, 'rcut_smth':rs, **arch, 'axis_neuron':axis, 'tebd_dim':tebd, 'tebd_input_mode':'concat',
+              'set_davg_zero':True, 'attn':128, 'attn_layer':0, 'attn_dotr':True, 'attn_mask':False, **of_attention,
+              'smooth_type_embedding':False, 'type_one_side':d['type_one_side'], 'concat_output_tebd':d['concat_output_tebd'],
+              'use_econf_tebd':False, 'use_tebd_bias':biased, 'precision':'float64', 'exclude_types':[],
+              'env_protection':0.0, 'trainable':True}
+    serialized = {'@class':'Descriptor', '@version':2, 'type':'dpa1', **common, 'sel':list(sel), 'ntypes':nt,
+                  'temperature':None, 'spin':None, 'type_map':list(types), 'embeddings':collection([net], 0, nt, 'embedding'),
+                  'attention_layers':{'@class':'NeighborGatedAttention', '@version':1, 'layer_num':0, 'nnei':sel[0],
+                                      'embed_dim':arch['neuron'][-1], 'hidden_dim':128, 'dotr':True, 'do_mask':False,
+                                      **of_attention, 'temperature':None, 'precision':'float64', 'attention_layers':[]},
+                  'type_embedding':{'@class':'TypeEmbedNet', '@version':2, 'ntypes':nt, **of_types, 'precision':'float64',
+                                    'trainable':True, 'padding':True, 'use_econf_tebd':False, 'use_tebd_bias':biased,
+                                    'type_map':list(types), 'embedding':embedded},
+                  'env_mat':{'rcut':rc, 'rcut_smth':rs, 'protection':0.0, 'use_exp_switch':False},
+                  '@variables':{'davg':ndarray(davg), 'dstd':ndarray(dstd)}}
+    return serialized, {'type':'dpa1', **common, 'sel':sel[0]}, arch['neuron'][-1]*axis + (tebd if d['concat_output_tebd'] else 0)
+
+
 def canonical(model):
     """A native model with every optional field written out, for a comparison."""
+    def network(net): return {'layers':[{'timestep':None, **l} for l in net['layers']]}
+    if model['descriptor']['kind'] == 'dpa1':
+        d = model['descriptor']
+        return {**model, 'descriptor':{**d, **{k:network(d[k]) for k in ('type_embedding', 'embedding')}},
+                'fitting':network(model['fitting'])}
     def part(d):
         return {'axis_neuron':0, 'type_one_side':False, **d, 'normalization':d.get('normalization', []),
                 'embedding':[[network(n) for n in row] for row in d.get('embedding', [])],
                 'list':[part(p) for p in d.get('list', [])]}
-    def network(net): return {'layers':[{'timestep':None, **l} for l in net['layers']]}
     return {**model, 'descriptor':part(model['descriptor']), 'fitting':[network(n) for n in model['fitting']]}
 
 
@@ -209,10 +273,13 @@ def export(native, min_nbor_dist=None):
         parts = [descriptor(part, types, f'descriptor.list[{i}]') for i, part in enumerate(d['list'])]
         serialized = {'@class':'Descriptor', '@version':1, 'type':'hybrid', 'list':[p[0] for p in parts]}
         script, features = {'type':'hybrid', 'list':[p[1] for p in parts]}, sum(p[2] for p in parts)
+    elif d['kind'] == 'dpa1':
+        serialized, script, features = dpa1(d, types)
     else:
         serialized, script, features = descriptor(d, types, 'descriptor')
-    fitting, bias = native['fitting'], native['atom_energy_bias']
-    need(isinstance(fitting, list) and len(fitting) == nt, 'fitting: expected a network per type')
+    fitting, bias, mixed = native['fitting'], native['atom_energy_bias'], d['kind'] == 'dpa1'
+    if mixed: fitting = [fitting]  # one net for all types
+    need(isinstance(fitting, list) and len(fitting) == (1 if mixed else nt), 'fitting: expected a network per type')
     need(isinstance(bias, list) and len(bias) == nt, 'atom_energy_bias: expected an entry per type')
     arch = architecture([(f'[{i}]', net) for i, net in enumerate(fitting)], True, 'fitting')
     nets = [network(net, arch, features, True, f'fitting[{i}]') for i, net in enumerate(fitting)]
@@ -225,10 +292,10 @@ def export(native, min_nbor_dist=None):
              'descriptor':serialized,
              'fitting':{'@class':'Fitting', '@version':4, 'type':'ener', 'var_name':'energy', 'dim_out':1,
                         'ntypes':nt, 'dim_descrpt':features, **arch, 'precision':'float64', 'numb_fparam':0,
-                        'numb_aparam':0, 'dim_case_embd':0, 'default_fparam':None, 'mixed_types':False,
+                        'numb_aparam':0, 'dim_case_embd':0, 'default_fparam':None, 'mixed_types':mixed,
                         'exclude_types':[], 'rcond':None, 'tot_ener_zero':False, 'layer_name':None,
                         'trainable':[True]*(len(arch['neuron'])+1), 'use_aparam_as_mask':False, 'spin':None,
-                        'atom_ener':None, 'type_map':list(types), 'nets':collection(nets, 1, nt, 'fitting'),
+                        'atom_ener':None, 'type_map':list(types), 'nets':collection(nets, 0 if mixed else 1, nt, 'fitting'),
                         '@variables':{'bias_atom_e':ndarray([[0.0] for _ in types]), 'case_embd':None, 'fparam_avg':None,
                                       'fparam_inv_std':None, 'aparam_avg':None, 'aparam_inv_std':None}}}
     # From this section DeepMD-kit builds the model again when it reads a frozen one
@@ -316,7 +383,10 @@ def main():
         print('warning: the TensorFlow backend of DeepMD-kit 3.1.3 leaves out residuals of these fitting nets without a word: '
               'do not convert this model to .pb', file=sys.stderr)
     script = data['model_def_script']['descriptor']
-    if any(part['resnet_dt'] for part in script.get('list', [script])):
+    if script['type'] == 'dpa1':
+        print('note: dp compress 3.1.3 takes no dpa1 model with tebd_input_mode "concat", and the .pb of such a model '
+              'has not been checked: use the frozen .pth', file=sys.stderr)
+    elif any(part['resnet_dt'] for part in script.get('list', [script])):
         print('warning: the embedding nets have timesteps (resnet_dt), which dp --pt compress 3.1.3 leaves out without a word: '
               'do not compress this model', file=sys.stderr)
     elif args.min_nbor_dist is None:

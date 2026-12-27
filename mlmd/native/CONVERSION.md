@@ -125,13 +125,13 @@ stores them ([format](README.md#dpa-1-without-attention-layers)). It must have
 the options of the attention layers say (`smooth_type_embedding`, `normalize`,
 `temperature` and the like) does not matter then: in the sources of both
 DeePMD-kit backends only those layers and the mode `"strip"` read them. That
-was read, not run; the fixtures have the defaults. `attn_mask` is refused. The stored means must all be zero; the flag
-`set_davg_zero` is not taken as proof of it. Only the sum of `sel` counts: it is
-the number of slots for neighbors of any type. It is converted with
-`--geometry dpmodel` only. **DeePMD-kit evaluates an atom with more neighbors
+was read, not run; the fixtures have the defaults. `attn_mask` is refused. The
+stored means must all be zero; the flag `set_davg_zero` is not taken as proof
+of it. Only the sum of `sel` counts: it is the number of slots for neighbors of
+any type. It is converted with `--geometry dpmodel` only. **DeePMD-kit evaluates an atom with more neighbors
 than that with the nearest ones and gives no message; the native CPU evaluator
 refuses the frame.** So a converted model can fail on a frame that DeePMD-kit
-evaluates. `export_deepmd.py` does not write dpa1 models yet.
+evaluates.
 `tools/make_dpa1_fixture.py` builds four such models in the DeePMD-kit image,
 converts them and records DeePMD's energy, forces and virial, against which
 `tests/dpa1.rs` compares. `tools/test_convert_dpa1.py` runs without
@@ -179,10 +179,10 @@ keep it: `omnimd-native-stat DATASET.jsonl --rcut RCUT` prints it as
 DeePMD-kit file states. Without it `dp --pt compress` asks for the training
 data (`-t input.json`).
 
-What the import accepts can go back, except dpa1: `se_e2_a` with a net per pair of types or
-per neighbor type, `se_e2_r`, `se_e3` and hybrids of them, with their radii,
-`sel`, widths, activations, timesteps, statistics, type map and energy bias, all
-in float64. Exclusions, spin and parameters do not exist in a native model.
+What the import accepts can go back: `se_e2_a` with a net per pair of types or
+per neighbor type, `se_e2_r`, `se_e3`, hybrids of them, and `dpa1` without
+attention layers, with their radii, `sel`, widths, activations, timesteps,
+statistics, type map and energy bias, all in float64. Exclusions, spin and parameters do not exist in a native model.
 Whatever DeePMD-kit has no counterpart of is refused with a message that names
 it:
 
@@ -200,6 +200,7 @@ it:
   hybrid. DeePMD-kit divides by the slots of every type there and gives NaN;
   omniMD does not. `"sel": "auto"` sets a zero for a type that is never found
   within the cutoff. `se_e2_a` may have one;
+- in `dpa1`, a type embedding that is not one linear layer without a timestep;
 - any field or value that does not read back. The exporter converts its own
   output with `convert_deepmd.py` before it writes, and the result must be the
   native model again.
@@ -215,7 +216,21 @@ What a model does not get back after DeePMD-kit → native → DeePMD-kit:
   the directions (see the first fault below);
 - `seed`, `trainable`, `set_davg_zero` and the training section, which have no
   effect on what the model computes;
+- of `dpa1`, the options of the attention layers it does not have. The file has
+  the defaults of DeePMD-kit's input files, `smooth_type_embedding` false among
+  them: by its sources, its TensorFlow backend refuses a file with true. `sel` comes back as one
+  number, the sum;
 - radii rounded with `--geometry tensorflow` stay rounded.
+
+**A dpa1 model goes to a frozen `.pth` only.** `dp compress` refuses it, because
+DeePMD-kit compresses the mode `"strip"` alone. For the `.pb`, DeePMD-kit
+refuses a model with `concat_output_tebd` false; one with true has not been
+checked, and the warning about the residuals of the fitting net holds for it
+too. LAMMPS has not been run with an exported dpa1 model. The exporter says at
+the end of every such export that compression is out and the `.pb` unchecked.
+And DeePMD-kit evaluates frames with the exported model that omniMD refuses,
+those in which an atom has more neighbors than `sel`. What DeePMD-kit refuses
+was read in its sources, not tried.
 
 ### Faults of DeePMD-kit 3.1.3 to know about
 
@@ -273,12 +288,12 @@ backends keep different neighbors, and omniMD follows the `.pth`.
 ### Checks
 
 `tools/test_export_deepmd.py` runs without DeePMD-kit, in CI too: every native
-model of `fixtures/` that DeePMD-kit can express (all but `synthetic-v1.json`
-and the dpa1 models, which the export does not have yet)
+model of `fixtures/` that DeePMD-kit can express (all but `synthetic-v1.json`)
 out and back bit for bit, a small hybrid that DeePMD-kit's PyTorch backend
 wrote (`fixtures/deepmd-3.1.3-interchange.yaml`, from
-`tools/make_interchange_fixture.py`) in and out against the file itself, both
-file types, and the refusals.
+`tools/make_interchange_fixture.py`) and two dpa1 models it wrote
+(`fixtures/dpa1-*-deepmd-3.1.3.yaml`) in and out against the files themselves,
+both file types, and the refusals.
 
 `tools/check_export_deepmd.py` holds the export to DeePMD-kit itself. It runs in
 a DeePMD-kit image with LAMMPS, from any directory, on the CPU or a GPU:
@@ -299,6 +314,11 @@ GRAPH-COMPRESS.pth`). `lammps` allows no difference from omniMD but rounding;
 for a compressed model `--exact` names the uncompressed one, and what the two
 differ by on the frame is allowed at step 0.
 
+**For dpa1 none of this has been run yet**: that DeePMD-kit reads an exported dpa1
+model and evaluates it like the source is still to be shown. `repository` has
+the checks for it: the round trip, the frozen model, the refusal to compress,
+other options of the absent attention layers, and the `.pb`.
+
 Results of 2026-12-21 (DeePMD-kit 3.1.3, PyTorch 2.10), all in float64, the
 largest differences over all frames and components:
 
@@ -314,7 +334,7 @@ come from, the energy and force errors that `omnimd-native-gpu-test` gave, and
 for the 16 of them that have virials the virial error, to the seven digits it
 prints. The model DeePMD-kit trained went to the native format and back with
 every one of its 456 tensors the same, and evaluates to the same bits. So do the
-nine small models of `repository`, except for the last bit of the energy of one,
+nine small models `repository` had then, except for the last bit of the energy of one,
 whose two biases become one.
 
 LAMMPS ran an 88-atom crystal, in which no atom has more neighbors of a type

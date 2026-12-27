@@ -26,7 +26,8 @@ FIXTURES = Path(__file__).resolve().parents[1] / 'fixtures'
 SE_A, SE_A_TIMESTEPS = 'truncation-model.native.json', 'full-tanh-v1.json'
 MODELS = [SE_A, SE_A_TIMESTEPS, 'se-r-model.native.json', 'se-r-tight-model.native.json',
           'se-e3-model.native.json', 'se-e3-tight-model.native.json', 'hybrid-model.native.json',
-          'hybrid-tight-model.native.json']
+          'hybrid-tight-model.native.json', *(f'dpa1-{name}-model.native.json' for name in ('one-side', 'two-side', 'tight', 'doubling'))]
+DPA1, DPA1_TWO_SIDE = 'dpa1-one-side-model.native.json', 'dpa1-two-side-model.native.json'
 needs = lambda module: unittest.skipUnless(importlib.util.find_spec(module), f'needs {module}')
 
 
@@ -92,6 +93,32 @@ class RoundTrip(unittest.TestCase):
         for mine, part in zip([*ours['descriptor']['list'], ours['fitting_net']],
                               [*theirs['descriptor']['list'], theirs['fitting_net']]):
             self.assertEqual({k:mine[k] for k in part if k != 'seed'}, {k:v for k,v in part.items() if k != 'seed'})
+
+    @needs('yaml')
+    def test_dpa1_files_of_deepmd_come_back(self):
+        """Two dpa1 models DeepMD-kit wrote, against the exported ones: the same but for one
+        option without an effect, for which DeepMD-kit's Python class has another default than its input files."""
+        for name in ('one-side', 'two-side'):
+            with self.subTest(name):
+                source = load_data(FIXTURES / f'dpa1-{name}-deepmd-3.1.3.yaml')
+                back = export(convert(source, 'dpmodel'))
+                expected = deepcopy(source['model'])
+                d, f = expected['descriptor'], expected['fitting']
+                self.assertIs(d['smooth_type_embedding'], True)
+                d['smooth_type_embedding'] = False
+                # The bias goes from the fitting to the model.
+                self.assertFalse(any(b for b, in expected['@variables']['out_bias']['value'][0]))
+                expected['@variables']['out_bias']['value'] = [deepcopy(f['@variables']['bias_atom_e']['value'])]
+                f['@variables']['bias_atom_e']['value'] = [[0.0] for _ in expected['type_map']]
+                self.assertIsNone(difference(bits(expected), bits(back['model'])))
+                ours, theirs = back['model_def_script'], source['model_def_script']
+                self.assertEqual(ours['type_map'], theirs['type_map'])
+                for key in ('descriptor', 'fitting_net'):
+                    self.assertEqual({k:ours[key][k] for k in theirs[key] if k != 'seed'}, {k:v for k,v in theirs[key].items() if k != 'seed'})
+                # Every option of the descriptor is in the section too: the frozen model is built from it.
+                missing = {k for k in d if k[0] != '@'} - set(ours['descriptor'])
+                self.assertEqual(missing, {'attention_layers', 'embeddings', 'env_mat', 'ntypes', 'spin', 'temperature', 'type_embedding', 'type_map'})
+                self.assertEqual({k:v for k,v in ours['descriptor'].items() if k != 'sel'}, {k:back['model']['descriptor'][k] for k in ours['descriptor'] if k != 'sel'})
 
     def test_two_biases_come_back_as_their_sum(self):
         source = export(native(SE_A))
@@ -202,7 +229,8 @@ class Refusals(unittest.TestCase):
             ('axis wider than the network', SE_A, lambda m: d(m).update(axis_neuron=9), 'axis_neuron'),
             ('unknown field', SE_A, lambda m: d(m).update(exclude_types=[[0, 1]]), "unsupported fields ['exclude_types']"),
             ('a list outside a hybrid', SE_A, lambda m: d(m).update(list=[deepcopy(d(m))]), 'only a hybrid has a list'),
-            ('hybrid in a hybrid', hybrid, lambda m: part(m, 0).update(kind='hybrid'), 'no hybrid in a hybrid'),
+            ('hybrid in a hybrid', hybrid, lambda m: part(m, 0).update(kind='hybrid'), 'no hybrid or dpa1 in a hybrid'),
+            ('dpa1 in a hybrid', hybrid, lambda m: part(m, 0).update(kind='dpa1'), 'no hybrid or dpa1 in a hybrid'),
             ('hybrid with another cutoff than its parts', hybrid, lambda m: d(m).update(rcut=9.0), 'model.descriptor.rcut'),
             ('hybrid with other slots than its parts', hybrid, lambda m: d(m)['sel'].__setitem__(1, 99), 'model.descriptor.sel[1]'),
             ('empty hybrid', hybrid, lambda m: d(m).update(list=[]), 'expected 1 to 16 descriptors'),
@@ -210,6 +238,36 @@ class Refusals(unittest.TestCase):
             ('no slots for a type in se_e3', e3, lambda m: d(m)['sel'].__setitem__(0, 0), 'descriptor.sel: no capacity for'),
             ('no slots for a type in a part of a hybrid', hybrid, lambda m: part(m, 2)['sel'].__setitem__(2, 0), 'descriptor.list[2].sel: no capacity for'),
             ('refusal inside a hybrid', hybrid, lambda m: part(m, 1).pop('type_one_side'), 'descriptor.list[1]: se_e2_r'),
+        ]
+        for case, name, mutate, message in cases:
+            with self.subTest(case): self.refused(name, mutate, message)
+
+    def test_dpa1(self):
+        d = lambda m: m['descriptor']
+        types = lambda m: d(m)['type_embedding']['layers']
+        cases = [
+            ('attention layers', DPA1, lambda m: d(m).update(attn_layer=2), 'only attn_layer 0'),
+            ('false for no attention layers', DPA1, lambda m: d(m).update(attn_layer=False), 'only attn_layer 0'),
+            ('another input mode', DPA1, lambda m: d(m).update(tebd_input_mode='strip'), 'only attn_layer 0 with tebd_input_mode "concat"'),
+            ('unknown field', DPA1, lambda m: d(m).update(smooth_type_embedding=True), "unsupported fields ['smooth_type_embedding']"),
+            ('missing field', DPA1, lambda m: d(m).pop('attn_layer'), "missing fields ['attn_layer']"),
+            ('format of another descriptor', DPA1, lambda m: m.update(format='omnimd-native-se-e2-a'), 'unsupported native format'),
+            ('slots per type', DPA1, lambda m: d(m).update(sel=[9, 9, 9]), 'expected one capacity'),
+            ('a mean other than zero', DPA1, lambda m: d(m)['normalization'][1]['mean'].__setitem__(0, 0.1), 'set_davg_zero'),
+            ('anisotropic statistics', DPA1, lambda m: d(m)['normalization'][0]['std'].__setitem__(2, 0.7), 'isotropic'),
+            ('statistics of a type missing', DPA1, lambda m: d(m)['normalization'].pop(), 'expected an entry per type'),
+            ('axis wider than the network', DPA1, lambda m: d(m).update(axis_neuron=13), 'axis_neuron'),
+            ('axis that is no number', DPA1, lambda m: d(m).update(axis_neuron='3'), 'axis_neuron'),
+            ('nets for the other sidedness', DPA1, lambda m: d(m).update(type_one_side=False), 'expected shape'),
+            ('a fitting net for the other output', DPA1, lambda m: d(m).update(concat_output_tebd=True), 'expected shape'),
+            ('a fitting net per type', DPA1, lambda m: m.update(fitting=[m['fitting']]*3), 'fitting'),
+            ('a bias of the types that is not used', DPA1, lambda m: d(m).update(use_tebd_bias=False), 'model.descriptor.type_embedding.layers[0].bias[0]'),
+            ('types through tanh', DPA1, lambda m: types(m)[0].update(activation='tanh'), 'one linear layer'),
+            ('two layers for the types', DPA1_TWO_SIDE, lambda m: types(m).append({'weights':[[0.0]*8]*8, 'bias':[0.0]*8, 'activation':'linear', 'residual':'identity'}), 'one linear layer'),
+            ('timestep in the types', 'dpa1-doubling-model.native.json', lambda m: types(m)[0].update(timestep=[1.0]*4), 'one linear layer'),
+            ('residual missing in the types', 'dpa1-doubling-model.native.json', lambda m: types(m)[0].update(residual='none'), "DeepMD-kit has 'identity' there"),
+            ('residual missing', DPA1, lambda m: d(m)['embedding']['layers'][1].update(residual='none'), "DeepMD-kit has 'concat2' there"),
+            ('timestep in one layer of the fitting net', 'dpa1-doubling-model.native.json', lambda m: m['fitting']['layers'][1].update(timestep=None), 'resnet_dt'),
         ]
         for case, name, mutate, message in cases:
             with self.subTest(case): self.refused(name, mutate, message)
@@ -257,7 +315,10 @@ class Files(unittest.TestCase):
             with self.subTest(name):
                 target, back = self.folder / (name + suffix), self.folder / (name + '.back.json')
                 code, out, err = run(export_deepmd, FIXTURES / name, target, '--min-nbor-dist', '0.85')
-                self.assertEqual((code, 'do not compress' in err, len(err.splitlines())), (0, *((True, 1) if name == SE_A_TIMESTEPS else (False, 0))))
+                # doubling: its fitting net starts with twice the width of its input, too.
+                lines = 1 if name == SE_A_TIMESTEPS else name.startswith('dpa1') + ('doubling' in name)
+                self.assertEqual((code, 'do not compress' in err, 'takes no dpa1 model' in err, 'to .pb' in err, len(err.splitlines())),
+                                 (0, name == SE_A_TIMESTEPS, name.startswith('dpa1'), 'doubling' in name, lines))
                 self.assertEqual(json.loads(out)['min_nbor_dist'], 0.85)
                 code, out, err = run(convert_deepmd, target, back, '--units', 'EvAngstrom', '--geometry', 'dpmodel')
                 self.assertEqual((code, err), (0, ''))

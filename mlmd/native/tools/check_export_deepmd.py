@@ -7,9 +7,12 @@ Every command writes REPORT.json, prints it, and returns 1 if a limit is passed.
         DeepMD-kit -> native -> DeepMD-kit: every parameter DeepMD-kit reads must
         be the same float64, and the frozen model must evaluate as the source does.
         The compressed model is held to the exact one, except where the embedding
-        nets have timesteps, which `dp --pt compress` 3.1.3 leaves out.
+        nets have timesteps, which `dp --pt compress` 3.1.3 leaves out. A dpa1 model it
+        must refuse to compress; the options of the absent attention layers must change
+        nothing there, and the TensorFlow model must evaluate as the PyTorch one does.
     check_export_deepmd.py model NATIVE FRAMES OMNIMD WORK REPORT.json --min-nbor-dist R
             [--deepmd GRAPH.pth GRAPH-COMPRESS.pth]
+        Not for a dpa1 model, which DeepMD-kit does not compress.
         Exports a native model, makes graph.pth, graph-compress.pth and model.pb of it
         with the `dp` commands of CONVERSION.md, and compares them on FRAMES (one
         contract Frame per line) with OMNIMD, what `omnimd-native-gpu-eval NATIVE <
@@ -37,13 +40,17 @@ import sys
 import numpy as np
 
 from convert_deepmd import convert, load_data, shortest_distance
-from export_deepmd import difference, export, save_data
+from export_deepmd import difference, export, save_data, without_tensorflow_residuals
 from test_export_deepmd import bits
 
 TOOLS = Path(__file__).resolve().parent
 ROUNDING = {'energy_per_atom':1e-12, 'force':5e-12, 'virial':1e-11}  # eV/atom, eV/A, eV
 COMPRESSED = 1e-6  # of the small models of `repository`, in all three units
 CONVERT_TOLERANCE = {'energy_per_atom':1e-6, 'force':1e-6}
+# Options of the attention layers, with values that are not the defaults: those of a dpa1 descriptor and of its part for the layers.
+ATTENTION = {'attn':64, 'attn_dotr':False, 'scaling_factor':2.0, 'normalize':False, 'temperature':3.0,
+             'trainable_ln':False, 'ln_eps':1e-2, 'smooth_type_embedding':False}
+ATTENTION_LAYERS = {'hidden_dim':64, 'dotr':False, **{k:ATTENTION[k] for k in ('scaling_factor', 'normalize', 'temperature', 'trainable_ln', 'ln_eps')}}
 LAMMPS_TOLERANCE = {'energy_per_atom':1e-10, 'force':1e-9}
 
 
@@ -126,6 +133,12 @@ def unread(tree):
             for t in range(nt):
                 for u in range(t): nets[t + nt*u] = None
         part['set_davg_zero'] = part['trainable'] = None
+        if part['type'] == 'dpa1':
+            notes.add('dpa1: the options of the attention layers, of which there are none')
+            for place, options in ((part, ATTENTION), (part['attention_layers'], ATTENTION_LAYERS)):
+                for key in options: place[key] = None
+            part['type_embedding']['trainable'] = None
+            for l in part['type_embedding']['embedding']['layers']: l['trainable'] = None
         for net in (n for n in part['embeddings']['networks'] if n):
             for l in net['layers']: l['trainable'] = None
     first, second = f['@variables']['bias_atom_e']['value'], model['@variables']['out_bias']['value'][0]
@@ -171,6 +184,34 @@ def embedding_timesteps(tree):
     return any(part['resnet_dt'] for part in script.get('list', [script]))
 
 
+def check_dpa1(report, name, source, stem, frozen, on, exact):
+    """What `repository` holds of dpa1 models only."""
+    try: compress(frozen, stem.with_name(stem.name + '-compress.pth'), 0.8)
+    except RuntimeError as error: said = str(error)
+    else: said = None
+    report.hold(f'{name}: DeepMD-kit refuses to compress it', said is not None and 'strip' in said, said)
+    data = load_data(source)
+    before, descriptor = convert(data, 'dpmodel'), data['model']['descriptor']
+    descriptor.update(ATTENTION)
+    descriptor['attention_layers'].update(ATTENTION_LAYERS)
+    other = stem.with_name(stem.name + '-options.dp')
+    save_data(data, other)
+    dp('dp', 'convert-backend', other, other.with_suffix('.pth'))
+    same = worst(evaluate(other.with_suffix('.pth'), on), exact)
+    report.hold(f'{name}: other options of the absent attention layers',
+                not any(same.values()) and difference(before, convert(data, 'dpmodel')) is None, same)
+    if not descriptor['concat_output_tebd']: return  # the TensorFlow backend refuses it
+    try: dp('dp', 'convert-backend', stem.with_suffix('.pth'), stem.with_suffix('.pb'))
+    except SystemExit as error:  # the other models are still to be checked
+        report.hold(f'{name}: TensorFlow model', False, str(error))
+        return
+    error = worst(evaluate(stem.with_suffix('.pb'), on), exact)
+    if without_tensorflow_residuals(data['model']['fitting']) or name.endswith('tight'):
+        report.note(f'{name}: TensorFlow model, which leaves out residuals or may keep other neighbors', error)
+    else:
+        report.within(f'{name}: TensorFlow model', error, CONVERT_TOLERANCE)
+
+
 def repository(args):
     import importlib
     import deepmd.dpmodel.utils.serialization as serialization
@@ -184,16 +225,17 @@ def repository(args):
         if str(path).endswith('.dp'): write(str(sources / Path(path).name), deepcopy(data))
         write(path, data)
     serialization.save_dp_model = keep
-    for script in ('make_deepmd_fixture', 'make_truncation_fixture', 'make_se_r_fixture', 'make_se_e3_fixture', 'make_hybrid_fixture'):
+    for script in ('make_deepmd_fixture', 'make_truncation_fixture', 'make_se_r_fixture', 'make_se_e3_fixture', 'make_hybrid_fixture', 'make_dpa1_fixture'):
         sys.argv = [script, str(built)]
         importlib.import_module(script).main()
     serialization.save_dp_model = write
     dp('dp', 'convert-backend', TOOLS.parent / 'fixtures' / 'deepmd-3.1.3-interchange.yaml', sources / 'interchange.dp')
     frames = {}
-    for name in ('truncation', 'se-r', 'se-e3', 'hybrid'):
+    for name in ('truncation', 'se-r', 'se-e3', 'hybrid', 'dpa1'):
         reference = json.loads((built / f'{name}-deepmd-reference.json').read_text())
         for case in reference.get('cases', [{**reference, 'model':'truncation-model.native.json'}]):
             frames.setdefault(case['model'].replace('-model.native.json', ''), []).append(case['frame'])
+    frames['dpa1-residual'] = frames['dpa1-doubling']  # a model without a fixture, of the same four types
     two_types = json.loads((TOOLS.parent / 'fixtures' / 'frame.jsonl').read_text())
     names = sorted(p.stem for p in sources.glob('*.dp'))
     report.note('cases', names)
@@ -208,6 +250,9 @@ def repository(args):
         force = max(float(np.abs(e['forces']).max()) for e in exact)
         report.hold(f'{name}: the frames have forces', force > 1e-6, force)
         report.within(f'{name}: frozen model', worst(exact, evaluate(stem.with_suffix('.pth'), on)), ROUNDING)
+        if load_data(source)['model']['descriptor']['type'] == 'dpa1':
+            check_dpa1(report, name, source, stem, frozen, on, exact)
+            continue
         errors = []
         for path in (stem.with_suffix('.pth'), frozen):
             small = path.with_name(path.stem + '-compress.pth')
