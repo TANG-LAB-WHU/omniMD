@@ -122,8 +122,10 @@ A `dpa1` descriptor (Descriptor version 2, also `se_atten` in an input file)
 becomes a native `omnimd-native-dpa1` model with the shared nets as DeePMD-kit
 stores them ([format](README.md#dpa-1-without-attention-layers)). It must have
 `attn_layer` 0, `tebd_input_mode` `"concat"`, and no `use_econf_tebd`. What
-the options of the attention layers say does not matter then, except
-`attn_mask`, which is refused. The stored means must all be zero; the flag
+the options of the attention layers say (`smooth_type_embedding`, `normalize`,
+`temperature` and the like) does not matter then: in the sources of both
+DeePMD-kit backends only those layers and the mode `"strip"` read them. That
+was read, not run; the fixtures have the defaults. `attn_mask` is refused. The stored means must all be zero; the flag
 `set_davg_zero` is not taken as proof of it. Only the sum of `sel` counts: it is
 the number of slots for neighbors of any type. It is converted with
 `--geometry dpmodel` only. **DeePMD-kit evaluates an atom with more neighbors
