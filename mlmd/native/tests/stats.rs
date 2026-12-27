@@ -106,6 +106,22 @@ fn env_mat_stat_matches_the_dimer_closed_form() {
     assert!(env_mat_stat(&[&dimer], &types(&["O", "H"]), 4.0, 1.0, &[1]).is_err());
 }
 
+/// The six nearest images of the atom of a simple cubic crystal are at one
+/// distance and fill every slot: the radial entries do not vary at all.
+/// Their computed variance is then zero or a rounding error of either sign,
+/// and the width is the smallest one allowed, not the root of a negative
+/// number.
+#[test]
+fn equal_entries_have_the_smallest_width() {
+    for step in 0..140 {
+        let length = 2.0 + 0.01 * step as f64;
+        let crystal = frame(&["O"], &[[0.2, 0.3, 0.4]], cube(length));
+        let stats = env_mat_stat(&[&crystal], &types(&["O"]), 3.5, 1.0, &[6]).unwrap();
+        assert_eq!(stats[0].std[0], 0.01, "cube of {length} angstrom");
+        assert!(stats[0].std[1..].iter().all(|std| *std >= 0.01));
+    }
+}
+
 #[test]
 fn energy_bias_fits_type_counts() {
     let names = types(&["O", "H"]);

@@ -147,14 +147,17 @@ impl Moments {
     }
 
     /// Standard deviation with DeePMD's guards: 0.1 without data, and never
-    /// below 0.01.
+    /// below 0.01. Of equal values rounding can leave a variance below zero;
+    /// like DeePMD, it counts as zero.
     fn std(&self) -> f64 {
         if self.number == 0.0 {
             return 0.1;
         }
         let mean = self.sum / self.number;
-        let value = (self.squared / self.number - mean * mean).sqrt();
-        if value.abs() < 1e-2 {
+        let variance = self.squared / self.number - mean * mean;
+        // Not `max`, which would also turn NaN into a number.
+        let value = if variance < 0.0 { 0.0 } else { variance.sqrt() };
+        if value < 1e-2 {
             1e-2
         } else {
             value
