@@ -900,6 +900,54 @@ fn held_out(directory: &Path, name: &str, left_out: &[&str]) -> PathBuf {
     path
 }
 
+/// A snapshot's optimizer state continues the run with its own model file
+/// and is refused with another one, before any output is written.
+#[test]
+fn a_snapshot_continues_only_with_its_own_optimizer_state() {
+    if !gpu_available() {
+        return;
+    }
+    let directory =
+        std::env::temp_dir().join(format!("omnimd-train-cli-state-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&directory);
+    std::fs::create_dir_all(&directory).unwrap();
+    let edit = |name: &str, change: &dyn Fn(&mut Value)| -> PathBuf {
+        let path = request(&directory, name, 5);
+        let mut body: Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        change(&mut body);
+        std::fs::write(&path, body.to_string()).unwrap();
+        path
+    };
+    let whole = edit("whole", &|body| body["training"]["save_freq"] = json!(4));
+    let output = train(&[&whole]);
+    let log = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{log}");
+    let snapshot = |step: u64| directory.join(format!("whole.native.json.step-{step}"));
+    let state = |step: u64| directory.join(format!("whole.native.json.step-{step}.adam"));
+    let resume = |name: &str, model: PathBuf, adam: PathBuf| {
+        let path = edit(name, &|body| {
+            body["model"] = json!(model);
+            body["training"]["optimizer_state"] = json!(adam);
+        });
+        train(&[&path])
+    };
+    let output = resume("own", snapshot(8), state(8));
+    let log = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{log}");
+    assert!(!log.contains("warning"), "{log}");
+    let summary: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(summary["first_step"], 8);
+    // The model of another step has as many parameters.
+    let output = resume("other", snapshot(4), state(8));
+    let log = String::from_utf8_lossy(&output.stderr);
+    assert!(!output.status.success(), "{log}");
+    assert!(log.contains("belongs to another model file"), "{log}");
+    assert!(!directory.join("other.native.json").exists());
+    assert!(!directory.join("other.lcurve").exists());
+    std::fs::remove_dir_all(directory).unwrap();
+}
+
 /// A run counts the frames that have more neighbors than the model has
 /// slots for, each once, apart for the two datasets, and names one of each:
 /// the count of `omnimd-native-gpu-test` for the same model and frames.
