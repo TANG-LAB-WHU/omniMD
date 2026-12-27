@@ -2481,8 +2481,9 @@ fn slot_tables(sel: &[usize]) -> (Vec<i32>, Vec<i32>, Vec<i32>) {
 
 /// The two answers to "of what type is this atom" of a model whose slots
 /// are for neighbors of any type. The neighbor list keeps the first of them
-/// as its `types`, so for such a model no kernel may read those: every
-/// center would have the statistics and the nets of type 0.
+/// as its `types`, so for such a model no kernel may be given those: the
+/// kernels of the environment and of the forces would take the statistics and
+/// the nets of type 0 for every center.
 #[derive(Default)]
 struct AnyTypeSearch {
     /// For the neighbor search: type 0, whatever the atom is.

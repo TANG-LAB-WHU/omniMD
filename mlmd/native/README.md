@@ -347,7 +347,8 @@ function of the positions: where another atom becomes the `sel`-th neighbor,
 energy and forces jump, so a run in which it happens does not conserve its
 energy. Neighbors at the same distance on both sides of the cut, as in an ideal
 crystal, are kept by the order of the atoms, in which two programs may differ
-and then give different energies. Choose a `sel` that is not reached.
+and then give different energies. Choose a `sel` that no atom
+exceeds.
 
 The file, `"format": "omnimd-native-dpa1"`, version 1, has `precision`,
 `units`, `type_map` and `atom_energy_bias` as above, `fitting` as one network,

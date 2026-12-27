@@ -649,18 +649,24 @@ fn a_committee_gives_what_its_members_give() {
     let counts = frames.each_ref().map(|frame| most(&models[0], frame));
     let short = models.map(|model| with_sel(model, fewest));
     let members: Vec<&Model> = short.iter().collect();
-    let mut cut = GpuPotential::<f64>::committee(&members, device).unwrap();
+    let mut cut = GpuPotential::<f64>::committee(&members, device.clone()).unwrap();
     let got = cut.eval_members(&batch).unwrap();
     let wanted = counts.map(|count| count > fewest);
     assert!(wanted.contains(&true) && wanted.contains(&false));
     for (index, over) in wanted.into_iter().enumerate() {
         for (member, model) in short.iter().enumerate() {
             assert_eq!(cut.member_dropped_neighbors(index, member), Some(over));
-            if !over {
-                let label = format!("short, frame {index}, member {member}");
-                let expected = on_cpu(model, &frames[index]);
-                compare(&label, &got[index][member], &expected, FLOAT64);
-            }
+            // The CPU has no numbers for the frame that lost neighbors: the
+            // member alone has.
+            let expected = match over {
+                false => on_cpu(model, &frames[index]),
+                true => GpuPotential::<f64>::new(model, device.clone())
+                    .unwrap()
+                    .eval(&frames[index])
+                    .unwrap(),
+            };
+            let label = format!("short, frame {index}, member {member}");
+            compare(&label, &got[index][member], &expected, FLOAT64);
         }
     }
 }
@@ -690,7 +696,7 @@ fn forces_and_virial_are_the_derivatives_of_the_energy() {
     let close = |label: &str, got: f64, slope: f64| {
         let error = (got - slope).abs();
         assert!(
-            error < 1e-6 * got.abs().max(1.0),
+            error < 1e-7 * got.abs().max(1.0),
             "{label}: {got} vs {slope}"
         );
     };

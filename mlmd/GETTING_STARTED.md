@@ -1518,7 +1518,7 @@ is one number for neighbors of any type. A frame in which an atom has more
 neighbors than that is refused by the CPU (`"device":"cpu"`), while this
 runtime evaluates it with the nearest `sel` and reports it: energy and forces
 then jump whenever another atom becomes the last neighbor kept, so choose a
-`sel` that is not reached.
+`sel` that no atom exceeds.
 
 Requirements: an NVIDIA GPU with a current driver, and the CUDA 12 runtime
 libraries for NVRTC and cuBLAS on the library path (`%CUDA_PATH%\bin` on Windows,

@@ -232,8 +232,9 @@ refuses a model with `concat_output_tebd` false; one with true has not been
 checked, and the warning about the residuals of the fitting net holds for it
 too. LAMMPS has not been run with an exported dpa1 model. The exporter says at
 the end of every such export that compression is out and the `.pb` unchecked.
-And DeePMD-kit evaluates frames with the exported model that omniMD refuses,
-those in which an atom has more neighbors than `sel`. What DeePMD-kit refuses
+And DeePMD-kit evaluates, without a message, frames with the exported model that
+omniMD refuses on the CPU and reports on the GPU runtime: those in which an atom
+has more neighbors than `sel`. What DeePMD-kit refuses
 was read in its sources, not tried.
 
 ### Faults of DeePMD-kit 3.1.3 to know about
