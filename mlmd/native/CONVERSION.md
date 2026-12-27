@@ -34,7 +34,8 @@ described in [Back to DeePMD-kit](#back-to-deepmd-kit).
 - Envelope: `software=deepmd-kit`, `version=3.1.3`; no claimed support for other
   producer versions. The `model` tree is authoritative, not `model_def_script`.
 - Serialized classes/versions: Model 2, Descriptor 2, Fitting 4,
-  NetworkCollection 1, EmbeddingNetwork 2, FittingNetwork 1, Layer 2, ndarray 1.
+  NetworkCollection 1, EmbeddingNetwork 2, FittingNetwork 1, Layer 2, ndarray 1;
+  for `dpa1` also TypeEmbedNet 2 and NeighborGatedAttention 1.
 - A standard energy model with a single `se_e2_a` descriptor, with a single
   `se_e2_r` descriptor (serialized as `se_r`; see below), with a single
   `se_e3` descriptor (see below) or with a `hybrid` of such descriptors
@@ -132,8 +133,8 @@ evaluates. `export_deepmd.py` does not write dpa1 models yet.
 `tools/make_dpa1_fixture.py` builds four such models in the DeePMD-kit image,
 converts them and records DeePMD's energy, forces and virial, against which
 `tests/dpa1.rs` compares. `tools/test_convert_dpa1.py` runs without
-DeePMD-kit, in CI too: one of the files DeePMD-kit wrote against its native
-model, and the refusals.
+DeePMD-kit, in CI too: two of the files DeePMD-kit wrote against their native
+models, and the refusals.
 
 This interchange converter does **not** consume `.pb`, `.pth`, checkpoint
 folders, or pickle. A separate [frozen-graph exporter](FROZEN.md) now supports

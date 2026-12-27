@@ -5319,6 +5319,7 @@ pub fn open(model: &Model, ordinal: usize, options: GpuOptions) -> Result<Box<dy
         }
         Ok(Box::new(potential))
     }
+    model.refuse_dpa1("the GPU potential")?;
     let device = Arc::new(Device::new(ordinal)?);
     if options.float32 {
         build::<f32>(model, device, options)
@@ -5410,6 +5411,9 @@ pub fn open_committee(
             potential.compress(min_distance, step)?;
         }
         Ok(Box::new(potential))
+    }
+    for model in models {
+        model.refuse_dpa1("the GPU potential")?;
     }
     let device = Arc::new(Device::new(ordinal)?);
     if options.float32 {

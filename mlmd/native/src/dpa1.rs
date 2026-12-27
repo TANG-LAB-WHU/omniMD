@@ -19,9 +19,9 @@ use serde::{Deserialize, Serialize};
 /// The `tebd_input_mode` this version has: the type embeddings are inputs of
 /// the embedding net beside the radial entry.
 const INPUT_MODE: &str = "concat";
-/// The most numbers the folded nets may have (1 GiB): a two-sided model has
-/// one embedding net for every pair of types.
-const MAX_FOLDED: usize = 1 << 27;
+/// The most numbers the folded nets may have (2 GiB): they have an embedding
+/// net for every pair of types. The usual widths with 118 types fit.
+pub const MAX_FOLDED: usize = 1 << 28;
 
 /// A native DPA-1 model as its file has it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -82,12 +82,21 @@ fn require(ok: bool, text: impl FnOnce() -> String) -> Result<()> {
     }
 }
 
-fn numbers(network: &Network) -> usize {
-    let layer = |l: &Layer| (l.weights.len() + 2).saturating_mul(l.bias.len());
-    network
+/// How many numbers [`hold`] makes of a checked `network` with `held` inputs
+/// held.
+fn numbers(network: &Network, held: usize) -> usize {
+    let own: usize = network
         .layers
         .iter()
-        .fold(0, |sum: usize, l| sum.saturating_add(layer(l)))
+        .map(|l| (l.weights.len() + 1 + usize::from(l.timestep.is_some())) * l.bias.len())
+        .sum();
+    let first = &network.layers[0];
+    let inputs = first.weights.len();
+    match first.residual {
+        _ if held == 0 => own,
+        Residual::None => own - held * first.bias.len(),
+        _ => own + (inputs - held + 1) * inputs,
+    }
 }
 
 /// `network` as a function of its first `free` inputs, with the others, its
@@ -128,9 +137,9 @@ fn hold(network: &Network, free: usize, constants: &[f64]) -> Network {
 }
 
 impl Dpa1Model {
-    /// What [`Self::folded`] checks, without making the nets that depend on
-    /// the types; returns the width of the type embedding.
-    fn check(&self) -> Result<usize> {
+    /// What [`Self::folded`] checks before it makes the nets that depend on
+    /// the types.
+    fn check(&self) -> Result<()> {
         require(self.format == DPA1_FORMAT && self.version == 1, || {
             format!("unsupported native format/version (expected {DPA1_FORMAT} v1)")
         })?;
@@ -181,15 +190,22 @@ impl Dpa1Model {
             .ok_or_else(|| Error("descriptor width overflow".into()))?;
         let output = if d.concat_output_tebd { tebd } else { 0 };
         self.fitting.validate(features + output, "fitting")?;
-        // The layer that `hold` may put in front of a net has fewer numbers
-        // than the first layer of that net.
-        let folded = numbers(&d.embedding)
-            .saturating_mul(2 * n * n)
-            .saturating_add(numbers(&self.fitting).saturating_mul(2 * n));
+        let folded = self.folded_numbers();
         require(folded <= MAX_FOLDED, || {
-            format!("dpa1: the nets of {n} types would take more than {MAX_FOLDED} numbers")
-        })?;
-        Ok(tebd)
+            format!("dpa1: the nets of {n} types would take {folded} numbers, more than the limit of {MAX_FOLDED}")
+        })
+    }
+
+    /// How many numbers the nets of the folded model have, those of
+    /// [`Self::folded`] of a model whose nets are valid.
+    pub fn folded_numbers(&self) -> usize {
+        let (d, n) = (&self.descriptor, self.type_map.len());
+        let tebd = d.type_embedding.output_size();
+        let sides = if d.type_one_side { 1 } else { 2 };
+        let output = if d.concat_output_tebd { tebd } else { 0 };
+        numbers(&d.embedding, sides * tebd)
+            .saturating_mul(n * n)
+            .saturating_add(numbers(&self.fitting, output).saturating_mul(n))
     }
 
     /// The model with one embedding net per pair of types and one fitting

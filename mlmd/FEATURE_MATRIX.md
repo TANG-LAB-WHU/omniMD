@@ -2,9 +2,9 @@
 
 Matrix revision 23. Checked 2026-12-21 against `c5090d1`: total energy, forces and
 virial; precision; more neighbors than `sel` (new); batch assessment; model
-disagreement; GPU inference; the GPU runtime on Linux (new, at `eb1bde0`); MD; and these missing features: attention and DPA,
-type embedding, atomic outputs, CUDA graphs and multi-GPU, third-party
-ecosystem. The other rows were checked 2026-11-26 against `af9ff5a` (revision
+disagreement; GPU inference; the GPU runtime on Linux (new, at `eb1bde0`); MD; and these missing features: attention layers and DPA-2/3,
+type embeddings other than that of `dpa1`, atomic outputs, CUDA graphs and multi-GPU, third-party
+ecosystem. The `dpa1` row was added and checked 2026-12-27 with its code. The other rows were checked 2026-11-26 against `af9ff5a` (revision
 22). Nothing in `deepmd/`, `native/tools/` or the trainers' source has changed
 since, but the GPU runtime (`gpu/`, `native/src/gpu_model.rs`) has (#48, #51,
 #52, #57, #58), and the rows for `se_e2_r`, `se_e3`, hybrids, compression, GPU

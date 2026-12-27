@@ -3,12 +3,16 @@
 //! format refuses.
 use omnimd_ml_contract::{Evaluation, Frame, Potential, Units};
 use omnimd_native::{
-    dpa1::{Dpa1Descriptor, Dpa1Model},
+    dpa1::{Dpa1Descriptor, Dpa1Model, MAX_FOLDED},
     full_gradient::ParameterLayout,
     readout::ReadoutBasis,
     Activation, Layer, Model, NativePotential, Network, Normalization, Residual,
 };
 use serde_json::{json, Value};
+use std::{
+    io::Write,
+    process::{Command, Stdio},
+};
 
 #[derive(serde::Deserialize)]
 struct Case {
@@ -30,6 +34,14 @@ const TWO_SIDE: &str = include_str!("../fixtures/dpa1-two-side-model.native.json
 const ONE_SIDE: &str = include_str!("../fixtures/dpa1-one-side-model.native.json");
 const TIGHT: &str = include_str!("../fixtures/dpa1-tight-model.native.json");
 const DOUBLING: &str = include_str!("../fixtures/dpa1-doubling-model.native.json");
+
+/// The type map of a model for every element.
+const ELEMENTS: &str =
+    "H He Li Be B C N O F Ne Na Mg Al Si P S Cl Ar K Ca Sc Ti V Cr Mn Fe Co Ni Cu Zn Ga \
+    Ge As Se Br Kr Rb Sr Y Zr Nb Mo Tc Ru Rh Pd Ag Cd In Sn Sb Te I Xe Cs Ba La Ce Pr \
+    Nd Pm Sm Eu Gd Tb Dy Ho Er Tm Yb Lu Hf Ta W Re Os Ir Pt Au Hg Tl Pb Bi Po At Rn Fr \
+    Ra Ac Th Pa U Np Pu Am Cm Bk Cf Es Fm Md No Lr Rf Db Sg Bh Hs Mt Ds Rg Cn Nh Fl Mc \
+    Lv Ts Og";
 
 fn text(name: &str) -> &'static str {
     match name {
@@ -527,6 +539,25 @@ fn a_file_says_what_it_is_and_other_models_are_refused() {
         "the bias must be zero when use_tebd_bias is false",
     );
     refused(
+        "a type embedding of two layers",
+        &|v| {
+            let layers = v["descriptor"]["type_embedding"]["layers"].as_array_mut();
+            let second = serde_json::to_value(layer(2, 2, true, Residual::None, 6)).unwrap();
+            layers.unwrap().push(second);
+        },
+        "type_embedding must have one layer",
+    );
+    for (key, value) in [
+        ("activation", json!("tanh")),
+        ("timestep", json!([0.1, 0.1])),
+    ] {
+        refused(
+            key,
+            &|v| v["descriptor"]["type_embedding"]["layers"][0][key] = value.clone(),
+            "type_embedding must be linear without a timestep",
+        );
+    }
+    refused(
         "a one-sided model with the inputs of a two-sided one",
         &|v| d(v, "type_one_side", json!(true)),
         "embedding",
@@ -556,6 +587,146 @@ fn a_file_says_what_it_is_and_other_models_are_refused() {
 }
 
 #[test]
+fn the_limit_is_on_the_numbers_the_folded_nets_have() {
+    let count = |net: &Network| -> usize {
+        let of = |l: &Layer| {
+            l.weights.iter().map(Vec::len).sum::<usize>()
+                + l.bias.len()
+                + l.timestep.as_ref().map_or(0, Vec::len)
+        };
+        net.layers.iter().map(of).sum()
+    };
+    // With and without the layer in front, one-sided, without the output.
+    let models = [TWO_SIDE, ONE_SIDE, TIGHT, DOUBLING].map(read);
+    for model in models.into_iter().chain([residual_model()]) {
+        let folded = model.folded().unwrap();
+        let nets = folded.descriptor.embedding.iter().flatten();
+        let made: usize = nets.chain(&folded.fitting).map(count).sum();
+        assert_eq!(model.folded_numbers(), made);
+    }
+    // The widths DeePMD-kit's documentation has, for `n` types.
+    let model = |n: usize| {
+        let mut model = residual_model();
+        let elements = ELEMENTS;
+        model.type_map = elements
+            .split_whitespace()
+            .take(n)
+            .map(String::from)
+            .collect();
+        let plain = |i, o| layer(i, o, false, Residual::None, i + o);
+        let twice = |i| layer(i, 2 * i, false, Residual::Concat2, i);
+        let same = |i| layer(i, i, false, Residual::Identity, i);
+        let d = &mut model.descriptor;
+        d.axis_neuron = 16;
+        d.normalization = vec![d.normalization[0].clone(); n];
+        d.type_embedding.layers = vec![layer(n, 8, true, Residual::None, 1)];
+        d.embedding.layers = vec![plain(17, 25), twice(25), twice(50)];
+        let output = layer(240, 1, true, Residual::None, 5);
+        model.fitting.layers = vec![plain(1608, 240), same(240), same(240), output];
+        model.atom_energy_bias = vec![0.0; n];
+        model
+    };
+    let numbers =
+        118 * 118 * (2 * 25 + 26 * 50 + 51 * 100) + 118 * (1601 * 240 + 2 * 241 * 240 + 241);
+    assert_eq!(model(118).folded_numbers(), numbers);
+    assert!(numbers < MAX_FOLDED, "{numbers}");
+    // Over it, and refused before anything of that size is made.
+    let mut large = model(118);
+    let wide = |i, o| layer(i, o, false, Residual::None, i + o);
+    large.descriptor.embedding.layers = vec![wide(17, 100), wide(100, 200)];
+    large.fitting.layers = vec![wide(3208, 240), layer(240, 1, true, Residual::None, 5)];
+    let error = large.folded().unwrap_err().to_string();
+    let numbers = large.folded_numbers();
+    assert!(numbers > MAX_FOLDED);
+    assert!(
+        error.contains(&format!(
+            "the nets of 118 types would take {numbers} numbers"
+        )),
+        "{error}"
+    );
+}
+
+/// What the user of `omnimd-native-eval` sees.
+#[test]
+fn the_program_says_that_it_refuses_what_deepmd_kit_cuts() {
+    let run = |model: &str, frame: &Frame| {
+        let mut program = Command::new(env!("CARGO_BIN_EXE_omnimd-native-eval"))
+            .arg(format!("{}/fixtures/{model}", env!("CARGO_MANIFEST_DIR")))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let line = serde_json::to_string(frame).unwrap() + "\n";
+        let mut input = program.stdin.take().unwrap();
+        input.write_all(line.as_bytes()).unwrap();
+        drop(input);
+        program.wait_with_output().unwrap()
+    };
+    for case in reference().cases {
+        let output = run(&case.model, &case.frame);
+        let error = String::from_utf8(output.stderr).unwrap();
+        if case.model == "dpa1-tight-model.native.json" {
+            assert_eq!(output.status.code(), Some(1));
+            assert!(output.stdout.is_empty());
+            assert!(
+                error.starts_with("frame line 1: neighbor capacity overflow at atom")
+                    && error.contains("The CPU evaluator refuses such a frame; DeePMD-kit keeps the 9 nearest without a message"),
+                "{error}"
+            );
+        } else {
+            assert!(output.status.success(), "{error}");
+            let ours: Evaluation = serde_json::from_slice(&output.stdout).unwrap();
+            assert!((ours.energy - case.energy).abs() < 1e-12);
+        }
+    }
+}
+
+/// Before any device is opened, so this runs without one.
+#[cfg(feature = "gpu")]
+#[test]
+fn the_gpu_potential_refuses_dpa1_and_names_the_way() {
+    use omnimd_native::gpu_model::{open, open_committee};
+    let model = residual_model().folded().unwrap();
+    let said = [
+        open(&model, 0, Default::default()).err().unwrap(),
+        open_committee(&[&model, &model], 0, Default::default())
+            .err()
+            .unwrap(),
+    ];
+    for error in said.map(|e| e.to_string()) {
+        assert!(
+            error.contains("the GPU potential has no dpa1 descriptor yet: only the CPU evaluator (device \"cpu\") does"),
+            "{error}"
+        );
+    }
+}
+
+/// The constructors that take a device refuse it too. Skips without one.
+#[cfg(feature = "gpu")]
+#[test]
+fn the_constructors_on_a_device_refuse_dpa1() {
+    use omnimd_native::{gpu_model::GpuPotential, gpu_train::GpuTrainer};
+    if !omnimd_gpu::testing::device_or_skip() {
+        return;
+    }
+    let device = std::sync::Arc::new(omnimd_gpu::Device::new(0).unwrap());
+    let model = residual_model().folded().unwrap();
+    let potential = GpuPotential::<f64>::new(&model, device.clone()).err();
+    let trainer = GpuTrainer::<f64>::new(&model, device).err();
+    for (error, what) in [
+        (potential, "the GPU potential"),
+        (trainer, "the GPU trainer"),
+    ] {
+        let error = error.unwrap().to_string();
+        assert!(
+            error.contains(&format!("{what} has no dpa1 descriptor yet")),
+            "{error}"
+        );
+    }
+}
+
+#[test]
 fn what_has_no_dpa1_yet_says_so() {
     let model = residual_model().folded().unwrap();
     let said = [
@@ -568,13 +739,6 @@ fn what_has_no_dpa1_yet_says_so() {
             "{error}"
         );
     }
-    let error = model.refuse_dpa1("the GPU potential").unwrap_err();
-    assert!(
-        error
-            .to_string()
-            .contains("the GPU potential has no dpa1 descriptor yet"),
-        "{error}"
-    );
     // The folded model is no file, and the file no folded model.
     let error = serde_json::to_string(&model).unwrap_err().to_string();
     assert!(error.contains("Dpa1Model"), "{error}");

@@ -2,7 +2,7 @@
 
     python -m unittest discover -s mlmd/native/tools -p "test_*.py"
 
-`dpa1-deepmd-3.1.3.yaml` is a file DeePMD-kit wrote (`make_dpa1_fixture.py`).
+`dpa1-<name>-deepmd-3.1.3.yaml` are files DeePMD-kit wrote (`make_dpa1_fixture.py`).
 """
 from copy import deepcopy
 import importlib.util
@@ -19,16 +19,25 @@ FIXTURES = Path(__file__).resolve().parents[1] / 'fixtures'
 MODEL = 'dpa1-one-side-model.native.json'
 
 
+def written(name):
+    """What DeePMD-kit wrote, without the aliases of the YAML text, so that a change stays where it is made."""
+    return json.loads(json.dumps(load_data(FIXTURES / f'dpa1-{name}-deepmd-3.1.3.yaml')))
+
+
 @unittest.skipUnless(importlib.util.find_spec('yaml'), 'needs yaml')
 class Dpa1(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        # A copy without the aliases of the YAML text, so that a change stays where it is made.
-        cls.data = json.loads(json.dumps(load_data(FIXTURES / 'dpa1-deepmd-3.1.3.yaml')))
+        cls.data = written('one-side')
 
-    def test_the_file_of_deepmd_kit_becomes_the_fixture(self):
-        expected = json.loads((FIXTURES / MODEL).read_text(encoding='utf-8'))
-        self.assertEqual(convert(deepcopy(self.data), 'dpmodel'), expected)
+    def test_the_files_of_deepmd_kit_become_the_fixtures(self):
+        """One-sided with a bias in the type embedding; two-sided with the type of the center in the fitting net."""
+        for name, options in (('one-side', (True, False, True)), ('two-side', (False, True, False))):
+            with self.subTest(name):
+                expected = json.loads((FIXTURES / f'dpa1-{name}-model.native.json').read_text(encoding='utf-8'))
+                self.assertEqual(convert(written(name), 'dpmodel'), expected)
+                d = expected['descriptor']
+                self.assertEqual((d['type_one_side'], d['concat_output_tebd'], d['use_tebd_bias']), options)
 
     def test_only_the_sum_of_sel_counts(self):
         data = deepcopy(self.data)

@@ -11,9 +11,9 @@ zero means), each type with a normalization of its own, and converts them with
 backend, CPU, float64): for a periodic triclinic frame, for the same atoms
 without a cell, for a pair, and for a pair out of reach of each other. `sel`
 holds every neighbor of the frames, except in `tight`, whose 9 slots are fewer
-than the neighbors, so that DeePMD keeps the 9 nearest of any type. One model
-is kept as DeePMD wrote it too, `dpa1-deepmd-3.1.3.yaml`, for the tests of the
-converter.
+than the neighbors, so that DeePMD keeps the 9 nearest of any type. Two models
+are kept as DeePMD wrote them too, `dpa1-<name>-deepmd-3.1.3.yaml`, for the
+tests of the converter.
 """
 import json
 import os
@@ -92,8 +92,8 @@ def main():
             stem = Path(tmp) / name
             save_dp_model(str(stem.with_suffix('.dp')), deepcopy(data))
             deserialize_to_file(str(stem.with_suffix('.pth')), deepcopy(data))
-            if name == 'one-side':
-                save_dp_model(str(out / 'dpa1-deepmd-3.1.3.yaml'), deepcopy(data))
+            if name in ('one-side', 'two-side'):
+                save_dp_model(str(out / f'dpa1-{name}-deepmd-3.1.3.yaml'), deepcopy(data))
             target = out / f'dpa1-{name}-model.native.json'
             target.unlink(missing_ok=True)
             subprocess.run([sys.executable, str(Path(__file__).with_name('convert_deepmd.py')),

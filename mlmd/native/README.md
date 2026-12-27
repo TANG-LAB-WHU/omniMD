@@ -366,7 +366,8 @@ the biases of the first layers. [`Dpa1Model::folded`](src/dpa1.rs) makes that
 model, with an embedding net of `s` alone for every pair of types and a
 fitting net for every type, and the CPU evaluator evaluates it like se_e2_a. A
 first layer with a residual hands its inputs on, the constant ones too: it
-gets a linear layer in front. The folded model exists in memory only.
+gets a linear layer in front. The folded model exists in memory only, and its
+nets may have 2^28 numbers (2 GiB): the usual widths with 118 types fit.
 
 Forces use the analytic chain rule through the quintic switch, environment
 normalization, embeddings, descriptor contraction, and fitting networks.
@@ -590,7 +591,8 @@ network buffers each evaluation. CUDA inference reuses conservative candidate
 lists and host/device workspaces as documented in CUDA_INFRA.md and CUDA_FIT.md. Neighbor enumeration is quadratic in atom count before
 image expansion; no production scaling or speedup claim is made. Explicit
 resource limits are 256 types, 65536 total neighbor slots, 128 layers per network,
-65536 outputs per layer, and 2,000,000 candidate images per central atom. Image
+65536 outputs per layer, 2,000,000 candidate images per central atom, and for
+dpa1 2^28 numbers in the nets of all types together. Image
 ranges beyond representable bounds, ill-conditioned cells, distances <= 1e-12
 angstrom, nonfinite parameters/intermediates/outputs, and malformed shapes fail.
 
