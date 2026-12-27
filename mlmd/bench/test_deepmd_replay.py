@@ -8,13 +8,16 @@ trains three numbers whose end depends on every frame, on the order of the
 steps and on the learning rate. The same three numbers trained straight from
 DeePMD-kit's record are the run that is replayed. So a replay arrives at them
 only if every step had the right frames, and a wrong order must be seen.
+`deepmd_train.py` is tested up to the input script it writes.
 """
 import contextlib
+import copy
 import io
 import json
 import math
 import sys
 import tempfile
+import types
 import unittest
 import unittest.mock
 from pathlib import Path
@@ -23,7 +26,9 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import deepmd_replay as replay
+import deepmd_train as train
 
+FIXTURES = Path(__file__).resolve().parent.parent / 'native' / 'fixtures'
 MASK = (1 << 64) - 1
 SYSTEMS = {'A': 9, 'B': 5, 'C': 4}  # frames; in batches of 4 the last one of A and of B has one frame
 RATE = {'type': 'exp', 'start_lr': 1e-1, 'stop_lr': 1e-3, 'decay_steps': 7}
@@ -71,6 +76,43 @@ def model(theta):
     return {'descriptor': {'kind': 'se_e2_a', 'embedding': [theta[0]]}, 'fitting': [theta[1], theta[2]]}
 
 
+def dpa1(theta, tebd_bias=True):
+    """A dpa1 model with the keys of its file: one of the three numbers in each of its three nets."""
+    def net(weight, bias=0.5):
+        return {'layers': [{'weights': [[weight]], 'bias': [bias], 'activation': 'linear', 'residual': 'none', 'timestep': None}]}
+    return {'format': 'omnimd-native-dpa1', 'version': 1, 'precision': 'float64', 'units': 'EvAngstrom', 'type_map': ['H'],
+            'descriptor': {'kind': 'dpa1', 'attn_layer': 0, 'tebd_input_mode': 'concat', 'rcut': 4.0, 'rcut_smth': 0.5,
+                           'sel': [27], 'axis_neuron': 1, 'normalization': [{'mean': [0.0] * 4, 'std': [0.3, 0.2, 0.2, 0.2]}],
+                           'type_one_side': True, 'concat_output_tebd': False, 'use_tebd_bias': tebd_bias,
+                           'type_embedding': net(theta[0], 0.5 if tebd_bias else 0.0), 'embedding': net(theta[1])},
+            'fitting': net(theta[2]), 'atom_energy_bias': [-1.0]}
+
+
+def theta_of(read):
+    """The three numbers of a model of either kind."""
+    descriptor = read['descriptor']
+    if descriptor['kind'] != 'dpa1':
+        return np.array(descriptor['embedding'] + read['fitting'])
+    return np.array([net['layers'][0]['weights'][0][0]
+                     for net in (descriptor['type_embedding'], descriptor['embedding'], read['fitting'])])
+
+
+def like(read, theta):
+    """The model `read` with other three numbers."""
+    descriptor = read['descriptor']
+    return dpa1(theta, descriptor['use_tebd_bias']) if descriptor['kind'] == 'dpa1' else model(theta)
+
+
+def tester(command, **_):
+    """Stands in for `subprocess.run` of `omnimd-native-gpu-test`: errors that follow from the model. The
+    dataset's name says whether its frames have a virial."""
+    error = float(np.linalg.norm(theta_of(json.loads(Path(command[1]).read_text(encoding='utf-8')))))
+    labelled = 'virial' in Path(command[2]).name
+    return types.SimpleNamespace(stdout=json.dumps({'all': {
+        'frames': 5, 'atoms': 40, 'energy_rmse_per_atom': error, 'force_rmse': 2 * error,
+        'virial_rmse_per_atom': 3 * error if labelled else None, 'virial_frames': 4 if labelled else 0}}))
+
+
 class Trainer:
     """Stands in for `subprocess.Popen` of the trainer: runs the request to its end."""
     returncode = 0
@@ -82,7 +124,7 @@ class Trainer:
             frames = [r['data'] for r in map(json.loads, handle) if r['kind'] == 'frame']
         assert len(frames) <= 10000 and len({f['id'] for f in frames}) == len(frames)
         started = json.loads(Path(request['model']).read_text(encoding='utf-8'))
-        theta = np.array(started['descriptor']['embedding'] + started['fitting'])
+        theta = theta_of(started)
         first = int(Path(training['optimizer_state']).read_text()) if 'optimizer_state' in training else 0
         random, order = SplitMix(training['seed'] ^ ((first * 0x9e3779b97f4a7c15) & MASK)), list(range(len(frames)))
         cursor, total, curve = len(order), training['numb_steps'], ['#']
@@ -95,13 +137,13 @@ class Trainer:
                 seen.append(frames[order[cursor]]['frame']['x'])
                 cursor += 1
             theta, error = step(theta, seen, rate(lr, total, k))
-            curve.append(f'{k} {error:.6e} {2 * error:.6e} 0 0')
+            curve.append(f'{k} {error:.6e} {2 * error:.6e} {3 * error:.6e} 0')
             if 'save_freq' in training and (k + 1) % training['save_freq'] == 0 and k + 1 < total:
                 snapshot = f"{request['output']}.step-{k + 1}"
-                Path(snapshot).write_text(json.dumps(model(theta.tolist())), encoding='utf-8')
+                Path(snapshot).write_text(json.dumps(like(started, theta.tolist())), encoding='utf-8')
                 Path(snapshot + '.adam').write_text(str(k + 1))
         Path(training['disp_file']).write_text('\n'.join(curve) + '\n', encoding='utf-8')
-        Path(request['output']).write_text(json.dumps(model(theta.tolist())), encoding='utf-8')
+        Path(request['output']).write_text(json.dumps(like(started, theta.tolist())), encoding='utf-8')
 
     def wait(self):
         return 0
@@ -136,27 +178,31 @@ class Replay(unittest.TestCase):
         self.addCleanup(self.place.cleanup)
         self.work = Path(self.place.name)
 
-    def run_directory(self, record, batch):
-        """What a DeePMD-kit run with this record leaves, the data set and the initial model."""
+    def run_directory(self, record, batch, make=model, virial=False):
+        """What a DeePMD-kit run with this record leaves, the data set and the initial model. With `virial`
+        the loss has that term and every frame a label (but the log says `nan` for batch 10)."""
         run, names = self.work / 'run', list(SYSTEMS)
         run.mkdir()
         theta, log = START, []
         for n, (k, rows) in enumerate(record):
             theta, error = step(theta, [features(f'{names[k]}/{row}') for row in rows], rate(RATE, len(record), n))
             if n == 0 or (n + 1) % 10 == 0:
-                log.append(f'Batch {n + 1:7}: trn: rmse = 1.0, rmse_e = {error:.2e}, rmse_f = {2 * error:.2e}, lr = 1')
+                stress = f', rmse_v = {math.nan if n == 9 else 3 * error:8.2e}' if virial else ''
+                log.append(f'Batch {n + 1:7}: trn: rmse = 1.0, rmse_e = {error:.2e}, rmse_f = {2 * error:.2e}{stress}, lr = 1')
+        loss = {'type': 'ener', **({'start_pref_v': 0.02, 'limit_pref_v': 0.02} if virial else {})}
         config = {'training': {'numb_steps': len(record), 'training_data': {
-            'systems': [f'/w/{name}' for name in names], 'batch_size': batch}}, 'learning_rate': RATE, 'loss': {'type': 'ener'}}
+            'systems': [f'/w/{name}' for name in names], 'batch_size': batch}}, 'learning_rate': RATE, 'loss': loss}
         (run / 'input.json').write_text(json.dumps(config))
         (run / 'train.log').write_text('\n'.join(log))
-        (run / 'model.native.json').write_text(json.dumps(model(theta.tolist())))
+        (run / 'model.native.json').write_text(json.dumps(make(theta.tolist())))
         write_record(run / 'Sample_rank_0.txt', record)
-        (self.work / 'initial.json').write_text(json.dumps(model(START.tolist())))
+        (self.work / 'initial.json').write_text(json.dumps(make(START.tolist())))
+        labels = {'virial': [[0.0] * 3] * 3} if virial else {}
         with (self.work / 'data.jsonl').open('w') as handle:
             handle.write(json.dumps({'kind': 'header', 'header': {}}) + '\n')
             for name in (f'{system}/{row}' for system in names for row in range(SYSTEMS[system])):
                 handle.write(json.dumps({'kind': 'frame', 'data': {
-                    'index': 0, 'id': name, 'frame': {'x': features(name).tolist()}, 'labels': {}}}) + '\n')
+                    'index': 0, 'id': name, 'frame': {'x': features(name).tolist()}, 'labels': labels}}) + '\n')
         (self.work / 'omnimd-native-gpu-train').write_text('')
         return run
 
@@ -169,14 +215,21 @@ class Replay(unittest.TestCase):
         return self.work / 'other/record.txt'
 
     def replay(self, run, *more):
-        """The largest distance of a trained number from the run's, over how far the run moved it."""
-        out = self.work / f'out-{len(list(self.work.glob("out-*")))}'
+        """The largest distance of a trained number from the run's, over how far the run moved it.
+        `self.out` is the directory of the replay and `self.report` its report."""
+        self.out = out = self.work / f'out-{len(list(self.work.glob("out-*")))}'
         command = ['deepmd_replay.py', run, self.work / 'data.jsonl', self.work / 'initial.json', self.work, out, '--share-card', *more]
         with unittest.mock.patch.object(replay.subprocess, 'Popen', Trainer), unittest.mock.patch.object(sys, 'argv', [str(c) for c in command]), \
-                contextlib.redirect_stdout(io.StringIO()):
+                unittest.mock.patch.object(replay.subprocess, 'run', tester), contextlib.redirect_stdout(io.StringIO()):
             replay.main()
-        parts = json.loads((out / 'replay.json').read_text(encoding='utf-8'))['parameters'].values()
-        return max(p['largest_difference'] / p['mean_change_by_deepmd'] for p in parts)
+        self.report = json.loads((out / 'replay.json').read_text(encoding='utf-8'))
+        return max(p['largest_difference'] / p['mean_change_by_deepmd'] for p in self.report['parameters'].values())
+
+    def refused(self, run, reason, *more):
+        """The replay stops for this reason before it makes its directory, so before anything runs."""
+        with self.assertRaisesRegex(SystemExit, reason):
+            self.replay(run, *more)
+        self.assertFalse(self.out.exists())
 
     def test_batches_of_several_systems_are_replayed(self):
         record = sampler(200, 4)
@@ -252,6 +305,119 @@ class Replay(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, 'not the same data or order'):
             self.replay(run)
 
+    def test_every_net_of_dpa1_is_compared(self):
+        run = self.run_directory(sampler(200, 4), 4, make=dpa1)
+        self.assertLess(self.replay(run, '--part', '64'), 1e-12)
+        names = ['type embedding', 'embedding nets of descriptor 0 (dpa1)', 'fitting nets']
+        self.assertEqual(list(self.report['parameters']), names)
+        trained = json.loads((run / 'model.native.json').read_text())
+        for name, net in zip(names, (trained['descriptor']['type_embedding'], trained['descriptor']['embedding'], trained['fitting'])):
+            for numbers in (net['layers'][0]['weights'][0], net['layers'][0]['bias']):
+                numbers[0] += 0.25
+                (run / 'model.native.json').write_text(json.dumps(trained))
+                numbers[0] -= 0.25
+                self.replay(run)
+                for part, seen in self.report['parameters'].items():
+                    self.assertAlmostEqual(seen['largest_difference'], 0.25 if part == name else 0.0, delta=1e-9, msg=(name, part))
+
+    def test_an_unknown_part_is_refused(self):
+        run = self.run_directory(sampler(20, 4), 4, make=dpa1)
+        path = run / 'model.native.json'
+        good = json.loads(path.read_text())
+
+        def refused(reason, change):
+            changed = copy.deepcopy(good)
+            change(changed)
+            path.write_text(json.dumps(changed))
+            self.refused(run, reason)
+        refused('dpa1 descriptor has numbers .*: attention$', lambda m: m['descriptor'].update(attention={'layers': [[0.5]]}))
+        refused('the model has numbers .*: spin$', lambda m: m.update(spin={'virtual_scale': [0.4]}))
+        refused("the kind 'dpa2'", lambda m: m['descriptor'].update(kind='dpa2'))
+        refused('se_e2_a descriptor has numbers .*: type_embedding$', lambda m: m['descriptor'].update(kind='se_e2_a'))
+        refused("the kind 'dpa1'", lambda m: m.update(descriptor={'kind': 'hybrid', 'list': [m['descriptor']]}))
+        refused('attn_layer 2', lambda m: m['descriptor'].update(attn_layer=2))
+        refused('use_tebd_bias is false', lambda m: m['descriptor'].update(use_tebd_bias=False))
+        refused('no training changes', lambda m: m['descriptor']['normalization'][0].update(std=[0.3003, 0.2, 0.2, 0.2]))
+        refused('no training changes', lambda m: m.update(atom_energy_bias=[-1.001]))
+        # Without a trained bias the type embedding has fewer trained numbers than the initial model's.
+        refused('do not have the same parts', lambda m: m.update(dpa1([0.1, 0.2, 0.3], tebd_bias=False)))
+        path.write_text(json.dumps(good))
+        self.assertLess(self.replay(run), 1e-12)
+
+    def test_the_virial_is_compared(self):
+        run = self.run_directory(sampler(200, 4), 4, virial=True)
+        self.assertLess(self.replay(run, '--part', '64', '--test', 'virial.jsonl'), 1e-12)
+        rows = {row['step']: row for row in self.report['displayed_steps']}
+        keys = {f'{program}_rmse_v_per_atom' for program in ('deepmd', 'omnimd')}
+        self.assertEqual(len(rows), 21)
+        for step, row in rows.items():
+            self.assertEqual(keys & set(row), set() if step == 9 else keys)
+            if step != 9:
+                self.assertAlmostEqual(row['omnimd_rmse_v_per_atom'] / row['deepmd_rmse_v_per_atom'], 1.0, delta=6e-3)
+        test = self.report['test']
+        self.assertEqual((test['omnimd']['frames'], test['omnimd']['virial_frames']), (5, 4))
+        self.assertEqual(set(test['omnimd_over_deepmd']), {'force_rmse', 'energy_rmse_per_atom', 'virial_rmse_per_atom'})
+        for ratio in test['omnimd_over_deepmd'].values():
+            self.assertAlmostEqual(ratio, 1.0, delta=1e-12)
+
+        log = (run / 'train.log').read_text()
+        first = log.splitlines()[0]
+        off = first.split('rmse_v = ')[0] + 'rmse_v = 9.99e+01, lr = 1'
+        (run / 'train.log').write_text(log.replace(first, off))
+        with self.assertRaisesRegex(SystemExit, 'the first step differs'):
+            self.replay(run)
+        (run / 'train.log').write_text(log.replace(first, first.split(', rmse_v')[0]))
+        self.refused(run, 'no rmse_v for batch 1$')
+        (run / 'train.log').write_text(log)
+        lines = (self.work / 'data.jsonl').read_text().splitlines()
+        lines[1] = lines[1].replace(json.dumps([[0.0] * 3] * 3), 'null')
+        (self.work / 'data.jsonl').write_text('\n'.join(lines) + '\n')
+        self.refused(run, 'only some frames of A have a virial')
+
+    def test_a_run_without_a_virial_has_none_in_its_report(self):
+        run = self.run_directory(sampler(50, 4), 4)
+        self.replay(run, '--test', 'other.jsonl')
+        for row in self.report['displayed_steps']:
+            self.assertEqual(set(row), {'step', 'deepmd_rmse_e_per_atom', 'deepmd_rmse_f', 'omnimd_rmse_e_per_atom', 'omnimd_rmse_f'})
+        self.assertIsNone(self.report['test']['omnimd']['virial_rmse_per_atom'])
+        self.assertIsNone(self.report['test']['omnimd_over_deepmd']['virial_rmse_per_atom'])
+        self.assertAlmostEqual(self.report['test']['omnimd_over_deepmd']['force_rmse'], 1.0, delta=1e-12)
+
+    def test_the_control_in_a_wrong_order(self):
+        run = self.run_directory(sampler(200, 4), 4)
+        self.assertLess(self.replay(run), 1e-12)
+        self.assertIsNone(self.report['wrong_order_seed'])
+        self.assertGreater(self.replay(run, '--part', '64', '--wrong-order', '1', '--test', 'other.jsonl'), 1e-6)
+        self.assertEqual(self.report['wrong_order_seed'], 1)
+        self.assertNotAlmostEqual(self.report['test']['omnimd_over_deepmd']['force_rmse'], 1.0, places=9)
+        steps = [[f'A/{n}'] for n in range(30)]
+        wrong = replay.disordered(steps, 1)
+        self.assertEqual((wrong[0], sorted(wrong)), (steps[0], sorted(steps)))
+        self.assertNotEqual(wrong, steps)
+        with self.assertRaisesRegex(SystemExit, 'the same in that order'):
+            replay.disordered([['A/0'], ['A/1']], 1)
+
+    def test_a_replay_from_a_changed_start(self):
+        for number, make in enumerate((model, dpa1)):
+            with self.subTest(make.__name__):
+                self.work = Path(self.place.name) / str(number)
+                self.work.mkdir()
+                run = self.run_directory(sampler(200, 4), 4, make=make)
+                self.assertLess(self.replay(run), 1e-12)
+                moved = [p['mean_change_by_deepmd'] for p in self.report['parameters'].values()]
+                self.assertIsNone(self.report['start_changed_by'])
+                away = self.replay(run, '--part', '64', '--change-start', '1e-6', '--change-seed', '3')
+                self.assertGreater(away, 1e-10)
+                self.assertLess(away, 1e-2)
+                self.assertEqual((self.report['start_changed_by'], self.report['start_change_seed']), (1e-6, 3))
+                # What DeePMD-kit moved is still counted from its own initial model.
+                self.assertEqual([p['mean_change_by_deepmd'] for p in self.report['parameters'].values()], moved)
+                start = theta_of(json.loads((self.out / 'start.native.json').read_text(encoding='utf-8')))
+                np.testing.assert_allclose(np.abs(start / START - 1.0), 1e-6, rtol=1e-6)
+                self.refused(run, 'go together', '--change-start', '1e-12')
+                self.refused(run, 'go together', '--change-seed', '3')
+                self.refused(run, 'lost in rounding', '--change-start', '1e-17', '--change-seed', '3')
+
     def test_the_schedule_is_the_trainers(self):
         """Values of the trainer's own unit test."""
         for lr, steps, expected in (({'start_lr': 2e-4, 'stop_lr': 1e-8, 'decay_steps': 700}, 300000,
@@ -261,6 +427,105 @@ class Replay(unittest.TestCase):
             values, _ = replay.schedule(lr, steps)
             for k, value in expected.items():
                 self.assertAlmostEqual(values[k] / value, 1.0, delta=1e-12)
+
+
+def fixture(name):
+    return json.loads((FIXTURES / f'{name}.native.json').read_text(encoding='utf-8'))
+
+
+class Models(unittest.TestCase):
+    """The parts of the repository's own native models."""
+
+    def test_the_parts_of_dpa1_models(self):
+        def count(net, bias=True):
+            return sum(len(layer['weights']) * len(layer['weights'][0]) + bias * len(layer['bias'])
+                       + len(layer['timestep'] or []) for layer in net['layers'])
+        with_bias = set()
+        for name in ('dpa1-one-side-model', 'dpa1-two-side-model', 'dpa1-tight-model', 'dpa1-doubling-model'):
+            read = fixture(name)
+            descriptor = read['descriptor']
+            with_bias.add(descriptor['use_tebd_bias'])
+            self.assertEqual({part: values.size for part, values in replay.parts(read).items()},
+                             {'type embedding': count(descriptor['type_embedding'], descriptor['use_tebd_bias']),
+                              'embedding nets of descriptor 0 (dpa1)': count(descriptor['embedding']),
+                              'fitting nets': count(read['fitting'])}, name)
+        self.assertEqual(with_bias, {True, False})
+
+    def test_a_changed_model_is_one_the_trainer_takes(self):
+        for name in ('se-r-model', 'se-e3-model', 'hybrid-model', 'dpa1-one-side-model', 'dpa1-two-side-model'):
+            with self.subTest(name):
+                read = fixture(name)
+                new = replay.changed(read, 1e-9, 1)
+                self.assertEqual(read, fixture(name))
+                self.assertEqual(new, replay.changed(read, 1e-9, 1))
+                self.assertNotEqual(new, replay.changed(read, 1e-9, 2))
+                for old, now in zip(replay.parts(read).values(), replay.parts(new).values()):
+                    some = old != 0.0
+                    np.testing.assert_allclose(np.abs(now[some] / old[some] - 1.0), 1e-9, rtol=1e-5)
+                    self.assertFalse(now[~some].any())
+                # Everything else is as it was.
+                self.assertEqual({key: value for key, value in new.items() if key not in ('descriptor', 'fitting')},
+                                 {key: value for key, value in read.items() if key not in ('descriptor', 'fitting')})
+                for old, now in zip(read['descriptor'].get('list') or [read['descriptor']],
+                                    new['descriptor'].get('list') or [new['descriptor']]):
+                    nets = ('embedding', 'type_embedding')
+                    self.assertEqual({key: value for key, value in now.items() if key not in nets},
+                                     {key: value for key, value in old.items() if key not in nets})
+                    table = now['embedding']
+                    if old['kind'] == 'se_e3':
+                        self.assertTrue(all(table[i][j] == table[j][i] for i in range(len(table)) for j in range(i)))
+                    elif old['kind'] != 'dpa1' and old.get('type_one_side'):
+                        self.assertTrue(all(row == table[0] for row in table))
+
+
+class Request(unittest.TestCase):
+    """The input script `deepmd_train.py` writes; the training that follows fails here."""
+
+    def written(self, descriptor, *more, **model_keys):
+        with tempfile.TemporaryDirectory() as place:
+            work = Path(place)
+            for system, sets in (('A', (6, 3)), ('B', (5,))):
+                for number, frames in enumerate(sets):
+                    directory = work / 'systems' / system / f'set.{number:03}'
+                    directory.mkdir(parents=True)
+                    np.save(directory / 'coord.npy', np.zeros((frames, 6)))
+                (work / 'systems' / system / 'type.raw').write_text('0\n0\n')
+            request = {'model': {'type_map': ['H'], 'descriptor': descriptor, 'fitting_net': {'neuron': [4]}, **model_keys},
+                       'learning_rate': {}, 'loss': {}, 'training': {'numb_steps': 1, 'batch_size': 4}}
+            (work / 'request.json').write_text(json.dumps(request))
+            command = ['deepmd_train.py', work / 'request.json', work / 'systems', work / 'out', *more]
+            with unittest.mock.patch.object(train.subprocess, 'run', lambda *_, **__: types.SimpleNamespace(returncode=1)), \
+                    unittest.mock.patch.object(sys, 'argv', [str(c) for c in command]):
+                try:
+                    train.main()
+                except SystemExit as stop:
+                    if not str(stop).startswith('dp --pt train failed'):
+                        self.assertFalse((work / 'out').exists())
+                        raise
+            return json.loads((work / 'out' / 'input.json').read_text(encoding='utf-8'))['model']
+
+    def test_statistics_over_all_frames(self):
+        descriptor = {'type': 'se_e2_a', 'sel': [4]}
+        self.assertNotIn('data_stat_nbatch', self.written(descriptor))
+        self.assertEqual(self.written(descriptor, '--stat-all-frames')['data_stat_nbatch'], 9)  # both sets of A
+        self.assertEqual(self.written(descriptor, data_stat_nbatch=20)['data_stat_nbatch'], 20)
+        with self.assertRaisesRegex(SystemExit, 'a data_stat_nbatch of its own'):
+            self.written(descriptor, '--stat-all-frames', data_stat_nbatch=20)
+
+    def test_dpa1_needs_its_attention_layers_and_sel_written_out(self):
+        for kind in ('dpa1', 'se_atten'):
+            good = {'type': kind, 'attn_layer': 0, 'sel': 27}
+            self.assertEqual(self.written(good)['descriptor'], {**good, 'precision': 'float64'})
+            with self.assertRaisesRegex(SystemExit, "attn_layer left out.*default is 2"):
+                self.written({'type': kind, 'sel': 27})
+            for layers in (2, False):
+                with self.assertRaisesRegex(SystemExit, f'attn_layer {layers}: '):
+                    self.written({**good, 'attn_layer': layers})
+            for sel in ([20, 7], [27], 'auto'):
+                with self.assertRaisesRegex(SystemExit, 'must be one integer'):
+                    self.written({**good, 'sel': sel})
+            with self.assertRaisesRegex(SystemExit, 'sel left out'):
+                self.written({'type': kind, 'attn_layer': 0})
 
 
 if __name__ == '__main__':

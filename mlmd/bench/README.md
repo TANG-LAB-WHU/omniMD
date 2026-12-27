@@ -155,6 +155,9 @@ python mlmd/bench/m1_parity.py prepare WORK --examples <deepmd-kit>/examples --t
 # DeePMD image, then host: replay that DeePMD-kit run in omniMD, frame for frame (the run with SAMPLER_RECORD=1, and its initial model from one step at a learning rate of 1e-30)
 docker run --rm --gpus all -e SAMPLER_RECORD=1 -v $PWD/mlmd:/m -w /m <image> python bench/deepmd_train.py request.json bench/cases/hap-train/systems <run directory>
 python mlmd/bench/deepmd_replay.py <run directory> mlmd/bench/cases/hap-train/dataset.jsonl <initial run directory>/model.native.json <target>/release <new output directory> --test mlmd/bench/cases/hap/dataset.jsonl
+# Host: beside a replay, the same from a start changed by rounding-sized amounts, and the control in a wrong order (each a new output directory)
+python mlmd/bench/deepmd_replay.py <the same arguments> --change-start 1e-14 --change-seed 1
+python mlmd/bench/deepmd_replay.py <the same arguments> --wrong-order 1
 # Host: repeat finished exploration runs of the pipeline with an ensemble of native models (manifest.json and model-K.native.json in a case directory)
 python mlmd/bench/hap_explore.py <pipeline>/iter-000/explore <case directory> <target>/release mlmd/bench/results/hap-explore-<tag>.json <run> ...
 # Host: an exploration of every system of the case at 300 and 500 K as one replica run, then its candidates (new output directory)
@@ -172,14 +175,26 @@ steps, batch size, seed and display interval into a DeePMD input script, runs
 the model converted for omniMD; the request's `dataset` and `output` paths
 are the host's and are not read there. The request may ask for a hybrid:
 its `precision` then goes into every descriptor of the list. It may ask
-for se_e3, alone or in a hybrid, as well.
+for se_e3, alone or in a hybrid, as well. With `--stat-all-frames` DeePMD-kit
+takes the statistics of the input and the energy bias from every frame, as
+omniMD does, and not from its default of 10 batches a system: the script
+counts the frames and writes `data_stat_nbatch` into the model section. A
+request for `dpa1` (`se_atten`) must have `"attn_layer": 0` written out, because
+DeePMD-kit's default is 2, and one integer as its `sel`.
 
 `deepmd_replay.py` takes the random numbers out of a comparison of the two
 trainers. DeePMD-kit writes the system and the frame of every step when it
 runs with `SAMPLER_RECORD=1`; omniMD then starts from DeePMD-kit's initial
 model and is given those frames in that order, batch by batch, with the run's schedule and
 loss, and the script reports how far its parameters end from DeePMD-kit's
-and the errors of both models on a test set. A longer run than one
+and the errors of both models on a test set with their ratios: energy, force
+and, where frames have a label, virial. Of a `dpa1` model it compares the
+type embedding, the embedding net and the fitting net; a model with a trained
+part it does not know is refused before anything runs. A run can amplify
+rounding, so a replay is read beside others from a start in which every trained
+number is changed by a relative 1e-14 and 1e-12 (`--change-start`, with
+`--change-seed` for the signs). `--wrong-order` takes the steps after the first
+in a drawn order: a control, which must end elsewhere. A longer run than one
 part (`--part`) goes in parts, each continued from the snapshot of the one before
 (the trainer loads at most 10,000 frames, so 10,000 steps of one frame or 2,500 of four). Run it with nothing else on the
 card: the trainer of a part is stopped by force once its snapshot is
