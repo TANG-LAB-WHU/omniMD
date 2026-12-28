@@ -160,7 +160,8 @@ def driver_entries(said):
 def card_faults(readings, omnimd):
     """What the card's clock and temperature say against a sample, and their summary. Readings are (MHz, MHz of the
     memory, load in percent, degrees), or None for one that failed. The clock is a reason for omniMD only: DeePMD-kit
-    loads the card by a third at 192 atoms in float32, and the card then runs slower by itself."""
+    loads the card by a third at 192 atoms in float32 with se_e2_a and with the hybrid without se_e3, and the card then
+    runs slower by itself."""
     good = [r for r in readings if r is not None]
     working = [mhz for mhz, memory_mhz, load, _ in good if load >= WORKS_PERCENT and memory_mhz == WORKS_MEMORY_MHZ]
     summary = {'readings': len(readings), 'working': len(working),

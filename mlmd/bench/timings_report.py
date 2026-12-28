@@ -2,6 +2,8 @@
 
     python timings_report.py RECORD.json
 
+If the driver of a session was gone without an end, RECORD.json is the session.json of its work directory.
+
 Times are ms per evaluation, or per step in block C: least / median / largest (number of samples). The numbers and
 what counts come from the record; nothing is decided here but the words for the changes since 2026-11-22, which
 follow the same limits as those between the two builds, and for DeePMD-kit its own scatter too. It prints nothing if
@@ -16,7 +18,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from alternated_report import fmt, once_results
 from bench_alternated import sha256
-from timings_in_turn import BETWEEN_SECONDS, LOOKS, OLD_RECORD, SCRIPTS, SLOTS, compared, is_deepmd
+from timings_in_turn import BETWEEN_SECONDS, F32, F64, LOOKS, OLD_RECORD, SCRIPTS, SLOTS, closed, compared, is_deepmd
 
 TITLES = {'A': 'A, water, se_e2_a', 'B': 'B, water, the other descriptors',
           'C': 'C, dynamics of a trained HAP model, NVT at 300 K, steps of 0.5 fs'}
@@ -27,6 +29,7 @@ NOT_ALIKE = """- In A and B LAMMPS holds the atoms and never rebuilds its neighb
 - Alike in this: both form the virial of the whole system in every step. LAMMPS' pair style asks DeePMD-kit for it with
   the energy and the forces each time (read in the source of v3.1.3: `pair_deepmd.cpp`, and for the PyTorch backend
   `DeepPotPT.cc` and `transform_output.py`).
+- DeePMD-kit is release 3.1.3. The newer 3.2.0 was known (`mlmd/deepmd/BACKEND_GUIDE.md`) and was not timed.
 - DeePMD-kit's backend is PyTorch in A and B and TensorFlow in C. In A and B it was run in one way only: that backend,
   the default skin, the image's threads, one rank. TensorFlow and other numbers of threads were not tried on these cases,
   so A and B too are not shown to be its fastest setting.
@@ -35,11 +38,13 @@ NOT_ALIKE = """- In A and B LAMMPS holds the atoms and never rebuilds its neighb
   and 44,096 for the model of C. What that does to a whole evaluation was not measured. A probe of the lookup alone
   (2026-11-21, 178 against 4,576 pieces, float32) took 18 % longer with the longer table at pieces in random order and 7 %
   less in runs of 64 rows. There is no ratio with tables for a trained model.
-- omniMD's thresholds were set on this card, some of them with these frames of water; DeePMD-kit runs as its image has it.
+- omniMD's thresholds were set on this card, some of them with these frames of water; in A and B DeePMD-kit runs as its image
+  has it.
 - DeePMD-kit runs on Linux in Docker, whose machine is held to no cores and may land on the efficiency cores; omniMD
   runs on Windows, held to the performance cores.
 - The least clock of the card, 2,700 MHz, is asked of omniMD's samples only. At 192 atoms in float32 DeePMD-kit loads
-  the card by a third, and the card then runs slower by itself; those samples count.
+  the card by a third with se_e2_a and with the hybrid without se_e3, and the card then runs slower by itself; those
+  samples count.
 - The two float32, as said above the tables.
 - The tables are of different kinds: uniform steps in DeePMD-kit, pieces of uneven length in omniMD.
 - DeePMD-kit's threads: the image's defaults in A and B; in C 2 of OpenMP, 2 within and 1 between operations.
@@ -121,14 +126,16 @@ def block_table(record, block):
 
 
 def under_the_table(record):
-    """What the README says with its table (section 7)."""
+    """What the README says with its table (section 7). The clock is that of block A, by precision: they differ."""
     said = []
     for program, slot in (('omniMD', 'new'), ('DeePMD-kit', 'deepmd')):
-        found = [mhz for case in record['summary'] if case.split()[1] == '192' for mhz in clocks(record['samples'], slot, case)]
-        said.append(f'{program} {statistics.median(found):,.0f} MHz' if found else f'{program} not known')
+        for precision in (F64, F32):
+            found = [mhz for tables in ('nets', 'tables')
+                     for mhz in clocks(record['samples'], slot, f'se_e2_a 192 {precision} {tables}')]
+            said.append(f'{program} in {precision} ' + (f'{statistics.median(found):,.0f} MHz' if found else 'not known'))
     return ['LAMMPS holds the atoms and never rebuilds its neighbor list, but that list reaches out to 8 angstrom.',
             'The machine of Docker is held to no cores, omniMD to the performance cores.',
-            f'Median clock of the card at 192 atoms: {", ".join(said)}.',
+            f'Median clock of the card with se_e2_a at 192 atoms: {", ".join(said)}.',
             'At 192 atoms most of a DeePMD-kit step does not depend on the number of atoms.']
 
 
@@ -160,6 +167,8 @@ def report(record, before):
 
     lines = ['# omniMD and DeePMD-kit timed in turn', '',
              f'{record["started"]} to {record.get("ended", "?")}; ended because: {record.get("ended_because", "?")}.', '']
+    lines += ['**Its driver was gone before the end (a reboot, the power): made from the session.json of its work directory. '
+              'The samples of rounds that were not complete do not count.**', ''] if 'ended' not in record else []
     lines += [f'Second session for block {", ".join(blocks)}, after `{again["record"]}`: the README shows this one, '
               'whatever the first said. ' + (f'**Its manifest is not that of the first; other: {", ".join(again["others"])}.**'
                                              if again['others'] else 'Both were made with one manifest.'), ''] if again else []
@@ -243,11 +252,11 @@ def main():
     args = parser.parse_args()
     record, before = (json.loads(path.read_text(encoding='utf-8')) for path in (args.record, OLD_RECORD))
     if 'summary' not in record:
-        parser.error('a trial, a dry run and a session that has not ended show no times')
+        parser.error('a trial, a dry run, a run without a sample and a session that has not ended show no times')
     others = [label for label, path in SCRIPTS.items() if sha256(path) != record['manifest']['files'].get(label)]
     if others:
         parser.error(f'not what the manifest names: {", ".join(others)}')
-    print('\n'.join(report(record, before)))
+    print('\n'.join(report(closed(record), before)))
 
 
 if __name__ == '__main__':

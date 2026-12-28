@@ -143,22 +143,25 @@ python mlmd/bench/timings_report.py <record>.json
 
 Keep the readings, the manifest, all records and the work directories outside
 the checkout given with `--new-repo`: a new file in it is a change, and the
-driver refuses a new build whose checkout has changes, and names them. Copy a
-record into `results/` after the last session.
+driver refuses a new build whose checkout has changes, and names them. Copy
+the records and `starts.txt` into `results/` after the last session.
 
 It starts and goes on only while nobody uses the machine (`quiet_machine.py`
 looks every 5 s for keys, other programs on the card or the processor, and a
 lost driver), throws samples away for the reasons of the rule only and keeps
 them in the record with the reason, and ends no program by force: one that
 hangs is reported and left alone. A file `STOP` in the work directory ends it
-and holds the reason. The record shows no times until the session has ended;
-the work directory has them, so nobody opens it before. Each of the three
+and holds the reason. The record shows no times until the session has ended,
+and none at all if a run ended before its first sample; the work directory has
+them, so nobody opens it before. Each of the three
 blocks counts or does not count by itself (the dynamics only if every size has
 its ratio), and `run --again <first record>` runs once more all that do not.
 Every start is listed in `starts.txt` beside the manifest, and whether it got as
-far as samples; once a second session did, another after the same first record
-is refused. The manifest names the commit of the new build and how the watcher
-looks. The trial says when that must change (`--between`, if the watcher costs
+far as samples; once a `run` did, only one `--again` is let through, and no
+third session. If the driver of a session was gone without an end (a reboot,
+the power), `--again` and the report take the `session.json` of its work
+directory, and the samples of rounds that were not complete do not count.
+The manifest names the commit of the new build and how the watcher looks. The trial says when that must change (`--between`, if the watcher costs
 more than 1% and more than twice the error of that cost) and when it decides
 nothing (then once more with `--pairs 20`). A dry run says whether it had a
 pause: the limit for other programs on the card comes from a valid one without.
