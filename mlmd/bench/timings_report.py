@@ -30,9 +30,11 @@ NOT_ALIKE = """- In A and B LAMMPS holds the atoms and never rebuilds its neighb
 - DeePMD-kit's backend is PyTorch in A and B and TensorFlow in C. In A and B it was run in one way only: that backend,
   the default skin, the image's threads, one rank. TensorFlow and other numbers of threads were not tried on these cases,
   so A and B too are not shown to be its fastest setting.
-- The networks of A and B are untrained. omniMD's tables are as long as the network needs, and there they are short (178
-  pieces in float32 and 1,350 in float64, against 5,659 and 44,096 for the model of C); what that does to the time was not
-  measured, and there is no ratio with tables for a trained model.
+- The networks of A and B are untrained. omniMD's tables are as long as the network needs, and there they are short: 178
+  pieces in float32 and 1,350 in float64 for the model of A, 366 to 673 and 2,688 to 4,344 for those of B, against 5,659
+  and 44,096 for the model of C. What that does to a whole evaluation was not measured. A probe of the lookup alone
+  (2026-11-21, 178 against 4,576 pieces, float32) took 18 % longer with the longer table at pieces in random order and 7 %
+  less in runs of 64 rows. There is no ratio with tables for a trained model.
 - omniMD's thresholds were set on this card, some of them with these frames of water; DeePMD-kit runs as its image has it.
 - DeePMD-kit runs on Linux in Docker, whose machine is held to no cores and may land on the efficiency cores; omniMD
   runs on Windows, held to the performance cores.

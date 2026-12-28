@@ -1024,8 +1024,8 @@ def main():
         parser.error(why)
 
     if args.again:
-        first = json.loads(args.again.read_text(encoding='utf-8'))
         try:
+            first = json.loads(args.again.read_text(encoding='utf-8'))
             blocks = blocks_again(first, sha256(args.again),
                                   starts.read_text(encoding='utf-8').splitlines())
         except ValueError as error:
