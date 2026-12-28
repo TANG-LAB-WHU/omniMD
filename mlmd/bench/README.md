@@ -119,22 +119,26 @@ DeePMD-kit runs and the agreement.
 
 `timings_in_turn.py` is the driver of the next comparison (Windows only). It
 times a new build of omniMD, an older one and DeePMD-kit in turn, on the water
-cases and in the dynamics of a trained HAP model, by a rule that is frozen by
-its hash before the first time is seen. Its text says how it is called:
+cases and in the dynamics of a trained HAP model (`--hap-pb`: DeePMD-kit's
+frozen TensorFlow graph of it, with the protocol, neighbor settings and threads
+of `hap_lammps.py`), by a rule that is frozen by its hash before the first time
+is seen. Its text says how it is called:
 
 ```bash
-# DeePMD image: tables for the HAP model, made beforehand like those of the water models (`<hap model>` has the model as
-# model-0.pth and a manifest.json that says {"models": {"float64": "model-0"}}); writes model-0-compressed.pth beside it
-docker run --rm -v $PWD/mlmd:/m -v <hap model>:/hap -w /m <image> python bench/compress_deepmd.py /hap 0.5
 # Host: ten minutes of the idle desktop (for the limits of a start), hashes of all files, what the watcher costs, a small
 # round without times, the session, its report
 python mlmd/bench/timings_in_turn.py idle <readings>.json <files> --work <new directory>
 python mlmd/bench/timings_in_turn.py manifest <manifest>.json <files> --work <new directory>
 python mlmd/bench/timings_in_turn.py trial <record>.json <files> --manifest <manifest>.json --work <new directory>
 python mlmd/bench/timings_in_turn.py dry <record>.json <files> --manifest <manifest>.json --work <new directory>
-python mlmd/bench/timings_in_turn.py run mlmd/bench/results/<name>.json <files> --manifest <manifest>.json --work <new directory>
-python mlmd/bench/timings_report.py mlmd/bench/results/<name>.json
+python mlmd/bench/timings_in_turn.py run <record>.json <files> --manifest <manifest>.json --work <new directory>
+python mlmd/bench/timings_report.py <record>.json
 ```
+
+Keep the readings, the manifest, all records and the work directories outside
+the checkout given with `--new-repo`: a new file in it is a change, and the
+driver refuses a new build whose checkout has changes, and names them. Copy a
+record into `results/` after the last session.
 
 It starts and goes on only while nobody uses the machine (`quiet_machine.py`
 looks every 5 s for keys, other programs on the card or the processor, and a
@@ -144,10 +148,14 @@ hangs is reported and left alone. A file `STOP` in the work directory ends it
 and holds the reason. The record shows no times until the session has ended;
 the work directory has them, so nobody opens it before. Each of the three
 blocks counts or does not count by itself, and `run --again <first record>`
-runs those that do not once more. Every start is listed in `starts.txt`
-beside the manifest. The manifest names the commit of the new build, from the
-checkout given with `--new-repo`, and how the watcher looks (`--between` if
-the trial shows that it costs more than 1%).
+runs once more all that do not. Every start is listed in `starts.txt` beside
+the manifest, and whether it got as far as samples; once a second session did,
+another after the same first record is refused. The manifest names the commit
+of the new build and how the watcher looks. The trial says when that must
+change (`--between`, if the watcher costs more than 1% and more than twice the
+error of that cost) and when it decides nothing (then once more with
+`--pairs 20`). A dry run says whether it had a pause: the limit for other
+programs on the card comes from a valid one without.
 
 ## A real ensemble: the HAP pipeline models
 

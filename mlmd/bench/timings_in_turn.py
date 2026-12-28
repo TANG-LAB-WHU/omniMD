@@ -2,21 +2,24 @@
 
     python timings_in_turn.py idle READINGS.json <files> --work DIR                 ten minutes of the idle desktop
     python timings_in_turn.py manifest MANIFEST.json <files> --work DIR [--between] hashes of all that is read, for the freeze
-    python timings_in_turn.py trial RECORD.json <files> --manifest M --work DIR     what the watcher costs, as ratios
+    python timings_in_turn.py trial RECORD.json <files> --manifest M --work DIR [--pairs 20]  the watcher's cost, as ratios
     python timings_in_turn.py dry RECORD.json <files> --manifest M --work DIR       a small round: valid or not, no times
     python timings_in_turn.py run RECORD.json <files> --manifest M --work DIR [--again FIRST-RECORD.json]
 
-    <files>: --rule RULE.md --water CASES --hap CASES/hap --hap-pth MODEL.pth --new RELEASE --new-repo CHECKOUT
+    <files>: --rule RULE.md --water CASES --hap CASES/hap --hap-pb MODEL.pb --new RELEASE --new-repo CHECKOUT
              --old BUILD --image sha256:... --busy-check gpu_busy.ps1 --locks DIR --p3 DIR [--toolchain DIR]
-             (beside MODEL.pth lies MODEL-compressed.pth, made by compress_deepmd.py)
+             (MODEL.pb: DeePMD-kit's frozen TensorFlow graph of the same model, the one the HAP runs use; the native model
+             and the reference energies of CASES/hap were made from its .pth)
 
 The rule (a file outside this repository, named by its hash in the manifest) is the specification; the numbers here
 carry its sections. Three blocks: A, water with se_e2_a; B, water with the other descriptors; C, dynamics of a
 trained HAP model. A round has the slots new build, old build, DeePMD-kit, new build again (C has no old build), the
-next round runs backwards, and `new again` against `new` is the control. A sample is one process or one container
-(in C, for omniMD, a short and a long run whose difference is timed). Each slot begins with a sample that is thrown away.
+next round runs backwards, and `new again` against `new` is the control. A sample is one process or one container.
+Each slot begins with a sample that is thrown away. In C the time per step is what the program itself says of its steps,
+without loading and the start: omniMD's engine on standard error, LAMMPS in its loop time.
 
-The session starts only on a quiet machine (`quiet_machine.py`) and holds the lanes of the card and of the builds.
+The session starts only on a quiet machine (`quiet_machine.py`) and holds the lanes of the card and of the builds. Of P3
+it sees only that its supervisor is gone; that P3 is over is checked by the person who starts.
 While it runs it looks at the machine every 5 s, or between the samples only if the manifest was made with --between.
 If the user comes back, the sample that runs ends by itself, the lanes are given back, and the round begins again once
 the machine is quiet. Nothing is ever ended by force: a program that hangs is left alone, reported, and ends the
@@ -25,8 +28,10 @@ session. A file STOP in the work directory ends it too; what it says is the reas
 RECORD.json is rewritten after every sample, without any time until a `run` has ended, and that of the trial and the
 dry run stays so. The work directory has the raw output and, as session.json, the times: it is not to be opened
 before. A session is one process: one that ended is not taken up again, and samples of two are never mixed. --again
-runs those blocks of a first session once more that do not count. Every start is listed in starts.txt beside the
-manifest. `timings_report.py` prints the record of a `run`.
+runs once more all blocks of a first session that do not count, and is refused once such a session got as far as samples.
+Every start is listed in starts.txt beside the manifest, and whether it got as far as samples. Records, manifest and work
+directories lie outside the checkout of the new build, which must have no changes. `timings_report.py` prints the record
+of a `run`.
 """
 import argparse
 import datetime
@@ -34,6 +39,7 @@ import functools
 import json
 import math
 import os
+import re
 import statistics
 import sys
 import time
@@ -50,8 +56,8 @@ F64, F32 = 'float64', 'float32'
 SIZES = (192, 1536, 12288, 98304)
 # Section 3
 ROUNDS = {'A': 5, 'B': 3, 'C': 5}
-DYNAMICS_OMNIMD = (1000, 11000)     # steps of the two runs whose difference counts
-DYNAMICS_DEEPMD = (500, 2500)       # untimed, timed
+DYNAMICS_OMNIMD = 11000             # steps
+DYNAMICS_SECONDS, DYNAMICS_UNTIMED, DYNAMICS_LEAST = 30.0, 500, 1000    # DeePMD-kit's
 TIMESTEP_FS = 0.5
 DRY_SIZES = (88, 169, 192, 224)     # section 9
 SAMPLE_EVERY = 50                   # not in the rule: as in hap_md.py, and LAMMPS prints as often
@@ -63,16 +69,16 @@ PROGRAM_MASK = 0xFFFC
 LIMITS = {  # eV per atom and eV/A against DeePMD-kit on the CPU, by precision and tables
     'water': {(F64, False): (1e-13, 1e-14), (F64, True): (1e-13, 5e-12), (F32, False): (5e-8, 2e-7), (F32, True): (5e-8, 2e-7)},
     'hap': {(F64, False): (1e-11, 1e-10), (F64, True): (5e-9, 2e-5), (F32, False): (1e-6, 5e-5), (F32, True): (1e-6, 5e-5)}}
-# eV per atom, DeePMD-kit's own energies on the card: in float32, and of its tables in C; all others to the digits printed
-DEEPMD_F32_ENERGY, DEEPMD_HAP_TABLES_ENERGY = 2e-6, 1e-6
+DEEPMD_F32_ENERGY = 2e-6            # eV per atom, DeePMD-kit's own energies on the card; those in float64 to the digits printed
 # Section 5
 IDLE_S = 600.0
 SESSION_S = 6 * 3600.0
 PAUSES = 3                          # the third ends the session
 SPOILT_IN_A_ROW = 3
-HANG_S = 300.0                      # from the start of a program; none takes much more than a minute
+HANG_S = 300.0                      # from the start of a program; none is meant to take more than two minutes
 POLL_S = 0.5                        # also how often the card's clock is read, for section 6
-TRIAL_PAIRS, TRIAL_LIMIT = 10, 0.01
+TRIAL_PAIRS, TRIAL_MORE_PAIRS = 10, 20
+TRIAL_LIMIT, TRIAL_ERROR = 0.01, 0.02   # the cost allowed, and twice its error from which on a trial decides nothing
 TRIAL_SECONDS = 10.0                # a sample of 2 s would mostly fall between two looks
 BETWEEN_SECONDS = 10.0
 # Section 6
@@ -85,6 +91,8 @@ APART = 0.05
 
 LOOKS = {False: 'every 5 s', True: 'between the samples'}   # the manifest says which
 LEFT_TABLES = 'left the embedding table range'      # as omnimd-native-gpu-eval says it
+ENGINE_RATE = re.compile(r'(\d+) steps of 1 system\(s\) in [0-9.]+ s, ([0-9.]+) ms per step')   # as omnimd-mlmd says it
+SAMPLED = 'got as far as samples'                   # in starts.txt
 LANES = ('gpu-omnimd.1', 'build.1', 'build.2')
 FOLDERS = {'se_e2_a': '.', 'se_e3': 'se-e3', 'hybrid': 'hybrid', 'hybrid_e3': 'hybrid_e3'}
 MASS = lammps_case.MASS
@@ -124,7 +132,7 @@ DEEPMD = {
     'A': grid('A', 'se_e2_a', (192, 1536, 12288)),
     'B': (grid('B', 'hybrid', (192, 1536, 12288), (F32,)) + grid('B', 'hybrid_e3', (192, 1536), (F32,), (False,))
           + grid('B', 'se_e3', (192, 1536), (F32,), (False,)) + grid('B', 'se_e3', (192,), (F64,), (False,))),
-    'C': grid('C', 'hap', (88, 169, 224), (F64,))}
+    'C': grid('C', 'hap', (88, 169, 224), (F64,), (False,))}    # the graph that the HAP runs use
 SLOTS = {'A': ('new', 'old', 'deepmd', 'new again'), 'B': ('new', 'old', 'deepmd', 'new again'),
          'C': ('new', 'deepmd', 'new again')}
 
@@ -156,10 +164,16 @@ def deepmd_steps(ms, most_seconds=MOST_SECONDS):
     return LEAST_STEPS if steps < LEAST_STEPS and LEAST_STEPS * ms < most_seconds * 1e3 else steps
 
 
+def dynamics_steps(ms):
+    """DeePMD-kit's timed steps in C: as many as take 30 s, at least 1,000."""
+    return max(DYNAMICS_LEAST, math.ceil(DYNAMICS_SECONDS * 1e3 / ms))
+
+
 # --- what counts (section 6) and what it says (section 7) --------------------------------------
 
 def compared(now, then, beyond):
-    """The change of a time, and in words; what is not `beyond` the control and the limit of section 6 is none."""
+    """The change of a time, and in words. `beyond` is the larger of the limit of section 6 and twice the control; what is
+    not beyond it is no change."""
     change = now / then - 1
     return {'change': change, 'said': 'no change shown' if abs(change) <= beyond else 'faster' if change < 0 else 'slower'}
 
@@ -196,7 +210,7 @@ def summarize(samples, blocks=tuple(SLOTS), only=None, left_tables=None):
             item['measured'] = 'why' not in item
             if not item['measured']:
                 continue
-            item['beyond'] = max(abs(item['control']), limit)
+            item['beyond'] = max(2 * abs(item['control']), limit)
             if 'deepmd' in item:
                 by_least, by_median = (item['deepmd'][k] / item['new'][k] for k in ('least', 'median'))
                 item['deepmd_over_new'] = {'least': by_least, 'median': by_median,
@@ -219,25 +233,27 @@ def void(samples, summary, block):
     return None
 
 
-def blocks_again(first):
-    """The blocks of a first session, by its record, that may be run once more."""
+def blocks_again(first, digest, starts):
+    """The blocks of a first session that are run once more, all that do not count. `first` is its record, `digest` the
+    sha256 of that, `starts` the lines of starts.txt."""
     if first.get('again'):
         raise ValueError('that was a second session already; there is no third')
+    if any(SAMPLED in line and digest in line for line in starts):
+        raise ValueError(f'a second session after that record {SAMPLED} already; there is no third')
     blocks = tuple(block for block, why in first.get('does_not_count', {}).items() if why)
     if not blocks:
-        raise ValueError('no block of that record may be run again')
+        raise ValueError('no block of that record is run again')
     return blocks
 
 
 def energy_alike(text, value, case):
     """Whether the energy LAMMPS printed for `case` is `value`: to the digits printed, give or take one in the last, or
-    for DeePMD-kit's float32 model and its tables in C within their limits and the rounding of the print."""
+    for DeePMD-kit's float32 model within its limit and the rounding of the print."""
     digits, _, power = text.lower().partition('e')
     unit = 10.0 ** (int(power or 0) - len(digits.partition('.')[2]))
     off = abs(float(text) - value)
-    if case['precision'] == F32 or (case['block'] == 'C' and case['tables']):
-        limit = DEEPMD_F32_ENERGY if case['precision'] == F32 else DEEPMD_HAP_TABLES_ENERGY
-        return off <= limit * case['natoms'] + unit / 2
+    if case['precision'] == F32:
+        return off <= DEEPMD_F32_ENERGY * case['natoms'] + unit / 2
     return off <= unit * 1.001
 
 
@@ -302,16 +318,24 @@ def files_of(args):
         files.update({f'{model} {n}': folder / f'water-{n}.jsonl' for n in SIZES})
     files.update({'hap manifest': args.hap / 'manifest.json', 'hap native': args.hap / 'model-0.native.json',
                   'hap frames': args.hap / 'frames.jsonl', 'hap reference': args.hap / 'deepmd-ref-model-0.jsonl',
-                  f'hap {F64} nets': args.hap_pth,
-                  f'hap {F64} tables': args.hap_pth.with_name(f'{args.hap_pth.stem}-compressed.pth')})
+                  f'hap {F64} nets': args.hap_pb})
     return files
 
 
 def changed(found, manifest):
-    """What is not as the manifest names it. No answer, or changes in the checkout of the new build, are not the same."""
+    """What is not as the manifest names it. No answer is not the same."""
     labels = [k for k in ('image', 'driver', 'commit') if not found[k] or found[k] != manifest[k]]
     return labels + [k for k in {**manifest['files'], **found['files']}
                      if found['files'].get(k) != manifest['files'].get(k)]
+
+
+def not_named(checkout):
+    """Why no commit names the new build, whose checkout provenance.py describes, or None."""
+    if checkout['dirty'] is None or not checkout['commit']:
+        return 'git gave no answer for the checkout of the new build'
+    if checkout['dirty']:
+        return 'the checkout of the new build has changes: ' + ', '.join(line.strip() for line in checkout['changes'])
+    return None
 
 
 def json_lines(path):
@@ -322,7 +346,7 @@ def json_lines(path):
 # --- the programs ------------------------------------------------------------------------------
 
 class Programs:
-    """The commands, and what the output says. What runs is a list of launches, one for each process."""
+    """The commands, each as a launch for `quiet.Program`, and what the output says."""
 
     def __init__(self, files, image, work, own):
         self.files, self.image, self.work, self.own, self.count = files, image, work, own, 0
@@ -346,17 +370,16 @@ class Programs:
         command += ['--compress', '0.5'] if tables else []
         command += ['--bench', bench] if bench else []
         # One file for all: the evaluation of the largest frame has 10 MB
-        return [{'command': command, 'out': str(self.work / 'evaluation.jsonl'),
-                 'err': self.stem(program, f'{key(model, natoms, precision, tables)}.err'),
-                 'stdin': frames or self.files[f'{model} {natoms or "frames"}'], 'mask': PROGRAM_MASK}]
+        return {'command': command, 'out': str(self.work / 'evaluation.jsonl'),
+                'err': self.stem(program, f'{key(model, natoms, precision, tables)}.err'),
+                'stdin': frames or self.files[f'{model} {natoms or "frames"}'], 'mask': PROGRAM_MASK}
 
     def prepare(self, program, case, amount):
-        """The launches of a sample. `amount`: evaluations, or for LAMMPS (untimed, timed) steps, or for the engine
-        the steps of its two runs."""
+        """The launch of a sample. `amount`: evaluations, or for LAMMPS (untimed, timed) steps, or the engine's steps."""
         if program == 'deepmd':
-            return [self.lammps(case, *amount)]
+            return self.lammps(case, *amount)
         if case['block'] == 'C':
-            return [self.engine(program, case, steps) for steps in amount]
+            return self.engine(program, case, amount)
         return self.evaluate(program, case['model'], case['natoms'], case['precision'], case['tables'], amount)
 
     def lammps(self, case, untimed, timed):
@@ -377,7 +400,7 @@ class Programs:
                 'out': f'{stem}.out', 'err': f'{stem}.err', 'stdin': None, 'mask': None}
 
     def engine(self, program, case, steps):
-        stem, frame = self.stem(program, f'{name(case)}-{steps}'), self.frame(case)
+        stem, frame = self.stem(program, name(case)), self.frame(case)
         runtime = {**({'precision': F32} if case['precision'] == F32 else {}),
                    **({'compress_min_distance': 0.5} if case['tables'] else {})}
         # As hap_md.py
@@ -393,16 +416,15 @@ class Programs:
 
     def read(self, program, case, amount, ended):
         """(ms per evaluation or step, or None; why the sample does not count; what else the output says)"""
-        codes = [p.poll() for p in ended]
-        facts = {'output': Path(ended[0].err).stem}
-        if any(codes):
-            return None, [f'the program failed: exit codes {codes}'], facts
+        facts = {'output': Path(ended.err).stem}
+        if ended.poll():
+            return None, [f'the program failed: exit code {ended.poll()}'], facts
         read = self.read_lammps if program == 'deepmd' else self.read_engine if case['block'] == 'C' else self.read_evaluator
         ms, why, more = read(case, amount, ended)
         return ms, why, {**facts, **more}
 
     def read_evaluator(self, case, amount, ended):
-        lines = Path(ended[0].err).read_text(encoding='utf-8', errors='replace').splitlines()
+        lines = Path(ended.err).read_text(encoding='utf-8', errors='replace').splitlines()
         timed = next((json.loads(line) for line in lines if line.startswith('{') and 'ms_per_eval' in line), None)
         if timed is None:
             return None, ['the program failed: no time in its output'], {}
@@ -414,20 +436,21 @@ class Programs:
         return timed.pop('ms_per_eval'), why, timed
 
     def read_engine(self, case, amount, ended):
-        why = []
-        for steps, run in zip(amount, ended):
-            path = Path(run.err).with_suffix('.jsonl')
-            with open(path, encoding='utf-8') as file:
-                last = json.loads((deque(file, maxlen=1) or ['{}'])[0])
-            if last.get('kind') != 'completed' or last.get('final_step') != steps:
-                return None, ['the program failed: its trajectory is not complete'], {}
-            if last.get('truncated_evaluations'):
-                why.append('a frame was cut at sel')
-        short, long = (run.seconds() for run in ended)
-        return (long - short) / (amount[1] - amount[0]) * 1e3, why, {'process_s': [short, long], 'trajectory': path.name}
+        """The engine's own time of its steps: every step and the frames written after them, without loading, the first
+        evaluation and the first frame. It has four decimals of a ms, 0.03 % of the shortest step known (0.147 ms)."""
+        path = Path(ended.err).with_suffix('.jsonl')
+        with open(path, encoding='utf-8') as file:
+            last = json.loads((deque(file, maxlen=1) or ['{}'])[0])
+        if last.get('kind') != 'completed' or last.get('final_step') != amount:
+            return None, ['the program failed: its trajectory is not complete'], {}
+        rate = ENGINE_RATE.search(Path(ended.err).read_text(encoding='utf-8', errors='replace'))
+        if rate is None or int(rate[1]) != amount:
+            return None, ['the program failed: no time in its output'], {}
+        why = ['a frame was cut at sel'] if last.get('truncated_evaluations') else []
+        return float(rate[2]), why, {'trajectory': path.name}
 
     def read_lammps(self, case, amount, ended):
-        path = Path(ended[0].err).with_suffix('.log')
+        path = Path(ended.err).with_suffix('.log')
         runs = lammps_case.read_log(path.read_text(encoding='utf-8', errors='replace')) if path.exists() else []
         if [run['steps'] for run in runs] != list(amount):
             return None, ['the program failed: its runs are not complete'], {}
@@ -448,14 +471,14 @@ class Programs:
 
     def differences(self, model, natoms, ended):
         """The largest errors of an untimed evaluation."""
-        if ended[0].poll():
-            raise End(f'agreement: the evaluator failed, exit code {ended[0].poll()}')
+        if ended.poll():
+            raise End(f'agreement: the evaluator failed, exit code {ended.poll()}')
         # Outside its tables it computes with the nets, and the tables would pass on those numbers
-        said = Path(ended[0].err).read_text(encoding='utf-8', errors='replace')
+        said = Path(ended.err).read_text(encoding='utf-8', errors='replace')
         for warning in (LEFT_TABLES, 'more neighbors than sel'):
             if warning in said:
                 raise End(f'agreement: the evaluator said of a frame of {model}: {warning}')
-        found, wanted = json_lines(ended[0].out), json_lines(self.files[f'{model} reference'])
+        found, wanted = json_lines(ended.out), json_lines(self.files[f'{model} reference'])
         if natoms is not None:
             wanted = [r for r in wanted if r['natoms'] == natoms]
         if len(found) != len(wanted):
@@ -480,9 +503,9 @@ class Programs:
         return self.evaluate('new', 'hap', None, F64, True, frames=frames)
 
     def left_tables(self, ended):
-        if ended[0].poll() or not json_lines(ended[0].out):
-            raise End(f'the frames of C against the tables: no evaluation, exit code {ended[0].poll()}')
-        return LEFT_TABLES in Path(ended[0].err).read_text(encoding='utf-8', errors='replace')
+        if ended.poll() or not json_lines(ended.out):
+            raise End(f'the frames of C against the tables: no evaluation, exit code {ended.poll()}')
+        return LEFT_TABLES in Path(ended.err).read_text(encoding='utf-8', errors='replace')
 
 
 # --- the session (sections 4 and 5) ------------------------------------------------------------
@@ -502,13 +525,15 @@ def without_times(record):
 
 class Session:
     """`unchanged` raises End if a file, the image or the driver is not the one of the manifest. `hidden`: the record has
-    no times after the end either. `between`: looks between the samples only. Nothing that is printed tells a time."""
+    no times after the end either. `between`: looks between the samples only. `pairs`: of the trial. `sampled` is called
+    before the first sample. Nothing that is printed tells a time."""
 
     def __init__(self, machine, programs, lanes, unchanged, out, work, clock=quiet.Clock, start=quiet.Program,
-                 blocks=tuple(ROUNDS), only=None, hidden=False, between=False):
+                 blocks=tuple(ROUNDS), only=None, hidden=False, between=False, pairs=TRIAL_PAIRS, sampled=lambda: None):
         self.machine, self.programs, self.lanes, self.unchanged = machine, programs, lanes, unchanged
         self.out, self.work, self.clock, self.start = out, work, clock, start
         self.blocks, self.only, self.hidden, self.between = blocks, only, hidden, between
+        self.pairs, self.sampled = pairs, sampled
         self.watching, self.clocked = not between, True
         self.samples, self.looks, self.numbers, self.place = [], [], {}, {}
         self.looked = self.began = self.first = self.running = None
@@ -548,7 +573,7 @@ class Session:
         self.looked = self.clock.now()
         action, why = quiet.verdict(self.looks, self.began)
         look, largest = self.looks[-1], self.record['largest_of_others']
-        largest.update({k: max(largest[k], look[k] or 0.0) for k in largest})       # R of the rule comes from the dry run's
+        largest.update({k: max(largest[k], look[k] or 0.0) for k in largest})   # R of the rule comes from the first dry run's
         self.record['driver_logging_errors'] = max(self.record['driver_logging_errors'], look['logging_errors'])
         if why:
             self.log(f'seen: {why}; card {look["card"]} % {self.machine.name_of(look["card_pid"])}, cores {look["cores"]}, '
@@ -578,34 +603,28 @@ class Session:
             self.clock.sleep(quiet.LOOK_S)
             self.check()
 
-    def attend(self, launches, sample, container):
-        """Runs the launches one after the other and looks at the machine meanwhile. Returns the programs that ended
-        and the worst that was seen; after a reason to stop no further one is started."""
-        ended, worst = [], (quiet.GO, None)
-        for launch in launches:
-            if worst[0] >= quiet.PAUSE:
-                break
-            started = self.clock.now()
-            self.running = self.start(**launch)
-            if not self.running.held() and self.running.poll() is None:
-                raise End('a program is not held to its cores')
-            while self.running.poll() is None:
-                self.clock.sleep(POLL_S)
-                if self.clock.now() - started >= HANG_S:
-                    raise End(f'a program hangs and was left running: {Path(launch["err"]).stem}')
-                if self.clocked:
-                    sample['card'].append(self.machine.state())
-                if self.watching and self.clock.now() - self.looked >= quiet.LOOK_S:
-                    worst = max(worst, self.look(sample, container), key=lambda seen: seen[0])
-            if container and self.running.poll():
-                self.card_left = True       # until Docker says otherwise, also if it cannot be asked
-                left = self.machine.outlived()
-                if left is None or left:
-                    raise End('a container outlived its client' if left else 'Docker does not say whether a container of '
-                              'this session still runs')
-                self.card_left = False
-            ended.append(self.running)
-            self.running = None
+    def attend(self, launch, sample, container):
+        """Runs a program to its end and looks at the machine meanwhile. Returns it and the worst that was seen."""
+        started, worst = self.clock.now(), (quiet.GO, None)
+        self.running = self.start(**launch)
+        if not self.running.held() and self.running.poll() is None:
+            raise End('a program is not held to its cores')
+        while self.running.poll() is None:
+            self.clock.sleep(POLL_S)
+            if self.clock.now() - started >= HANG_S:
+                raise End(f'a program hangs and was left running: {Path(launch["err"]).stem}')
+            if self.clocked:
+                sample['card'].append(self.machine.state())
+            if self.watching and self.clock.now() - self.looked >= quiet.LOOK_S:
+                worst = max(worst, self.look(sample, container), key=lambda seen: seen[0])
+        if container and self.running.poll():
+            self.card_left = True       # until Docker says otherwise, also if it cannot be asked
+            left = self.machine.outlived()
+            if left is None or left:
+                raise End('a container outlived its client' if left else 'Docker does not say whether a container of '
+                          'this session still runs')
+            self.card_left = False
+        ended, self.running = self.running, None
         return ended, max(worst, self.look(sample, container), key=lambda seen: seen[0])
 
     def settle(self, seen):
@@ -657,8 +676,8 @@ class Session:
 
     # --- samples ---
     def amount(self, program, case):
-        if case['block'] == 'C':
-            return DYNAMICS_DEEPMD if program == 'deepmd' else DYNAMICS_OMNIMD
+        if case['block'] == 'C' and program != 'deepmd':
+            return DYNAMICS_OMNIMD
         return self.numbers[f'{program} {name(case)}']
 
     def before(self):
@@ -670,17 +689,17 @@ class Session:
     def sample(self, slot, case, head=False, repeat=False):
         """One sample, kept in the record and returned whatever becomes of it."""
         self.before()
+        if not self.samples:
+            self.sampled()
         program = slot.split()[0]
         amount = self.amount(program, case)
         sample = {**self.place, 'slot': slot, 'case': name(case), 'head': head, 'repeat': repeat, 'at': stamp(),
                   'amount': amount, 'ms': None, 'card': [], 'why': []}
         started = self.clock.now()
         try:
-            launches = self.programs.prepare(program, case, amount)
-            ended, seen = self.attend(launches, sample, program == 'deepmd')
-            if len(ended) == len(launches):
-                sample['ms'], why, sample['said'] = self.programs.read(program, case, amount, ended)
-                sample['why'] += why
+            ended, seen = self.attend(self.programs.prepare(program, case, amount), sample, program == 'deepmd')
+            sample['ms'], why, sample['said'] = self.programs.read(program, case, amount, ended)
+            sample['why'] += why
         except BaseException as error:
             sample['why'].append(str(error) or repr(error))
             raise
@@ -716,7 +735,7 @@ class Session:
             self.finish()
 
     def tables(self):
-        """Whether the sampled frames of a long run of each size in C left the tables."""
+        """Whether the sampled frames of a run of each size in C left the tables."""
         for case in cases_of('new', 'C', self.only):
             run = next((s for s in self.samples if s['slot'] == 'new' and s['case'] == name(case) and s['counts']), None)
             if run and case['tables'] and case['natoms'] not in self.record['left_tables']:
@@ -768,8 +787,8 @@ class Session:
                     self.record['agreement'][what] = {'printed': said['energy'], 'reference': wanted}
                     if not energy_alike(said['energy'], wanted, case):
                         raise End(f'agreement missed: {what}')
-                if block != 'C':
-                    self.numbers[what] = (UNTIMED_STEPS, deepmd_steps(ms, BETWEEN_SECONDS if self.between else MOST_SECONDS))
+                self.numbers[what] = (DYNAMICS_UNTIMED, dynamics_steps(ms)) if block == 'C' else (
+                    UNTIMED_STEPS, deepmd_steps(ms, BETWEEN_SECONDS if self.between else MOST_SECONDS))
         self.save()
 
     def pilot(self):
@@ -780,7 +799,8 @@ class Session:
         self.save()
 
     def cost(self, program, case, pilot):
-        """What the watcher costs a program: ten pairs of samples with it and without."""
+        """What the watcher costs a program, by pairs of samples with it and without: the median of their ratios minus 1,
+        its standard error (that of a median, 1.25 times that of a mean) and the number of pairs."""
         self.watching, self.clocked, pairs = not self.between, True, []     # both may be off since the program before
         amount = evaluations(self.number(program, case, pilot)[0], TRIAL_SECONDS)
         self.numbers[f'{program} {name(case)}'] = (UNTIMED_STEPS, amount) if program == 'deepmd' else amount
@@ -788,18 +808,19 @@ class Session:
 
         def good():
             return [p for p in pairs if p[True]['counts'] and p[False]['counts']]
-        while len(good()) < TRIAL_PAIRS and len(pairs) < 2 * TRIAL_PAIRS:
+        while len(good()) < self.pairs and len(pairs) < 2 * self.pairs:
             pair = {}
             for watched in (True, False) if len(pairs) % 2 == 0 else (False, True):
                 self.watching, self.clocked = watched and not self.between, watched
                 pair[watched] = self.sample(program, case)
             pairs.append(pair)
-            if len(good()) >= TRIAL_PAIRS:
+            if len(good()) >= self.pairs:
                 self.finish()       # may still take one; then the loop goes on
-        if len(good()) < TRIAL_PAIRS:
-            raise End(f'the trial has no ten pairs of {program}')
-        watched, alone = (statistics.median(p[with_it]['ms'] for p in good()) for with_it in (True, False))
-        return watched / alone - 1
+        if len(good()) < self.pairs:
+            raise End(f'the trial has no {self.pairs} good pairs of {program}')
+        ratios = [p[True]['ms'] / p[False]['ms'] for p in good()]
+        return {'cost': statistics.median(ratios) - 1, 'error': 1.25 * statistics.stdev(ratios) / math.sqrt(len(ratios)),
+                'pairs': len(ratios)}
 
     def trial(self):
         """The cost for both programs, 192 atoms in float32 with tables. With looks between the samples only, that of the
@@ -808,11 +829,7 @@ class Session:
         costs = self.record['watcher_costs'] = {
             program: self.cost(program, case, pilot)
             for program, pilot in (('new', PILOT_EVALUATIONS), ('deepmd', (UNTIMED_STEPS, PILOT_STEPS)))}
-        if max(map(abs, costs.values())) <= TRIAL_LIMIT:
-            then = 'it may look as the manifest says'
-        else:
-            then = 'the unit stops, ask the lead' if self.between else 'make a manifest with --between and the trial once more'
-        self.log(f'{said_of(costs)}: {then}')
+        self.log(f'{said_of(costs)}: {after_trial(costs, self.pairs, self.between)}')
 
     # --- from start to end ---
     def good(self):
@@ -905,7 +922,31 @@ def idle(machine, clock=quiet.Clock):
 
 
 def said_of(costs):
-    return 'with the watcher over without: ' + ', '.join(f'{program} {cost:+.2%}' for program, cost in costs.items())
+    return 'cost of the watcher: ' + ', '.join(f'{program} {found["cost"]:+.2%} (error {found["error"]:.2%}, '
+                                               f'{found["pairs"]} pairs)' for program, found in costs.items())
+
+
+def after_trial(costs, pairs, between):
+    """What a trial decides (section 5)."""
+    if any(2 * found['error'] > TRIAL_ERROR for found in costs.values()):
+        return 'it decides nothing, ' + (f'the trial once more with --pairs {TRIAL_MORE_PAIRS}' if pairs < TRIAL_MORE_PAIRS
+                                         else 'ask the lead')
+    if all(abs(found['cost']) <= max(TRIAL_LIMIT, 2 * found['error']) for found in costs.values()):
+        return 'it may look as the manifest says'
+    return 'the unit stops, ask the lead' if between else 'make a manifest with --between and the trial once more'
+
+
+def after_dry(record, valid):
+    """What a dry run prints. R comes from the load of the first one, which is made again if it had a pause (section 9);
+    one that is not valid may have ended early, before the largest load."""
+    largest, pauses = record['largest_of_others'], len(record['pauses'])
+    said = f'it had a pause ({pauses} in all)' if pauses else 'it had no pause'
+    if pauses:
+        said += ', so that load does not give R'
+    elif not valid:
+        said += ', but that load does not give R'
+    return [f'largest load of other programs: card {largest["card"]:.1f} %, cores {largest["cores"]:.2f}', said,
+            'valid' if valid else 'not valid']
 
 
 def note(starts, text):
@@ -928,7 +969,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('mode', choices=('idle', 'manifest', 'trial', 'dry', 'run'))
     parser.add_argument('out', type=Path)
-    for option in ('rule', 'water', 'hap', 'hap-pth', 'new', 'new-repo', 'old', 'busy-check', 'locks', 'p3'):
+    for option in ('rule', 'water', 'hap', 'hap-pb', 'new', 'new-repo', 'old', 'busy-check', 'locks', 'p3'):
         parser.add_argument(f'--{option}', type=Path, required=True)
     parser.add_argument('--image', required=True, help='the ID of the DeePMD-kit image')
     parser.add_argument('--toolchain', help='for the version of rustc in the record')
@@ -936,24 +977,36 @@ def main():
     parser.add_argument('--work', type=Path, required=True, help='a new directory for the raw output')
     parser.add_argument('--between', action='store_true', help='for a manifest: look between the samples only (section 5)')
     parser.add_argument('--again', type=Path, help='for a run: the record of the session whose blocks are run once more')
+    parser.add_argument('--pairs', type=int, choices=(TRIAL_PAIRS, TRIAL_MORE_PAIRS), default=TRIAL_PAIRS,
+                        help='for a trial: more if the first decided nothing (section 5)')
     args = parser.parse_args()
     if args.out.exists() or (args.work.exists() and any(args.work.iterdir())):
         parser.error('the record or the work directory is there already')
     session_mode = args.mode in ('trial', 'dry', 'run')
     if session_mode and not args.manifest:
         parser.error('--manifest is needed')
-    if (args.between and args.mode != 'manifest') or (args.again and args.mode != 'run'):
-        parser.error('--between is for a manifest and --again for a run')
-    blocks = tuple(ROUNDS)
-    if args.again:
-        try:
-            blocks = blocks_again(json.loads(args.again.read_text(encoding='utf-8')))
-        except ValueError as error:
-            parser.error(str(error))
+    if ((args.between and args.mode != 'manifest') or (args.again and args.mode != 'run')
+            or (args.pairs != TRIAL_PAIRS and args.mode != 'trial')):
+        parser.error('--between is for a manifest, --again for a run and --pairs for a trial')
+    blocks, after = tuple(ROUNDS), ''
     if session_mode:
         starts = args.manifest.with_name('starts.txt')
-        note(starts, f'{stamp()} {args.mode} {args.out.name}, manifest sha256 {sha256(args.manifest)}'
-             + (f', blocks {", ".join(blocks)} again after {args.again.name}' if args.again else ''))
+        if args.again:
+            after = f', again after {args.again.name}, sha256 {sha256(args.again)}'
+        note(starts, f'{stamp()} {args.mode} {args.out.name}, manifest sha256 {sha256(args.manifest)}{after}')
+
+    def refuse(why):
+        """Ends a start before its first wait."""
+        if session_mode:
+            note(starts, f'{args.mode} {args.out.name} ended before it waited: {why}')
+        parser.error(why)
+
+    if args.again:
+        try:
+            blocks = blocks_again(json.loads(args.again.read_text(encoding='utf-8')), sha256(args.again),
+                                  starts.read_text(encoding='utf-8').splitlines())
+        except ValueError as error:
+            refuse(str(error))
     args.work.mkdir(parents=True, exist_ok=True)
     # All programs have the environment of this one
     for variable in [v for v in os.environ if v.startswith('OMNIMD_')]:
@@ -970,17 +1023,16 @@ def main():
                            str(args.work / 'docker-image'), quiet.Clock)
     made_with = json.loads(quiet.Question(provenance_command(files, args.toolchain, args.new_repo),
                                           str(args.work / 'provenance'), quiet.Clock).now(patience_s=600))
-    checkout = made_with['checkout']        # that of the new build; one with changes has no commit to name it
+    checkout = made_with['checkout']        # that of the new build
+    if why := not_named(checkout):
+        refuse(why)
 
     def current():
-        return {'image': image.now(patience_s=60).strip(), 'driver': machine.driver(),
-                'commit': checkout['commit'] if checkout['dirty'] is False else None,
+        return {'image': image.now(patience_s=60).strip(), 'driver': machine.driver(), 'commit': checkout['commit'],
                 'files': {label: sha256(path) for label, path in files.items()}}
 
     if args.mode == 'manifest':
         found = {**current(), 'looks': LOOKS[args.between]}
-        if not found['commit']:
-            parser.error('the checkout of the new build has changes, or git gave no answer')
         args.out.write_text(json.dumps(found, indent=1) + '\n', encoding='utf-8')
         return 0
     manifest = json.loads(args.manifest.read_text(encoding='utf-8'))
@@ -996,12 +1048,12 @@ def main():
     try:
         unchanged()     # before the first wait, which can take hours
     except End as why:
-        note(starts, f'{args.mode} {args.out.name} ended before it waited: {why}')
-        parser.error(str(why))
+        refuse(str(why))
 
     session = Session(machine, Programs(files, manifest['image'], args.work, own), Lanes(args.locks), unchanged, args.out,
                       args.work, blocks=blocks, only=DRY_SIZES if args.mode == 'dry' else None, hidden=args.mode != 'run',
-                      between=manifest['looks'] == LOOKS[True])
+                      between=manifest['looks'] == LOOKS[True], pairs=args.pairs,
+                      sampled=lambda: note(starts, f'{args.mode} {args.out.name} {SAMPLED}{after}'))
     session.record.update(mode=args.mode, manifest={'sha256': sha256(args.manifest), **manifest}, provenance=made_with,
                           masks={'watcher': hex(quiet.WATCHER_MASK), 'programs': hex(PROGRAM_MASK)},
                           again=args.again and {'record': args.again.name, 'sha256': sha256(args.again)},
@@ -1013,9 +1065,7 @@ def main():
         note(starts, f'{args.mode} {args.out.name} ended: {session.record["ended_because"]}'
              + (f'; {said_of(costs)}' if costs else ''))
     if args.mode == 'dry':
-        largest = session.record['largest_of_others']
-        print(f'largest load of other programs: card {largest["card"]:.1f} %, cores {largest["cores"]:.2f}')
-        print('valid' if complete and session.good() else 'not valid')
+        print('\n'.join(after_dry(session.record, complete and session.good())))
     return 0 if complete else 1
 
 

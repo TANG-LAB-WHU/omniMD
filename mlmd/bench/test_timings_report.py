@@ -92,18 +92,43 @@ class ReportTests(unittest.TestCase):
         self.assertGreater(lines.index(row), next(i for i, line in enumerate(lines) if line.startswith('## C, dynamics')))
         self.assertIn('- hap 224 float64 tables: a frame left the tables', lines)
         self.assertIn('- hap 224 float32 tables: a frame left the tables', lines)
-        # DeePMD-kit's tables are timed there too
-        self.assertIn('| 8.00 / 8.16 / 8.32 (5), 2,520 |', self.rows(lines, 'hap 88 float64 tables')[0])
+        # omniMD's tables have no counterpart there, and the report says so
+        self.assertEqual(self.rows(lines, 'hap 88 float64 tables'), [
+            '| hap 88 float64 tables | 1.00 / 1.02 / 1.04 (5) | - | 1.01 / 1.03 / 1.05 (5) | +1.0% | - | - | - | 43.2 | - |'])
+        self.assertIn("omniMD's rows with tables, and those in float32, have no counterpart of DeePMD-kit and no ratio.",
+                      ' '.join(lines))
 
     def test_the_times_of_the_pipeline(self):
-        """Those quoted are those of the record: one model, by the number of atoms."""
+        """Those quoted are those of the record, with their date: one model, by the number of atoms."""
         with open(turn.OLD_RECORD.parent / 'hap-lammps-rtx4090-2026-11-10.csv', encoding='utf-8', newline='') as file:
             ms = {row['natoms']: float(row['ms_per_eval']) for row in csv.DictReader(file) if row['route'] == 'lammps-tf-1-model'}
         said = ' '.join(timings_report.PIPELINE.split())
-        self.assertIn(f'{ms["88"]:.1f} ms per step at 88 atoms, {ms["169"]:.1f} at 169 and {ms["224"]:.1f} at 224', said)
+        self.assertIn(f'on 2026-11-10: {ms["88"]:.1f} ms per step at 88 atoms, {ms["169"]:.1f} at 169 and {ms["224"]:.1f} at 224',
+                      said)
 
     def test_what_goes_under_the_table_of_the_readme(self):
-        self.assertIn('- Median clock of the card at 192 atoms: omniMD 2,760 MHz, DeePMD-kit 2,520 MHz.', self.report())
+        lines = self.report()
+        start = lines.index("Directly under the README's table:") + 2
+        self.assertEqual(lines[start:lines.index('', start)], [
+            '- LAMMPS holds the atoms and never rebuilds its neighbor list, but that list reaches out to 8 angstrom.',
+            '- The machine of Docker is held to no cores, omniMD to the performance cores.',
+            '- Median clock of the card at 192 atoms: omniMD 2,760 MHz, DeePMD-kit 2,520 MHz.',
+            '- At 192 atoms most of a DeePMD-kit step does not depend on the number of atoms.'])
+
+    def test_what_is_not_alike(self):
+        """The points of section 7; the threads are those of the driver."""
+        said = ' '.join(' '.join(self.report()).split())
+        openmp, intra, inter = (variable.split('=')[1] for variable in turn.lammps_case.HAP_THREADS)
+        for point in ('reaches out to 8 angstrom (LAMMPS\' default skin of 2 angstrom; no other was tried)',
+                      'sums energy and virial in float64; omniMD keeps geometry, sums, forces and virial in float64',
+                      f'defaults in A and B; in C {openmp} of OpenMP, {intra} within and {inter} between operations',
+                      'backend is PyTorch in A and B and TensorFlow in C',
+                      'LAMMPS has a skin of 0 and so rebuilds its neighbor list in every step',
+                      f"In C {turn.DYNAMICS_UNTIMED} untimed steps come before LAMMPS' time, none before omniMD's",
+                      "Nose-Hoover (LAMMPS' `fix nvt`) and omniMD's CSVR",
+                      f'positions, velocities, forces and virial every {turn.SAMPLE_EVERY} steps, LAMMPS one line'):
+            self.assertIn(point, said)
+        self.assertNotIn('best case', said)
 
     def test_what_was_not_measured_or_thrown_away(self):
         lines = self.report()
@@ -135,15 +160,20 @@ class ReportTests(unittest.TestCase):
     def test_a_block_that_does_not_count(self):
         lines = self.report(does_not_count={'A': None, 'B': '9 of 40 samples do not count', 'C': None})
         for line in ('- block A counts',
-                     '- **block B does not count: 9 of 40 samples do not count**; it may be run once more, whole'):
+                     '- **block B does not count: 9 of 40 samples do not count**; it is run once more, whole, in the next quiet '
+                     'night; if it is not, the README says so and keeps the table of 2026-11-22 for that block with its date, '
+                     'as after two failed sessions'):
             self.assertIn(line, lines)
 
     def test_a_second_session(self):
         summary = {case: item for case, item in session()['summary'].items() if item['block'] == 'B'}
         lines = self.report(does_not_count={'B': 'x'}, summary=summary, again={'record': 'first.json', 'sha256': 'ff'})
         self.assertIn('Second session for block B, after `first.json`: the README shows this one, whatever the first said.', lines)
-        self.assertIn('- **block B does not count: x**; the README keeps what it has, with its date and a sentence that two '
-                      'repeats failed', lines)
+        self.assertIn('- **block B does not count: x**; the README keeps the table of 2026-11-22 for that block with its date '
+                      'and says that both sessions failed', lines)
+        # C has no table of that day
+        self.assertEqual(timings_report.then_said('C', True, '2026-11-22'),
+                         'the README keeps its present HAP sentences with their dates and says that both sessions failed')
         self.assertEqual([line[3:] for line in lines if line[3:] in timings_report.TITLES.values()], [timings_report.TITLES['B']])
 
     def test_samples_longer_than_ten_seconds(self):
@@ -151,9 +181,9 @@ class ReportTests(unittest.TestCase):
             start = next((i + 2 for i, line in enumerate(lines) if line.startswith('Samples longer than 10 s')), None)
             return start and lines[start:lines.index('', start)]
         self.assertIsNone(named(self.report()))
-        # One line for each case and slot of C, 12 + 6 + 12; those of A and B took 10 s
+        # One line for each case and slot of C, 12 + 3 + 12; those of A and B took 10 s
         long = named(self.report(looks='between the samples'))
-        self.assertEqual(len(long), 30)
+        self.assertEqual(len(long), 27)
         self.assertTrue(all(' hap ' in line for line in long))
 
     def main(self, record):

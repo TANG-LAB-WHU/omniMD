@@ -21,10 +21,11 @@ thermo 100
 run {untimed}
 run {timed}
 """
-# The protocol and the threads of the HAP runs (hap_lammps.py) but for their neighbor settings: none here, which is
-# LAMMPS' own skin of 2 A
+# The protocol, the neighbor settings and the threads of the HAP runs, as in hap_lammps.py
 HAP_THREADS = ['OMP_NUM_THREADS=2', 'DP_INTRA_OP_PARALLELISM_THREADS=2', 'DP_INTER_OP_PARALLELISM_THREADS=1']
-DYNAMICS = """velocity all create 300.0 20261329 mom yes rot yes dist gaussian
+DYNAMICS = """neighbor 0.0 bin
+neigh_modify every 1 delay 0 check yes
+velocity all create 300.0 20261329 mom yes rot yes dist gaussian
 fix 1 all nvt temp 300.0 300.0 0.05
 timestep 0.0005
 thermo 50

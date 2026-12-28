@@ -20,27 +20,38 @@ from timings_in_turn import BETWEEN_SECONDS, LOOKS, OLD_RECORD, SCRIPTS, SLOTS, 
 
 TITLES = {'A': 'A, water, se_e2_a', 'B': 'B, water, the other descriptors',
           'C': 'C, dynamics of a trained HAP model, NVT at 300 K, steps of 0.5 fs'}
-NOT_ALIKE = """- In A and B LAMMPS holds the atoms and never rebuilds its neighbor list, its best case; omniMD searches the
-  neighbors in every evaluation.
+FLOAT32 = """Float32 is not the same thing in the two programs: DeePMD-kit computes geometry, networks and forces in float32 and
+sums energy and virial in float64; omniMD keeps geometry, sums, forces and virial in float64."""
+NOT_ALIKE = """- In A and B LAMMPS holds the atoms and never rebuilds its neighbor list, but that list reaches out to 8 angstrom
+  (LAMMPS' default skin of 2 angstrom; no other was tried); omniMD searches the neighbors in every evaluation.
 - Alike in this: both form the virial of the whole system in every step. LAMMPS' pair style asks DeePMD-kit for it with
-  the energy and the forces each time (read in the source of v3.1.3: `pair_deepmd.cpp`, `DeepPotPT.cc` and
-  `transform_output.py`).
+  the energy and the forces each time (read in the source of v3.1.3: `pair_deepmd.cpp`, and for the PyTorch backend
+  `DeepPotPT.cc` and `transform_output.py`).
+- DeePMD-kit's backend is PyTorch in A and B and TensorFlow in C.
 - DeePMD-kit runs on Linux in Docker, whose machine is held to no cores and may land on the efficiency cores; omniMD
   runs on Windows, held to the performance cores.
 - The least clock of the card, 2,700 MHz, is asked of omniMD's samples only. At 192 atoms in float32 DeePMD-kit loads
   the card by a third, and the card then runs slower by itself; those samples count.
-- DeePMD-kit's float32 model is all float32; omniMD keeps geometry, sums, forces and virial in float64.
+- The two float32, as said above the tables.
 - The tables are of different kinds: uniform steps in DeePMD-kit, pieces of uneven length in omniMD.
-- In C the thermostats differ (LAMMPS' `fix nvt`, omniMD's CSVR), and LAMMPS rebuilds its list by its own settings.
+- DeePMD-kit's threads: the image's defaults in A and B; in C 2 of OpenMP, 2 within and 1 between operations.
+- In C the thermostats differ: Nose-Hoover (LAMMPS' `fix nvt`) and omniMD's CSVR.
+- In C LAMMPS has a skin of 0 and so rebuilds its neighbor list in every step, as in the HAP runs (a larger skin was
+  not timed).
+- In C 500 untimed steps come before LAMMPS' time, none before omniMD's.
+- In C omniMD writes a frame of positions, velocities, forces and virial every 50 steps, LAMMPS one line. Both are inside
+  the times.
 - One card and one machine."""
 NOT_RUN = [
     'hybrid_e3 at 12,288 atoms: no result within 300 s on 2026-11-16',
     'se_e3 at 98,304 atoms: stopped with a TorchScript error on 2026-11-15',
     "tables of se_e3, alone and in hybrid_e3: they do not reproduce DeePMD-kit's own nets (2026-11-16) and were never a "
     'baseline']
-PIPELINE = """DeePMD-kit runs the model with its PyTorch backend here, as in A and B. The HAP pipeline runs the TensorFlow graph:
-13.6 ms per step at 88 atoms, 15.7 at 169 and 14.6 at 224 on 2026-11-10, with a neighbor skin of 0
-(`hap-lammps-rtx4090-2026-11-10.csv`)."""
+PIPELINE = """DeePMD-kit runs the model as the HAP pipeline does: the frozen TensorFlow graph, float64 nets, a neighbor skin of 0.
+So omniMD's rows with tables, and those in float32, have no counterpart of DeePMD-kit and no ratio.
+
+To hold beside its times, those of the HAP runs on 2026-11-10: 13.6 ms per step at 88 atoms, 15.7 at 169 and 14.6 at 224
+(`hap-lammps-rtx4090-2026-11-10.csv`; one model, their own starting structures, 2,000 steps after 100 untimed ones)."""
 
 
 def table(head, rows):
@@ -95,7 +106,7 @@ def under_the_table(record):
     for program, slot in (('omniMD', 'new'), ('DeePMD-kit', 'deepmd')):
         found = [mhz for case in record['summary'] if case.split()[1] == '192' for mhz in clocks(record['samples'], slot, case)]
         said.append(f'{program} {statistics.median(found):,.0f} MHz' if found else f'{program} not known')
-    return ['LAMMPS holds the atoms and never rebuilds its neighbor list.',
+    return ['LAMMPS holds the atoms and never rebuilds its neighbor list, but that list reaches out to 8 angstrom.',
             'The machine of Docker is held to no cores, omniMD to the performance cores.',
             f'Median clock of the card at 192 atoms: {", ".join(said)}.',
             'At 192 atoms most of a DeePMD-kit step does not depend on the number of atoms.']
@@ -107,6 +118,16 @@ def change(found):
 
 def scatter(v):
     return v['median'] / v['least'] - 1
+
+
+def then_said(block, again, day):
+    """What becomes of a block that does not count (sections 6 and 7)."""
+    kept = ('its present HAP sentences with their dates' if block == 'C'
+            else f'the table of {day} for that block with its date')
+    if again:
+        return f'the README keeps {kept} and says that both sessions failed'
+    return ('it is run once more, whole, in the next quiet night; if it is not, the README says so and keeps '
+            f'{kept}, as after two failed sessions')
 
 
 def report(record, before):
@@ -121,9 +142,8 @@ def report(record, before):
              f'{record["started"]} to {record.get("ended", "?")}; ended because: {record.get("ended_because", "?")}.', '']
     lines += [f'Second session for block {", ".join(blocks)}, after `{again["record"]}`: the README shows this one, '
               'whatever the first said.', ''] if again else []
-    lines += listed(f'block {block} counts' if not why else f'**block {block} does not count: {why}**; '
-                    + ('the README keeps what it has, with its date and a sentence that two repeats failed' if again
-                       else 'it may be run once more, whole') for block, why in blocks.items())
+    lines += listed(f'block {block} counts' if not why else
+                    f'**block {block} does not count: {why}**; {then_said(block, again, day)}' for block, why in blocks.items())
     lines += ['', 'Made with:', '']
     lines += listed([f'new build: commit {manifest["commit"]}, evaluator sha256 {files["new evaluator"]}, '
                      f'engine sha256 {files["new engine"]}',
@@ -134,7 +154,8 @@ def report(record, before):
     if record['looks'] == LOOKS[True]:
         long = {f'{s["slot"]}, {s["case"]}': None for s in samples if s['span'][1] - s['span'][0] > BETWEEN_SECONDS}
         lines += ['', 'Samples longer than 10 s; what came and went within one was not seen:', '', *listed(long)]
-    lines += ['', 'Times: least / median / largest (number of samples), ms per evaluation, in C per step.', '']
+    lines += ['', 'Times: least / median / largest (number of samples), ms per evaluation, in C per step.', '',
+              FLOAT32, '']
     for block in [block for block in blocks if block != 'C']:
         lines += [f'## {TITLES[block]}', '', *block_table(record, block)]
     if set(blocks) != {'C'}:

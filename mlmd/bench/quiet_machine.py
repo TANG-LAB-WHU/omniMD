@@ -28,7 +28,7 @@ START_WINDOW_S = 60.0           # both for so long
 START_MEMORY_BYTES = 3e9        # of the card in use (the desktop alone held 2.5e9 on 2026-11-22)
 # Section 5, while it runs
 LOOK_S = 5.0
-RUN_CARD_PERCENT = 5.0          # R of the rule: set from the dry run before the freeze, at least 5 and at most 15
+RUN_CARD_PERCENT = 15.0         # R of the rule: 15 until it is set, from the first dry run and before the freeze (5 to 15)
 RUN_CARD_AT_ONCE = 30.0
 LOAD_CORES = 1.0
 LOAD_S = 10.0
@@ -234,7 +234,6 @@ def kernel32():
     kernel.GetCurrentProcess.restype = ctypes.c_void_p
     kernel.SetProcessAffinityMask.argtypes = [ctypes.c_void_p, ctypes.c_size_t]
     kernel.GetProcessAffinityMask.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p]
-    kernel.GetProcessTimes.argtypes = [ctypes.c_void_p] * 5
     kernel.GetTickCount.restype = kernel.WTSGetActiveConsoleSessionId.restype = ctypes.c_ulong
     return kernel
 
@@ -272,13 +271,6 @@ class Program:
     def poll(self):
         """The exit code, or None while it runs."""
         return self._process.poll()
-
-    def seconds(self):
-        """From its start to its end as Windows recorded them, whenever this is asked after the end."""
-        created, ended, kernel, user = (ctypes.c_ulonglong() for _ in range(4))
-        if not kernel32().GetProcessTimes(int(self._process._handle), *map(ctypes.byref, (created, ended, kernel, user))):
-            raise OSError('GetProcessTimes failed')
-        return (ended.value - created.value) / 1e7
 
 
 class Question:
