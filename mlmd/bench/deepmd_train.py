@@ -1,6 +1,6 @@
 """Train DeePMD-kit on an omniMD training request (run in the DeePMD-kit image).
 
-    python bench/deepmd_train.py REQUEST.json SYSTEMS_DIR OUT_DIR
+    python bench/deepmd_train.py REQUEST.json SYSTEMS_DIR OUT_DIR [--stat-all-frames]
 
 `REQUEST.json` is a request of `omnimd-native-gpu-train` whose `model` is the
 `model` section of a DeePMD input script, and `SYSTEMS_DIR` holds the
@@ -12,6 +12,18 @@ same settings. The request's `precision` becomes the precision of DeePMD's
 networks (of every descriptor of a hybrid); note that omniMD's `float32`
 keeps float64 parameters under float32 networks, which DeePMD-kit has no
 counterpart of.
+
+DeePMD-kit takes the statistics of the input and the energy bias from 10
+batches of every system, omniMD from all frames. `--stat-all-frames` writes a
+`data_stat_nbatch` into the model section that covers every frame. A run and
+the one-step run that gives its initial model need the same choice.
+
+A `dpa1` descriptor (also called `se_atten`) must say `"attn_layer": 0`:
+left out, DeePMD-kit takes two attention layers, which omniMD has not. Its
+`sel` must be one integer, the slots for neighbors of any type. Options that the
+conversion would refuse after the training (`tebd_input_mode` other than
+`"concat"`, `stripped_type_embedding`, `use_econf_tebd`, `set_davg_zero` false,
+`exclude_types`) are refused before it.
 
 A new `OUT_DIR` receives `input.json`, what `dp --pt train` and `dp --pt
 freeze` leave (`train.log`, `lcurve.out`, checkpoints, `graph.pth`),
@@ -28,12 +40,41 @@ import sys
 import time
 from pathlib import Path
 
+import numpy as np
+
+
+def most_frames(systems):
+    """The frames of the largest system, counted as DeePMD-kit does: the rows of every set's `coord.npy`."""
+    def frames(system):
+        shapes = [np.load(path, mmap_mode='r').shape for path in Path(system).glob('set.*/coord.npy')]
+        return sum(shape[0] if len(shape) > 1 else 1 for shape in shapes)
+    return max(frames(system) for system in systems)
+
+
+def check_dpa1(descriptor):
+    """Refuses what DeePMD-kit would train, but not as the request seems to say or as omniMD can."""
+    layers, sel = descriptor.get('attn_layer'), descriptor.get('sel')
+    if type(layers) is not int or layers != 0:
+        raise SystemExit(f'dpa1 with attn_layer {"left out" if layers is None else layers}: write "attn_layer": 0. '
+                         "DeePMD-kit's default is 2, and omniMD has no attention layers")
+    if type(sel) is not int:
+        raise SystemExit(f'dpa1 with sel {"left out" if sel is None else sel}: it must be one integer, the slots for '
+                         'neighbors of any type (of a list DeePMD-kit takes the first entry only)')
+    # What convert_deepmd.py takes. These are DeePMD-kit's defaults too, so a key may be left out.
+    for key, taken in (('tebd_input_mode', ('concat',)), ('stripped_type_embedding', (None, False)),
+                       ('use_econf_tebd', (False,)), ('set_davg_zero', (True,)), ('exclude_types', ([],)),
+                       ('env_protection', (0.0,))):
+        if descriptor.get(key, taken[0]) not in taken:
+            raise SystemExit(f'dpa1 with {key} {json.dumps(descriptor[key])}: omniMD takes only {json.dumps(taken[-1])}')
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('request', type=Path)
     parser.add_argument('systems', type=Path)
     parser.add_argument('out_dir', type=Path)
+    parser.add_argument('--stat-all-frames', action='store_true',
+                        help='statistics and energy bias over every frame (default: what the request says, or 10 batches a system)')
     args = parser.parse_args()
     request = json.loads(args.request.read_text(encoding='utf-8'))
     model = request['model']
@@ -47,8 +88,16 @@ def main():
     # The precision is a key of a descriptor: of a hybrid, of every one in its list.
     descriptor = model['descriptor']
     for part in descriptor['list'] if descriptor.get('type') == 'hybrid' else [descriptor]:
+        if part.get('type') in ('dpa1', 'se_atten'):
+            check_dpa1(part)
         part['precision'] = precision
     model['fitting_net']['precision'] = precision
+    if args.stat_all_frames:
+        if 'data_stat_nbatch' in model:
+            raise SystemExit('--stat-all-frames: the request has a data_stat_nbatch of its own')
+        # DeePMD-kit's help calls this a number of frames, but it counts batches of each system, and stops at the
+        # last one there is (`make_stat_input`). As many batches as frames cover them all at any batch size.
+        model['data_stat_nbatch'] = most_frames(systems)
     training = request['training']
     steps = training['numb_steps']
     config = {
