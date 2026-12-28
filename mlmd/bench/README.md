@@ -187,7 +187,8 @@ takes the statistics of the input and the energy bias from every frame, as
 omniMD does, and not from its default of 10 batches a system: the script
 counts the frames and writes `data_stat_nbatch` into the model section. A
 request for `dpa1` (`se_atten`) must have `"attn_layer": 0` written out, because
-DeePMD-kit's default is 2, and one integer as its `sel`.
+DeePMD-kit's default is 2, and one integer as its `sel`; options that the
+conversion would refuse after the training are refused before it.
 
 `deepmd_replay.py` takes the random numbers out of a comparison of the two
 trainers. DeePMD-kit writes the system and the frame of every step when it
@@ -201,7 +202,8 @@ part it does not know is refused before anything runs. A run can amplify
 rounding, so a replay is read beside others from a start in which every trained
 number is changed by a relative 1e-14 and 1e-12 (`--change-start`, with
 `--change-seed` for the signs). `--wrong-order` takes the steps after the first
-in a drawn order: a control, which must end elsewhere. A longer run than one
+in a drawn order: a control, which must end elsewhere, and whose report shows only
+the first of the displayed steps. A longer run than one
 part (`--part`) goes in parts, each continued from the snapshot of the one before
 (the trainer loads at most 10,000 frames, so 10,000 steps of one frame or 2,500 of four). Run it with nothing else on the
 card: the trainer of a part is stopped by force once its snapshot is

@@ -20,7 +20,10 @@ the one-step run that gives its initial model need the same choice.
 
 A `dpa1` descriptor (also called `se_atten`) must say `"attn_layer": 0`:
 left out, DeePMD-kit takes two attention layers, which omniMD has not. Its
-`sel` must be one integer, the slots for neighbors of any type.
+`sel` must be one integer, the slots for neighbors of any type. Options that the
+conversion would refuse after the training (`tebd_input_mode` other than
+`"concat"`, `stripped_type_embedding`, `use_econf_tebd`, `set_davg_zero` false,
+`exclude_types`) are refused before it.
 
 A new `OUT_DIR` receives `input.json`, what `dp --pt train` and `dp --pt
 freeze` leave (`train.log`, `lcurve.out`, checkpoints, `graph.pth`),
@@ -57,6 +60,12 @@ def check_dpa1(descriptor):
     if type(sel) is not int:
         raise SystemExit(f'dpa1 with sel {"left out" if sel is None else sel}: it must be one integer, the slots for '
                          'neighbors of any type (of a list DeePMD-kit takes the first entry only)')
+    # What convert_deepmd.py takes. These are DeePMD-kit's defaults too, so a key may be left out.
+    for key, taken in (('tebd_input_mode', ('concat',)), ('stripped_type_embedding', (None, False)),
+                       ('use_econf_tebd', (False,)), ('set_davg_zero', (True,)), ('exclude_types', ([],)),
+                       ('env_protection', (0.0,))):
+        if descriptor.get(key, taken[0]) not in taken:
+            raise SystemExit(f'dpa1 with {key} {json.dumps(descriptor[key])}: omniMD takes only {json.dumps(taken[-1])}')
 
 
 def main():

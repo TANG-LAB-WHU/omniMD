@@ -73,7 +73,7 @@ class SplitMix:
 
 
 def model(theta):
-    return {'descriptor': {'kind': 'se_e2_a', 'embedding': [theta[0]]}, 'fitting': [theta[1], theta[2]]}
+    return {'type_map': ['H'], 'descriptor': {'kind': 'se_e2_a', 'embedding': [theta[0]]}, 'fitting': [theta[1], theta[2]]}
 
 
 def dpa1(theta, tebd_bias=True):
@@ -105,10 +105,12 @@ def like(read, theta):
 
 def tester(command, **_):
     """Stands in for `subprocess.run` of `omnimd-native-gpu-test`: errors that follow from the model. The
-    dataset's name says whether its frames have a virial."""
+    dataset's name says whether its frames have a virial, and whether the test fails."""
+    if 'failing' in Path(command[2]).name:
+        return types.SimpleNamespace(returncode=1, stdout='', stderr='test stopped: no device\n')
     error = float(np.linalg.norm(theta_of(json.loads(Path(command[1]).read_text(encoding='utf-8')))))
     labelled = 'virial' in Path(command[2]).name
-    return types.SimpleNamespace(stdout=json.dumps({'all': {
+    return types.SimpleNamespace(returncode=0, stderr='', stdout=json.dumps({'all': {
         'frames': 5, 'atoms': 40, 'energy_rmse_per_atom': error, 'force_rmse': 2 * error,
         'virial_rmse_per_atom': 3 * error if labelled else None, 'virial_frames': 4 if labelled else 0}}))
 
@@ -214,6 +216,12 @@ class Replay(unittest.TestCase):
         (self.work / 'other/input.json').write_text(json.dumps(config))
         return self.work / 'other/record.txt'
 
+    def scored_file(self, name, type_map=('H',)):
+        """A file for `--test`; the stand-in for the tester reads no more than its name."""
+        path = self.work / name
+        path.write_text(json.dumps({'kind': 'header', 'header': {'type_map': type_map}}) + '\n')
+        return path
+
     def replay(self, run, *more):
         """The largest distance of a trained number from the run's, over how far the run moved it.
         `self.out` is the directory of the replay and `self.report` its report."""
@@ -263,6 +271,19 @@ class Replay(unittest.TestCase):
         wrong = next(b for b in record if b[0] != record[0][0])
         with self.assertRaisesRegex(SystemExit, 'the first step differs'):
             self.replay(run, '--part', '30', '--record', self.other(run, [wrong] + record[1:]))
+        self.assertTrue((self.out / 'part-0.json').exists())
+        self.assertFalse((self.out / 'part-1.json').exists())
+
+    def test_a_test_that_cannot_run_costs_no_replay(self):
+        run = self.run_directory(sampler(50, 4), 4)
+        self.refused(run, 'there is no file', '--test', self.work / 'missing.jsonl')
+        self.refused(run, r"type map \['O', 'H'\], the model \['H'\]", '--test', self.scored_file('other.jsonl', ('O', 'H')))
+        with self.assertRaisesRegex(SystemExit, 'failed with code 1 .*test stopped: no device'):
+            self.replay(run, '--test', self.scored_file('failing.jsonl'))
+        report = json.loads((self.out / 'replay.json').read_text(encoding='utf-8'))
+        self.assertNotIn('test', report)
+        self.assertEqual(len(report['displayed_steps']), 6)
+        self.assertEqual(set(report['parameters']), {'embedding nets of descriptor 0 (se_e2_a)', 'fitting nets'})
 
     def test_the_record_of_another_run_must_have_its_order(self):
         record = sampler(200, 4)
@@ -346,7 +367,7 @@ class Replay(unittest.TestCase):
 
     def test_the_virial_is_compared(self):
         run = self.run_directory(sampler(200, 4), 4, virial=True)
-        self.assertLess(self.replay(run, '--part', '64', '--test', 'virial.jsonl'), 1e-12)
+        self.assertLess(self.replay(run, '--part', '64', '--test', self.scored_file('virial.jsonl')), 1e-12)
         rows = {row['step']: row for row in self.report['displayed_steps']}
         keys = {f'{program}_rmse_v_per_atom' for program in ('deepmd', 'omnimd')}
         self.assertEqual(len(rows), 21)
@@ -376,7 +397,7 @@ class Replay(unittest.TestCase):
 
     def test_a_run_without_a_virial_has_none_in_its_report(self):
         run = self.run_directory(sampler(50, 4), 4)
-        self.replay(run, '--test', 'other.jsonl')
+        self.replay(run, '--test', self.scored_file('other.jsonl'))
         for row in self.report['displayed_steps']:
             self.assertEqual(set(row), {'step', 'deepmd_rmse_e_per_atom', 'deepmd_rmse_f', 'omnimd_rmse_e_per_atom', 'omnimd_rmse_f'})
         self.assertIsNone(self.report['test']['omnimd']['virial_rmse_per_atom'])
@@ -387,8 +408,10 @@ class Replay(unittest.TestCase):
         run = self.run_directory(sampler(200, 4), 4)
         self.assertLess(self.replay(run), 1e-12)
         self.assertIsNone(self.report['wrong_order_seed'])
-        self.assertGreater(self.replay(run, '--part', '64', '--wrong-order', '1', '--test', 'other.jsonl'), 1e-6)
+        self.assertEqual(len(self.report['displayed_steps']), 21)
+        self.assertGreater(self.replay(run, '--part', '64', '--wrong-order', '1', '--test', self.scored_file('other.jsonl')), 1e-6)
         self.assertEqual(self.report['wrong_order_seed'], 1)
+        self.assertEqual([row['step'] for row in self.report['displayed_steps']], [0])  # the later ones are other frames
         self.assertNotAlmostEqual(self.report['test']['omnimd_over_deepmd']['force_rmse'], 1.0, places=9)
         steps = [[f'A/{n}'] for n in range(30)]
         wrong = replay.disordered(steps, 1)
@@ -526,6 +549,18 @@ class Request(unittest.TestCase):
                     self.written({**good, 'sel': sel})
             with self.assertRaisesRegex(SystemExit, 'sel left out'):
                 self.written({'type': kind, 'attn_layer': 0})
+
+    def test_dpa1_options_the_conversion_refuses(self):
+        """Refused before the training. Left out they pass: the test above."""
+        good = {'type': 'dpa1', 'attn_layer': 0, 'sel': 27, 'tebd_input_mode': 'concat', 'stripped_type_embedding': False,
+                'use_econf_tebd': False, 'set_davg_zero': True, 'exclude_types': [],
+                'env_protection': 0.0}
+        for taken in (good, {**good, 'stripped_type_embedding': None}):
+            self.assertEqual(self.written(taken)['descriptor'], {**taken, 'precision': 'float64'})
+        for key, value in (('tebd_input_mode', 'strip'), ('stripped_type_embedding', True), ('use_econf_tebd', True),
+                           ('set_davg_zero', False), ('exclude_types', [[0, 0]]), ('env_protection', 0.1)):
+            with self.assertRaisesRegex(SystemExit, f'dpa1 with {key} '):
+                self.written({**good, key: value})
 
 
 if __name__ == '__main__':
