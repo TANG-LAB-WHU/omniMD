@@ -102,15 +102,17 @@ class FalseProgram:
 
 
 class FalsePrograms:
-    """`faults` maps the number of a start (from 0) to why its sample does not count, `ms` gives the time read, `left`
-    says whether the frames of C left the tables."""
+    """`faults` maps the number of a start (from 0) to why its sample does not count, `ms` gives the time read and `ms_of`
+    that of some programs, `left` says whether the frames of C left the tables. `reference` is the energy of every case,
+    `prints` what some programs print for it instead of -1.0."""
 
     def __init__(self):
         self.faults, self.read_so_far, self.ms, self.left = {}, 0, lambda: SECRET_MS, False
+        self.ms_of, self.reference, self.prints = {}, None, {}
 
     def prepare(self, program, case, amount):
         return {'command': [program, turn.name(case)], 'out': 'out', 'err': 'some.err', 'stdin': None,
-                'mask': None if program == 'deepmd' else turn.PROGRAM_MASK}
+                'mask': None if turn.is_deepmd(program) else turn.PROGRAM_MASK}
 
     def evaluate(self, program, *what):
         return self.prepare(program, dict(zip(('model', 'natoms', 'precision', 'tables'), what)), 0)
@@ -118,7 +120,8 @@ class FalsePrograms:
     def read(self, program, case, amount, ended):
         why = self.faults.get(self.read_so_far)
         self.read_so_far += 1
-        return self.ms(), [why] if why else [], {'energy': '-1.0', 'trajectory': 'long.jsonl'}
+        return self.ms_of.get(program) or self.ms(), [why] if why else [], {
+            'energy': self.prints.get(program, '-1.0'), 'trajectory': 'long.jsonl'}
 
     def dynamics(self, trajectory):
         return {'command': ['new', trajectory], 'out': 'out', 'err': 'some.err', 'stdin': None, 'mask': turn.PROGRAM_MASK}
@@ -133,7 +136,7 @@ class FalsePrograms:
         return {'energy_per_atom': 0.0, 'force_max': 0.0}
 
     def energy(self, case):
-        return None
+        return self.reference
 
 
 class Bench:
@@ -520,15 +523,55 @@ class SessionTests(unittest.TestCase):
         self.assertEqual(said, [0])
 
     def test_the_steps_of_c(self):
-        """omniMD's are fixed, DeePMD-kit's come from the pilot: 30 s, but at least 1,000."""
-        for ms, steps in ((20.0, 1500), (31.0, 1000)):
-            with self.subTest(ms), tempfile.TemporaryDirectory() as folder:
+        """omniMD's are fixed, those of DeePMD-kit's rows come each from its own pilot: 30 s, but at least 1,000."""
+        bench = self.bench(blocks=('C',), only=(88,))
+        bench.programs.ms_of = {'deepmd skin 0': 20.0, 'deepmd skin 2': 31.0}
+        self.assertTrue(bench.go([('agreement', bench.session.agreement)]))
+        case = turn.grid('C', 'hap', (88,), (turn.F64,), (False,))[0]
+        self.assertEqual([bench.session.amount(program, case) for program in ('deepmd skin 0', 'deepmd skin 2', 'new')],
+                         [(500, 1500), (500, 1000), 11000])
+
+    def test_the_energy_of_each_row_of_c(self):
+        for wrong in turn.SKINS:
+            with self.subTest(wrong), tempfile.TemporaryDirectory() as folder:
                 bench = Bench(folder, blocks=('C',), only=(88,))
-                bench.programs.ms = lambda: ms
-                self.assertTrue(bench.go([('agreement', bench.session.agreement)]))
-                case = turn.grid('C', 'hap', (88,), (turn.F64,), (False,))[0]
-                self.assertEqual(bench.session.amount('deepmd', case), (500, steps))
-                self.assertEqual(bench.session.amount('new', case), 11000)
+                bench.programs.reference, bench.programs.prints = -1.0, {wrong: '-1.7'}
+                self.assertFalse(bench.go(turn.stages(bench.session, 'run')))
+                self.assertEqual(bench.record()['ended_because'], f'agreement missed: {wrong} hap 88 float64 nets')
+                self.assertEqual(bench.record()['samples'], [])
+
+    def test_two_rounds_of_c(self):
+        """Both rows of DeePMD-kit have a slot with a head, and a lost sample is repeated in its own row."""
+        bench = self.bench(only=(88,))
+        bench.programs.faults = {8: 'the program failed'}
+        self.assertTrue(bench.go(bench.rounds(2, 'C')))
+        samples = bench.record()['samples']
+        self.assertEqual([s['slot'] for s in samples], [slot for slot, count in (
+            ('new', 5), ('deepmd skin 0', 2), ('deepmd skin 2', 2), ('new again', 5), ('deepmd skin 2', 2),     # repeated
+            ('new again', 5), ('deepmd skin 2', 2), ('deepmd skin 0', 2), ('new', 5)) for _ in range(count)])
+        self.assertEqual([s['head'] for s in samples[5:9] + samples[14:16]], [True, False] * 3)
+        self.assertEqual([i for i, s in enumerate(samples) if s['repeat']], [15])
+        self.assertEqual((samples[8]['counts'], samples[15]['counts']), (False, True))
+        self.assertEqual({program for _, program, _ in bench.starts}, {'new', *turn.SKINS})
+
+    def test_both_rows_of_c_are_deepmd_kits(self):
+        """The clock of the card is no reason against them, and a container left behind by one ends the session."""
+        bench = self.bench(only=(88,))
+        bench.machine.reading = (2699, 10251, 95, 60)
+        self.assertTrue(bench.go(bench.rounds(block='C')))
+        self.assertEqual({s['slot'] for s in bench.record()['samples'] if s['counts']}, set(turn.SKINS))
+        for row in turn.SKINS:
+            with self.subTest(row), tempfile.TemporaryDirectory() as folder:
+                bench = Bench(folder, only=(88,))
+                bench.codes, bench.machine.left = {row: 1}, ['omnimd-timing-1-0011']
+                self.assertFalse(bench.go(bench.rounds(block='C')))
+                self.assertIn('container', bench.record()['ended_because'])
+            with self.subTest(f'pilot of {row}'), tempfile.TemporaryDirectory() as folder:
+                bench = Bench(folder, blocks=('C',), only=(88,))
+                bench.codes, bench.machine.left = {row: 1}, ['omnimd-timing-1-0001']
+                self.assertFalse(bench.go([('agreement', bench.session.agreement)]))
+                self.assertIn('container', bench.record()['ended_because'])
+                self.assertEqual(bench.record()['samples'], [])
 
     def test_the_tables_in_the_dynamics(self):
         for left in (False, True):
@@ -547,6 +590,16 @@ class SessionTests(unittest.TestCase):
         record = bench.record()
         self.assertEqual({item['block'] for item in record['summary'].values()}, {'B'})
         self.assertEqual(record['does_not_count'], {'B': None})
+
+    def test_block_c_run_again(self):
+        """With a pilot and five rounds of both rows."""
+        bench = self.bench(blocks=('C',), only=(88,))
+        bench.session.numbers = {}      # not the false ones
+        self.assertTrue(bench.go(turn.stages(bench.session, 'run')))
+        record = bench.record()
+        self.assertEqual(list(record['numbers']), [f'{row} hap 88 float64 nets' for row in turn.SKINS])
+        self.assertEqual([record['summary']['hap 88 float64 nets'][row]['n'] for row in turn.SKINS], [5, 5])
+        self.assertEqual(record['does_not_count'], {'C': None})
 
     def test_a_miss_of_the_agreement_ends_the_unit(self):
         bench = self.bench()
@@ -855,7 +908,10 @@ class PlanTests(unittest.TestCase):
         forth, back = turn.round_plan('A', 1), turn.round_plan('A', 2)
         self.assertEqual([slot for slot, _ in forth], ['new', 'old', 'deepmd', 'new again'])
         self.assertEqual(back, [(slot, cases[::-1]) for slot, cases in reversed(forth)])
-        self.assertNotIn('old', [slot for slot, _ in turn.round_plan('C', 1)])
+        forth, back = turn.round_plan('C', 1), turn.round_plan('C', 2)
+        self.assertEqual([slot for slot, _ in forth], ['new', 'deepmd skin 0', 'deepmd skin 2', 'new again'])
+        self.assertEqual(back, [(slot, cases[::-1]) for slot, cases in reversed(forth)])
+        self.assertEqual([cases for slot, cases in forth if slot in turn.SKINS], [turn.DEEPMD['C']] * 2)
 
     def test_how_much_a_sample_does(self):
         self.assertEqual((turn.evaluations(0.2), turn.evaluations(522.0), turn.evaluations(9000.0)), (10000, 4, 1))
@@ -884,13 +940,17 @@ class PlanTests(unittest.TestCase):
         three = {'new': 3, 'old': 3, 'deepmd': 3, 'new again': 3}
         self.assertTrue(self.measured('B', 192, three)['measured'])
         self.assertFalse(self.measured('B', 192, {**three, 'deepmd': 2})['measured'])
+        # In C with both rows of DeePMD-kit
+        full = dict.fromkeys(turn.SLOTS['C'], 4)
+        self.assertTrue(self.measured('C', 88, full)['measured'])
+        for row in turn.SKINS:
+            item = self.measured('C', 88, {**full, row: 3})
+            self.assertEqual((item['measured'], item['why']), (False, f'too few samples: {row}'))
 
     def test_the_control(self):
-        full = {'new': 5, 'old': 5, 'deepmd': 5, 'new again': 5}
         for block, natoms, again, good in (('A', 1536, 1.019, True), ('A', 1536, 1.021, False), ('A', 1536, 0.979, False),
                                            ('A', 192, 1.049, True), ('A', 192, 1.051, False), ('C', 224, 1.049, True)):
-            counts = {s: n for s, n in full.items() if s in turn.SLOTS[block]}
-            item = self.measured(block, natoms, counts, {'new again': again})
+            item = self.measured(block, natoms, dict.fromkeys(turn.SLOTS[block], 5), {'new again': again})
             self.assertEqual(item['measured'], good, (natoms, again))
 
     def test_what_is_said_of_two_builds(self):
@@ -898,7 +958,8 @@ class PlanTests(unittest.TestCase):
         for old, said in ((1.019, 'no change shown'), (1.03, 'faster'), (0.97, 'slower')):
             item = self.measured('A', 1536, full, {'old': old, 'deepmd': 4.0})
             self.assertEqual(item['new_over_old']['said'], said)
-            self.assertEqual(item['deepmd_over_new'], {'least': 4.0, 'median': 4.0, 'both_go_into_the_readme': False})
+            self.assertEqual(item['deepmd_over_new'],
+                             {'of': 'deepmd', 'least': 4.0, 'median': 4.0, 'both_go_into_the_readme': False})
         # The larger of the limit, 5 % for a small frame and 2 % for others, and twice the control
         for natoms, old, again, beyond, said in ((192, 1.04, 1.01, 0.05, 'no change shown'), (192, 1.06, 1.01, 0.05, 'faster'),
                                                  (192, 1.06, 1.03, 0.06, 'no change shown'),
@@ -916,6 +977,16 @@ class PlanTests(unittest.TestCase):
         self.assertEqual([item['measured'] for item in summary.values()], [True] * 12)
         self.assertEqual([case for case, item in summary.items() if 'deepmd_over_new' in item],
                          [f'hap {natoms} float64 nets' for natoms in (88, 169, 224)])
+
+    def test_the_ratio_of_c_is_that_of_the_faster_row(self):
+        """The faster by the least, and the medians of the same row, though here that of the other is less."""
+        for faster, other in itertools.permutations(turn.SKINS):
+            case, samples = self.samples('C', 88, dict.fromkeys(turn.SLOTS['C'], 5), {faster: 9.0, other: 8.2})
+            for row, least in ((faster, 8.0), (other, 8.1)):
+                next(s for s in samples if s['slot'] == row)['ms'] = least
+            item = turn.summarize(samples)[case]
+            self.assertEqual(item['deepmd_over_new'], {'of': faster, 'least': 8.0, 'median': 9.0, 'both_go_into_the_readme': True})
+            self.assertEqual((item[other]['least'], item[other]['median']), (8.1, 8.2))     # shown all the same
 
     def test_the_frames_of_c_against_its_tables(self):
         case = turn.grid('C', 'hap', (88,), (turn.F64,), (True,))[0]
@@ -936,6 +1007,26 @@ class PlanTests(unittest.TestCase):
         self.assertIsNone(block(10, 10))
         self.assertEqual(block(11, 0), '11 of 50 samples do not count')
         self.assertEqual(block(0, 11), '11 of 50 cases are not measured')
+
+    def test_c_needs_all_its_ratios(self):
+        def void(block, *lost):
+            summary = {case: {'block': block, 'measured': case not in lost} for case in map(turn.name, turn.OMNIMD[block])}
+            return turn.void([], summary, block)
+        said = 'of the cases with a ratio these are not measured: '
+        for case in map(turn.name, turn.OMNIMD['C']):       # one of twelve is less than a fifth
+            self.assertEqual(void('C', case), f'{said}{case}' if case.endswith(' float64 nets') else None, case)
+        self.assertEqual(void('C', *(f'hap {natoms} float64 tables' for natoms in (88, 169, 224))),
+                         '3 of 12 cases are not measured')
+        self.assertIsNone(void('A', 'se_e2_a 192 float64 nets'))
+        # One row of DeePMD-kit with 3 of 5 samples at one size is enough, and the block is run again
+        for row in turn.SKINS:
+            samples = [{'block': 'C', 'slot': slot, 'case': turn.name(case), 'head': False, 'ms': 1.0,
+                        'counts': i >= 2 or (slot, case['natoms']) != (row, 88)}
+                       for slot in turn.SLOTS['C'] for case in turn.cases_of(slot, 'C') for i in range(5)]
+            summary = turn.summarize(samples, ('C',), left_tables=dict.fromkeys((88, 169, 224), False))
+            why = turn.void(samples, summary, 'C')
+            self.assertEqual(why, f'{said}hap 88 float64 nets')
+            self.assertEqual(turn.blocks_again({'does_not_count': {'A': None, 'C': why}}, 'aa', []), ('C',))
 
     def test_which_blocks_are_run_again(self):
         first = {'again': None, 'does_not_count': {'A': None, 'B': '11 of 50 samples do not count', 'C': 'x'}}
@@ -1098,16 +1189,20 @@ class LammpsTests(unittest.TestCase):
         self.assertIn('timestep 1.0e-9\n', held)        # ps
         self.assertTrue(held.endswith('run 20\nrun 1000\n'))
         self.assertNotIn('neigh', held)                 # LAMMPS' default skin
-        moving = lammps_case.input_file('/out/a.data', '/model/m.pb', ['Ca', 'O'], 500, 2500, dynamics=True)
+        moving = lammps_case.input_file('/out/a.data', '/model/m.pb', ['Ca', 'O'], 500, 2500, skin=0.0)
         self.assertIn('pair_style deepmd /model/m.pb\n', moving)
-        # From the neighbor settings to the first run it is that of the HAP runs
+        # LAMMPS' default skin is written out, and nothing else differs
+        self.assertEqual(lammps_case.input_file('/out/a.data', '/model/m.pb', ['Ca', 'O'], 500, 2500, skin=2.0),
+                         moving.replace('neighbor 0.0 bin\n', 'neighbor 2.0 bin\n'))
+        # With a skin of 0 it is that of the HAP runs from the neighbor settings to the first run
         ours, theirs = (text[text.index('neighbor'):text.index('run ')] for text in (moving, hap_lammps.INPUT))
         self.assertTrue(ours.startswith('neighbor 0.0 bin\nneigh_modify every 1 delay 0 check yes\n'))
         self.assertEqual(ours, theirs)
         self.assertTrue(moving.endswith('run 500\nrun 2500\n'))
 
     def test_the_container(self):
-        """In C the frozen graph and the threads of the HAP runs; in A the image's own, and a compressed model for tables."""
+        """In C the frozen graph, the threads of the HAP runs and the skin of the row; in A the image's threads, LAMMPS' skin
+        and a compressed model for tables."""
         with tempfile.TemporaryDirectory() as folder:
             Path(folder, 'frame.jsonl').write_text(json.dumps(self.FRAME) + '\n')
             programs = turn.Programs.__new__(turn.Programs)
@@ -1116,26 +1211,45 @@ class LammpsTests(unittest.TestCase):
             programs.files = {'hap frames': Path(folder, 'frame.jsonl'), 'se_e2_a 2': Path(folder, 'frame.jsonl'),
                               'hap float64 nets': Path(folder, 'm.pb'),
                               'se_e2_a float64 tables': Path(folder, 'water-compressed.pth')}
-            for block, model, tables, file, threads in (('C', 'hap', False, 'm.pb', lammps_case.HAP_THREADS),
-                                                        ('A', 'se_e2_a', True, 'water-compressed.pth', [])):
-                launch = programs.lammps(turn.grid(block, model, (2,), (turn.F64,), (tables,))[0], 500, 2500)
+            for program, block, model, tables, file, threads, skin in (
+                    ('deepmd skin 0', 'C', 'hap', False, 'm.pb', lammps_case.HAP_THREADS, ['neighbor 0.0 bin']),
+                    ('deepmd skin 2', 'C', 'hap', False, 'm.pb', lammps_case.HAP_THREADS, ['neighbor 2.0 bin']),
+                    ('deepmd', 'A', 'se_e2_a', True, 'water-compressed.pth', [], [])):
+                launch = programs.prepare(program, turn.grid(block, model, (2,), (turn.F64,), (tables,))[0], (500, 2500))
+                self.assertIn(f'-{program.replace(" ", "-")}-{model}-2-', launch['err'])
                 command = launch['command']
                 given = [command[i + 1] for i, word in enumerate(command) if word == '-e']
                 self.assertEqual(given, ['OMPI_ALLOW_RUN_AS_ROOT=1', 'OMPI_ALLOW_RUN_AS_ROOT_CONFIRM=1', *threads])
-                self.assertIn(f'pair_style deepmd /model/{file}\n', Path(launch['err']).with_suffix('.in').read_text())
+                text = Path(launch['err']).with_suffix('.in').read_text()
+                self.assertIn(f'pair_style deepmd /model/{file}\n', text)
+                self.assertEqual([line for line in text.splitlines() if line.startswith('neighbor')], skin)
         self.assertEqual(lammps_case.HAP_THREADS, ['OMP_NUM_THREADS=2', 'DP_INTRA_OP_PARALLELISM_THREADS=2',
                                                    'DP_INTER_OP_PARALLELISM_THREADS=1'])
 
+    TABLE = '   Step          Temp          E_pair         E_mol          TotEng         Press     \n'
+    LOG = (TABLE + '         0   300           -9966.4631      0             -9959.0565      4006.6322    \n'
+           'Loop time of 1.02982 on 1 procs for 20 steps with 192 atoms\n\nNeighbor list builds = 0\nrun 1000\n'
+           + TABLE + '        20   300.02        -9966.4631      0             -9959.0565      4006.6322    \n'
+           'Loop time of 8.82699 on 1 procs for 1000 steps with 192 atoms\nNeighbor list builds = 3\n')
+
     def test_the_log(self):
-        table = '   Step          Temp          E_pair         E_mol          TotEng         Press     \n'
-        text = (table + '         0   300           -9966.4631      0             -9959.0565      4006.6322    \n'
-                'Loop time of 1.02982 on 1 procs for 20 steps with 192 atoms\n\nNeighbor list builds = 0\nrun 1000\n'
-                + table + '        20   300.02        -9966.4631      0             -9959.0565      4006.6322    \n'
-                'Loop time of 8.82699 on 1 procs for 1000 steps with 192 atoms\nNeighbor list builds = 3\n')
-        warm, timed = lammps_case.read_log(text)
+        warm, timed = lammps_case.read_log(self.LOG)
         self.assertEqual((warm['steps'], warm['builds'], warm['rows'][0]['E_pair']), (20, 0, '-9966.4631'))
         self.assertEqual((timed['steps'], timed['loop_s'], timed['builds'], timed['rows'][0]['Temp']), (1000, 8.82699, 3, '300.02'))
-        self.assertEqual(lammps_case.read_log(table + 'ERROR: out of memory\n'), [])
+        self.assertEqual(lammps_case.read_log(self.TABLE + 'ERROR: out of memory\n'), [])
+
+    def test_a_sample_by_its_log(self):
+        """New lists and another temperature are a fault of held atoms, but of neither row of C."""
+        programs = turn.Programs.__new__(turn.Programs)
+        with tempfile.TemporaryDirectory() as folder:
+            Path(folder, 'run.log').write_text(self.LOG)
+            ended = SimpleNamespace(poll=lambda: 0, err=f'{folder}/run.err')
+            for program, block, faults in (
+                    ('deepmd', 'A', ['the held run rebuilt its neighbor list', 'the held run left 300 K']),
+                    ('deepmd skin 0', 'C', []), ('deepmd skin 2', 'C', [])):
+                ms, why, said = programs.read(program, turn.DEEPMD[block][0], (20, 1000), ended)
+                self.assertAlmostEqual(ms, 8.82699)
+                self.assertEqual((why, said['energy'], said['neighbor_list_builds']), (faults, '-9966.4631', [0, 3]))
 
 
 class EngineTests(unittest.TestCase):

@@ -21,9 +21,9 @@ thermo 100
 run {untimed}
 run {timed}
 """
-# The protocol, the neighbor settings and the threads of the HAP runs, as in hap_lammps.py
+# The protocol and the threads of the HAP runs, as in hap_lammps.py; with a skin of 0 also their neighbor settings
 HAP_THREADS = ['OMP_NUM_THREADS=2', 'DP_INTRA_OP_PARALLELISM_THREADS=2', 'DP_INTER_OP_PARALLELISM_THREADS=1']
-DYNAMICS = """neighbor 0.0 bin
+DYNAMICS = """neighbor {skin} bin
 neigh_modify every 1 delay 0 check yes
 velocity all create 300.0 20261329 mom yes rot yes dist gaussian
 fix 1 all nvt temp 300.0 300.0 0.05
@@ -50,11 +50,12 @@ def data_file(frame, type_map):
     return '\n'.join(lines) + '\n'
 
 
-def input_file(data, model, type_map, untimed, timed, dynamics=False):
-    """The input; `data` and `model` are paths as LAMMPS in its container sees them."""
+def input_file(data, model, type_map, untimed, timed, skin=None):
+    """The input; `data` and `model` are paths as LAMMPS in its container sees them. With a neighbor `skin` in angstrom
+    the atoms move, without one they are held."""
     masses = '\n'.join(f'mass {i} {MASS[species]}' for i, species in enumerate(type_map, 1))
-    return (HEAD + (DYNAMICS if dynamics else HELD)).format(data=data, model=model, masses=masses,
-                                                            types=' '.join(type_map), untimed=untimed, timed=timed)
+    return (HEAD + (HELD if skin is None else DYNAMICS)).format(
+        data=data, model=model, masses=masses, types=' '.join(type_map), untimed=untimed, timed=timed, skin=skin)
 
 
 def read_log(text):

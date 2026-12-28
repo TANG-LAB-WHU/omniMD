@@ -120,9 +120,15 @@ DeePMD-kit runs and the agreement.
 `timings_in_turn.py` is the driver of the next comparison (Windows only). It
 times a new build of omniMD, an older one and DeePMD-kit in turn, on the water
 cases and in the dynamics of a trained HAP model (`--hap-pb`: DeePMD-kit's
-frozen TensorFlow graph of it, with the protocol, neighbor settings and threads
-of `hap_lammps.py`), by a rule that is frozen by its hash before the first time
-is seen. Its text says how it is called:
+frozen TensorFlow graph of it, with the protocol and threads of
+`hap_lammps.py`), by a rule that is frozen by its hash before the first time
+is seen. In the dynamics DeePMD-kit has two rows, with a neighbor skin of 0, as
+in `hap_lammps.py`, and with LAMMPS' default of 2 Å; the ratio for a size is
+that of the row that is faster by the least to omniMD's float64 nets.
+DeePMD-kit can compress such a graph; that is neither timed nor checked, so the
+dynamics compare nets with nets and are not DeePMD-kit's fastest possible
+setting, and omniMD's rows with tables or in float32 get no ratio. The text of
+the driver says how it is called:
 
 ```bash
 # Host: ten minutes of the idle desktop (for the limits of a start), hashes of all files, what the watcher costs, a small
@@ -147,15 +153,15 @@ them in the record with the reason, and ends no program by force: one that
 hangs is reported and left alone. A file `STOP` in the work directory ends it
 and holds the reason. The record shows no times until the session has ended;
 the work directory has them, so nobody opens it before. Each of the three
-blocks counts or does not count by itself, and `run --again <first record>`
-runs once more all that do not. Every start is listed in `starts.txt` beside
-the manifest, and whether it got as far as samples; once a second session did,
-another after the same first record is refused. The manifest names the commit
-of the new build and how the watcher looks. The trial says when that must
-change (`--between`, if the watcher costs more than 1% and more than twice the
-error of that cost) and when it decides nothing (then once more with
-`--pairs 20`). A dry run says whether it had a pause: the limit for other
-programs on the card comes from a valid one without.
+blocks counts or does not count by itself (the dynamics only if every size has
+its ratio), and `run --again <first record>` runs once more all that do not.
+Every start is listed in `starts.txt` beside the manifest, and whether it got as
+far as samples; once a second session did, another after the same first record
+is refused. The manifest names the commit of the new build and how the watcher
+looks. The trial says when that must change (`--between`, if the watcher costs
+more than 1% and more than twice the error of that cost) and when it decides
+nothing (then once more with `--pairs 20`). A dry run says whether it had a
+pause: the limit for other programs on the card comes from a valid one without.
 
 ## A real ensemble: the HAP pipeline models
 

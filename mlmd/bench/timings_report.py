@@ -16,14 +16,14 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from alternated_report import fmt, once_results
 from bench_alternated import sha256
-from timings_in_turn import BETWEEN_SECONDS, LOOKS, OLD_RECORD, SCRIPTS, SLOTS, compared
+from timings_in_turn import BETWEEN_SECONDS, LOOKS, OLD_RECORD, SCRIPTS, SLOTS, compared, is_deepmd
 
 TITLES = {'A': 'A, water, se_e2_a', 'B': 'B, water, the other descriptors',
           'C': 'C, dynamics of a trained HAP model, NVT at 300 K, steps of 0.5 fs'}
 FLOAT32 = """Float32 is not the same thing in the two programs: DeePMD-kit computes geometry, networks and forces in float32 and
 sums energy and virial in float64; omniMD keeps geometry, sums, forces and virial in float64."""
 NOT_ALIKE = """- In A and B LAMMPS holds the atoms and never rebuilds its neighbor list, but that list reaches out to 8 angstrom
-  (LAMMPS' default skin of 2 angstrom; no other was tried); omniMD searches the neighbors in every evaluation.
+  (LAMMPS' default skin of 2 angstrom; no other was tried there); omniMD searches the neighbors in every evaluation.
 - Alike in this: both form the virial of the whole system in every step. LAMMPS' pair style asks DeePMD-kit for it with
   the energy and the forces each time (read in the source of v3.1.3: `pair_deepmd.cpp`, and for the PyTorch backend
   `DeepPotPT.cc` and `transform_output.py`).
@@ -36,8 +36,8 @@ NOT_ALIKE = """- In A and B LAMMPS holds the atoms and never rebuilds its neighb
 - The tables are of different kinds: uniform steps in DeePMD-kit, pieces of uneven length in omniMD.
 - DeePMD-kit's threads: the image's defaults in A and B; in C 2 of OpenMP, 2 within and 1 between operations.
 - In C the thermostats differ: Nose-Hoover (LAMMPS' `fix nvt`) and omniMD's CSVR.
-- In C LAMMPS has a skin of 0 and so rebuilds its neighbor list in every step, as in the HAP runs (a larger skin was
-  not timed).
+- In C LAMMPS makes a new neighbor list in every step with a skin of 0, as in the HAP runs, and when an atom has moved
+  1 angstrom with its default skin of 2 angstrom; omniMD searches the neighbors in every step. No other skin was timed.
 - In C 500 untimed steps come before LAMMPS' time, none before omniMD's.
 - In C omniMD writes a frame of positions, velocities, forces and virial every 50 steps, LAMMPS one line. Both are inside
   the times.
@@ -47,11 +47,17 @@ NOT_RUN = [
     'se_e3 at 98,304 atoms: stopped with a TorchScript error on 2026-11-15',
     "tables of se_e3, alone and in hybrid_e3: they do not reproduce DeePMD-kit's own nets (2026-11-16) and were never a "
     'baseline']
-PIPELINE = """DeePMD-kit runs the model as the HAP pipeline does: the frozen TensorFlow graph, float64 nets, a neighbor skin of 0.
-So omniMD's rows with tables, and those in float32, have no counterpart of DeePMD-kit and no ratio.
+PIPELINE = """DeePMD-kit runs the frozen TensorFlow graph with float64 nets, twice: with a neighbor skin of 0, as the HAP pipeline
+does, and with LAMMPS' default skin of 2 angstrom, all else alike. The ratios are those of the row that is faster by the
+least, also by the medians, to omniMD's float64 nets.
+omniMD's rows with tables, and those in float32, have no counterpart of DeePMD-kit and no ratio.
 
-To hold beside its times, those of the HAP runs on 2026-11-10: 13.6 ms per step at 88 atoms, 15.7 at 169 and 14.6 at 224
-(`hap-lammps-rtx4090-2026-11-10.csv`; one model, their own starting structures, 2,000 steps after 100 untimed ones)."""
+Also for the README: DeePMD-kit can compress such a graph, which was neither timed nor checked here. So C compares nets
+with nets and is not DeePMD-kit's fastest possible setting.
+
+To hold beside its times with a skin of 0, those of the HAP runs on 2026-11-10: 13.6 ms per step at 88 atoms, 15.7 at
+169 and 14.6 at 224 (`hap-lammps-rtx4090-2026-11-10.csv`; one model, their own starting structures, 2,000 steps after
+100 untimed ones)."""
 
 
 def table(head, rows):
@@ -60,6 +66,10 @@ def table(head, rows):
 
 def listed(lines):
     return [f'- {line}' for line in lines] or ['None.']
+
+
+def title(slot):
+    return f'DeePMD-kit{slot.removeprefix("deepmd")}' if is_deepmd(slot) else f'omniMD, {slot}'
 
 
 def times(item, slot):
@@ -74,11 +84,12 @@ def clocks(samples, slot, case=None):
 
 
 def block_table(record, block):
-    """Every case of a block and every program, the control and both ratios."""
+    """Every case of a block and every program, the control and both ratios; in C also of which row of DeePMD-kit."""
     slots = SLOTS[block]
-    head = ['Case', *('DeePMD-kit, clock in MHz' if slot == 'deepmd' else f'omniMD, {slot}' for slot in slots), 'control',
+    head = ['Case', *(title(slot) + ', clock in MHz' * is_deepmd(slot) for slot in slots), 'control',
             'DeePMD-kit over omniMD, by the least', 'by the medians', 'more than 5 % apart']
-    head += ['omniMD, ns per day', 'DeePMD-kit, ns per day'] if block == 'C' else []
+    in_ns = ['new', *filter(is_deepmd, slots)]
+    head += ['the ratios are of', *(f'{title(slot)}, ns per day' for slot in in_ns)] if block == 'C' else []
     rows = []
     for case, item in record['summary'].items():
         if item['block'] != block:
@@ -89,13 +100,14 @@ def block_table(record, block):
         row = [case]
         for slot in slots:
             found = clocks(record['samples'], slot, case)
-            row.append(times(item, slot) + (f', {statistics.median(found):,.0f}' if slot == 'deepmd' and found else ''))
+            row.append(times(item, slot) + (f', {statistics.median(found):,.0f}' if is_deepmd(slot) and found else ''))
         ratio = item.get('deepmd_over_new')
         row += [f'{item["control"]:+.1%}'] + ([f'{ratio["least"]:.1f}', f'{ratio["median"]:.1f}',
                                               'both go into the README' if ratio['both_go_into_the_readme'] else 'no']
                                              if ratio else ['-'] * 3)
         if block == 'C':
-            row += [f'{item[slot]["ns_per_day"]:.1f}' if slot in item else '-' for slot in ('new', 'deepmd')]
+            row += [title(ratio['of']) if ratio else '-']
+            row += [f'{item[slot]["ns_per_day"]:.1f}' if slot in item else '-' for slot in in_ns]
         rows.append(row)
     return table(head, rows)
 
@@ -190,7 +202,7 @@ def report(record, before):
         lines += [f'## {TITLES["C"]}', '', *block_table(record, 'C'), PIPELINE, '']
 
     lines += ['## Clocks', '']
-    for slot in SLOTS['A']:
+    for slot in dict.fromkeys(slot for slots in SLOTS.values() for slot in slots):
         if found := clocks(samples, slot):
             hot = max(s['card']['celsius_max'] or 0 for s in samples if s['slot'] == slot and s['counts'])
             lines.append(f'- {slot}: median clock of a sample {min(found):,.0f} to {max(found):,.0f} MHz, '

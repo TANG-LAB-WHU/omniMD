@@ -13,8 +13,9 @@
 
 The rule (a file outside this repository, named by its hash in the manifest) is the specification; the numbers here
 carry its sections. Three blocks: A, water with se_e2_a; B, water with the other descriptors; C, dynamics of a
-trained HAP model. A round has the slots new build, old build, DeePMD-kit, new build again (C has no old build), the
-next round runs backwards, and `new again` against `new` is the control. A sample is one process or one container.
+trained HAP model. A round has the slots new build, old build, DeePMD-kit, new build again (C has no old build, but two of
+DeePMD-kit, with a neighbor skin of 0 and of 2 angstrom, each with a pilot and an energy check of its own), the next round
+runs backwards, and `new again` against `new` is the control. A sample is one process or one container.
 Each slot begins with a sample that is thrown away. In C the time per step is what the program itself says of its steps,
 without loading and the start: omniMD's engine on standard error, LAMMPS in its loop time.
 
@@ -133,13 +134,21 @@ DEEPMD = {
     'B': (grid('B', 'hybrid', (192, 1536, 12288), (F32,)) + grid('B', 'hybrid_e3', (192, 1536), (F32,), (False,))
           + grid('B', 'se_e3', (192, 1536), (F32,), (False,)) + grid('B', 'se_e3', (192,), (F64,), (False,))),
     'C': grid('C', 'hap', (88, 169, 224), (F64,), (False,))}    # the graph that the HAP runs use
+# DeePMD-kit's two rows in C, by the neighbor skin in angstrom: that of the HAP runs and LAMMPS' default, written
+# into the input like the other
+SKINS = {'deepmd skin 0': 0.0, 'deepmd skin 2': 2.0}
 SLOTS = {'A': ('new', 'old', 'deepmd', 'new again'), 'B': ('new', 'old', 'deepmd', 'new again'),
-         'C': ('new', 'deepmd', 'new again')}
+         'C': ('new', *SKINS, 'new again')}
+
+
+def is_deepmd(slot):
+    """Whether a slot, or the program of one, is DeePMD-kit's."""
+    return slot.startswith('deepmd')
 
 
 def cases_of(slot, block, only=None):
     """The cases of a slot; `only` keeps some numbers of atoms."""
-    return [c for c in (DEEPMD if slot == 'deepmd' else OMNIMD)[block] if only is None or c['natoms'] in only]
+    return [c for c in (DEEPMD if is_deepmd(slot) else OMNIMD)[block] if only is None or c['natoms'] in only]
 
 
 def round_plan(block, number, only=None):
@@ -180,8 +189,9 @@ def compared(now, then, beyond):
 
 def summarize(samples, blocks=tuple(SLOTS), only=None, left_tables=None):
     """Of every case: least, median, largest and number of the samples that count, whether it is measured, and the
-    ratios. `samples` need block, slot, case, ms and counts; `left_tables` says for a number of atoms in C whether a frame
-    of its dynamics left the tables."""
+    ratios; of DeePMD-kit's two rows in C they take the one that is faster by the least, also by the medians. `samples`
+    need block, slot, case, ms and counts; `left_tables` says for a number of atoms in C whether a frame of its dynamics
+    left the tables."""
     values = {}
     for s in samples:
         if s['counts']:
@@ -211,9 +221,10 @@ def summarize(samples, blocks=tuple(SLOTS), only=None, left_tables=None):
             if not item['measured']:
                 continue
             item['beyond'] = max(2 * abs(item['control']), limit)
-            if 'deepmd' in item:
-                by_least, by_median = (item['deepmd'][k] / item['new'][k] for k in ('least', 'median'))
-                item['deepmd_over_new'] = {'least': by_least, 'median': by_median,
+            if rows := [slot for slot in planned if is_deepmd(slot)]:
+                faster = min(rows, key=lambda slot: item[slot]['least'])
+                by_least, by_median = (item[faster][k] / item['new'][k] for k in ('least', 'median'))
+                item['deepmd_over_new'] = {'of': faster, 'least': by_least, 'median': by_median,
                                            'both_go_into_the_readme': abs(by_least / by_median - 1) > APART}
             if 'old' in item:
                 item['new_over_old'] = compared(item['new']['least'], item['old']['least'], item['beyond'])
@@ -230,6 +241,10 @@ def void(samples, summary, block):
     measured = [item['measured'] for item in summary.values() if item['block'] == block]
     if VOID_PART * measured.count(False) > len(measured):
         return f'{measured.count(False)} of {len(measured)} cases are not measured'
+    # In C only DeePMD-kit's cases have a ratio, and each is needed
+    needed = [case for case in map(name, DEEPMD['C']) if case in summary] if block == 'C' else []
+    if without := [case for case in needed if not summary[case]['measured']]:
+        return f'of the cases with a ratio these are not measured: {", ".join(without)}'
     return None
 
 
@@ -346,7 +361,8 @@ def json_lines(path):
 # --- the programs ------------------------------------------------------------------------------
 
 class Programs:
-    """The commands, each as a launch for `quiet.Program`, and what the output says."""
+    """The commands, each as a launch for `quiet.Program`, and what the output says. A program is 'new', 'old' or a slot of
+    DeePMD-kit, which in C gives the skin."""
 
     def __init__(self, files, image, work, own):
         self.files, self.image, self.work, self.own, self.count = files, image, work, own, 0
@@ -376,20 +392,21 @@ class Programs:
 
     def prepare(self, program, case, amount):
         """The launch of a sample. `amount`: evaluations, or for LAMMPS (untimed, timed) steps, or the engine's steps."""
-        if program == 'deepmd':
-            return self.lammps(case, *amount)
+        if is_deepmd(program):
+            return self.lammps(program, case, *amount)
         if case['block'] == 'C':
             return self.engine(program, case, amount)
         return self.evaluate(program, case['model'], case['natoms'], case['precision'], case['tables'], amount)
 
-    def lammps(self, case, untimed, timed):
-        stem = self.stem('deepmd', name(case))
+    def lammps(self, program, case, untimed, timed):
+        stem = self.stem(program, name(case))
         frame, inside = self.frame(case), Path(stem).name
         types = self.hap_types if case['block'] == 'C' else ['O', 'H']
         model = self.files[f'{case["model"]} {case["precision"]} {"tables" if case["tables"] else "nets"}'].resolve()
         Path(f'{stem}.data').write_text(lammps_case.data_file(frame, types), newline='\n')
         Path(f'{stem}.in').write_text(lammps_case.input_file(
-            f'/out/{inside}.data', f'/model/{model.name}', types, untimed, timed, case['block'] == 'C'), newline='\n')
+            f'/out/{inside}.data', f'/model/{model.name}', types, untimed, timed,
+            SKINS[program] if case['block'] == 'C' else None), newline='\n')
         # The image runs as root, which Open MPI refuses unless told otherwise
         variables = ['OMPI_ALLOW_RUN_AS_ROOT=1', 'OMPI_ALLOW_RUN_AS_ROOT_CONFIRM=1']
         variables += lammps_case.HAP_THREADS if case['block'] == 'C' else []
@@ -419,7 +436,7 @@ class Programs:
         facts = {'output': Path(ended.err).stem}
         if ended.poll():
             return None, [f'the program failed: exit code {ended.poll()}'], facts
-        read = self.read_lammps if program == 'deepmd' else self.read_engine if case['block'] == 'C' else self.read_evaluator
+        read = self.read_lammps if is_deepmd(program) else self.read_engine if case['block'] == 'C' else self.read_evaluator
         ms, why, more = read(case, amount, ended)
         return ms, why, {**facts, **more}
 
@@ -676,7 +693,7 @@ class Session:
 
     # --- samples ---
     def amount(self, program, case):
-        if case['block'] == 'C' and program != 'deepmd':
+        if case['block'] == 'C' and not is_deepmd(program):
             return DYNAMICS_OMNIMD
         return self.numbers[f'{program} {name(case)}']
 
@@ -691,20 +708,20 @@ class Session:
         self.before()
         if not self.samples:
             self.sampled()
-        program = slot.split()[0]
+        program = slot.removesuffix(' again')
         amount = self.amount(program, case)
         sample = {**self.place, 'slot': slot, 'case': name(case), 'head': head, 'repeat': repeat, 'at': stamp(),
                   'amount': amount, 'ms': None, 'card': [], 'why': []}
         started = self.clock.now()
         try:
-            ended, seen = self.attend(self.programs.prepare(program, case, amount), sample, program == 'deepmd')
+            ended, seen = self.attend(self.programs.prepare(program, case, amount), sample, is_deepmd(program))
             sample['ms'], why, sample['said'] = self.programs.read(program, case, amount, ended)
             sample['why'] += why
         except BaseException as error:
             sample['why'].append(str(error) or repr(error))
             raise
         finally:
-            faults, sample['card'] = quiet.card_faults(sample['card'], program != 'deepmd') if self.clocked else ([], None)
+            faults, sample['card'] = quiet.card_faults(sample['card'], not is_deepmd(program)) if self.clocked else ([], None)
             sample['why'] += faults
             sample['counts'] = not sample['why'] and not head
             sample['span'] = [started, self.looks[-1]['at']]
@@ -760,7 +777,7 @@ class Session:
         """ms of a pilot run, and what it said."""
         what = f'pilot of {program}, {name(case)}'
         ms, why, said = self.untimed(what, lambda: self.programs.prepare(program, case, amount),
-                                     lambda ended: self.programs.read(program, case, amount, ended), program == 'deepmd')
+                                     lambda ended: self.programs.read(program, case, amount, ended), is_deepmd(program))
         if why:
             raise End(f'{what}: {"; ".join(why)}')
         return ms, said
@@ -779,10 +796,10 @@ class Session:
                     if not (found['energy_per_atom'] <= energy and found['force_max'] <= force):
                         raise End(f'agreement missed: {what}')
         # DeePMD-kit's own energies on the card; the same starts are its pilot
-        for block in self.blocks:
-            for case in cases_of('deepmd', block, self.only):
-                ms, said = self.number('deepmd', case, (UNTIMED_STEPS, PILOT_STEPS))
-                wanted, what = self.programs.energy(case), f'deepmd {name(case)}'
+        for block, slot in [(block, slot) for block in self.blocks for slot in SLOTS[block] if is_deepmd(slot)]:
+            for case in cases_of(slot, block, self.only):
+                ms, said = self.number(slot, case, (UNTIMED_STEPS, PILOT_STEPS))
+                wanted, what = self.programs.energy(case), f'{slot} {name(case)}'
                 if wanted is not None:
                     self.record['agreement'][what] = {'printed': said['energy'], 'reference': wanted}
                     if not energy_alike(said['energy'], wanted, case):
@@ -803,7 +820,7 @@ class Session:
         its standard error (that of a median, 1.25 times that of a mean) and the number of pairs."""
         self.watching, self.clocked, pairs = not self.between, True, []     # both may be off since the program before
         amount = evaluations(self.number(program, case, pilot)[0], TRIAL_SECONDS)
-        self.numbers[f'{program} {name(case)}'] = (UNTIMED_STEPS, amount) if program == 'deepmd' else amount
+        self.numbers[f'{program} {name(case)}'] = (UNTIMED_STEPS, amount) if is_deepmd(program) else amount
         self.sample(program, case, head=True)
 
         def good():

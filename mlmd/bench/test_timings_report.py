@@ -17,7 +17,7 @@ import timings_in_turn as turn
 import timings_report
 
 AT = '2026-12-28T02:00:00'
-MS = {'new': 1.0, 'new again': 1.01, 'old': 1.5, 'deepmd': 8.0}
+MS = {'new': 1.0, 'new again': 1.01, 'old': 1.5, 'deepmd': 8.0, 'deepmd skin 0': 8.0, 'deepmd skin 2': 6.0}
 LOST, APART = 'hybrid 192 float32 tables', 'se_e2_a 1536 float32 nets'
 
 
@@ -36,7 +36,7 @@ def session():
                         'counts': not lost, 'why': ['a load'] if lost else [],
                         'ms': 7.0 if (case, slot, i) == (APART, 'deepmd', 0) else MS[slot] * (1 + 0.01 * i),
                         'span': [0.0, 45.0 if block == 'C' else 10.0],
-                        'card': {'mhz_median': 2520 if slot == 'deepmd' else 2760, 'celsius_max': 60}})
+                        'card': {'mhz_median': 2520 if turn.is_deepmd(slot) else 2760, 'celsius_max': 60}})
     files = {'new evaluator': 'aa', 'new engine': 'bb', 'old evaluator': 'cc',
              **{label: turn.sha256(path) for label, path in turn.SCRIPTS.items()}}
     return {'started': AT, 'ended': AT, 'ended_because': 'complete', 'does_not_count': dict.fromkeys('ABC'),
@@ -87,16 +87,25 @@ class ReportTests(unittest.TestCase):
     def test_dynamics_apart(self):
         lines = self.report()
         (row,) = self.rows(lines, 'hap 88 float64 nets')
+        # Both rows of DeePMD-kit, and the ratios of the faster
         self.assertEqual(row, '| hap 88 float64 nets | 1.00 / 1.02 / 1.04 (5) | 8.00 / 8.16 / 8.32 (5), 2,520 '
-                              '| 1.01 / 1.03 / 1.05 (5) | +1.0% | 8.0 | 8.0 | no | 43.2 | 5.4 |')
+                              '| 6.00 / 6.12 / 6.24 (5), 2,520 | 1.01 / 1.03 / 1.05 (5) | +1.0% | 6.0 | 6.0 | no '
+                              '| DeePMD-kit skin 2 | 43.2 | 5.4 | 7.2 |')
+        self.assertIn('| Case | omniMD, new | DeePMD-kit skin 0, clock in MHz | DeePMD-kit skin 2, clock in MHz '
+                      '| omniMD, new again | control | DeePMD-kit over omniMD, by the least | by the medians '
+                      '| more than 5 % apart | the ratios are of | omniMD, new, ns per day | DeePMD-kit skin 0, ns per day '
+                      '| DeePMD-kit skin 2, ns per day |', lines)
         self.assertGreater(lines.index(row), next(i for i, line in enumerate(lines) if line.startswith('## C, dynamics')))
         self.assertIn('- hap 224 float64 tables: a frame left the tables', lines)
         self.assertIn('- hap 224 float32 tables: a frame left the tables', lines)
         # omniMD's tables have no counterpart there, and the report says so
         self.assertEqual(self.rows(lines, 'hap 88 float64 tables'), [
-            '| hap 88 float64 tables | 1.00 / 1.02 / 1.04 (5) | - | 1.01 / 1.03 / 1.05 (5) | +1.0% | - | - | - | 43.2 | - |'])
-        self.assertIn("omniMD's rows with tables, and those in float32, have no counterpart of DeePMD-kit and no ratio.",
-                      ' '.join(lines))
+            '| hap 88 float64 tables | 1.00 / 1.02 / 1.04 (5) | - | - | 1.01 / 1.03 / 1.05 (5) | +1.0% | - | - | - | - '
+            '| 43.2 | - | - |'])
+        for point in ("omniMD's rows with tables, and those in float32, have no counterpart of DeePMD-kit and no ratio.",
+                      'DeePMD-kit can compress such a graph, which was neither timed nor checked here. So C compares nets with '
+                      "nets and is not DeePMD-kit's fastest possible setting."):
+            self.assertIn(point, ' '.join(lines))
 
     def test_the_times_of_the_pipeline(self):
         """Those quoted are those of the record, with their date: one model, by the number of atoms."""
@@ -119,11 +128,12 @@ class ReportTests(unittest.TestCase):
         """The points of section 7; the threads are those of the driver."""
         said = ' '.join(' '.join(self.report()).split())
         openmp, intra, inter = (variable.split('=')[1] for variable in turn.lammps_case.HAP_THREADS)
-        for point in ('reaches out to 8 angstrom (LAMMPS\' default skin of 2 angstrom; no other was tried)',
+        for point in ('reaches out to 8 angstrom (LAMMPS\' default skin of 2 angstrom; no other was tried there)',
                       'sums energy and virial in float64; omniMD keeps geometry, sums, forces and virial in float64',
                       f'defaults in A and B; in C {openmp} of OpenMP, {intra} within and {inter} between operations',
                       'backend is PyTorch in A and B and TensorFlow in C',
-                      'LAMMPS has a skin of 0 and so rebuilds its neighbor list in every step',
+                      'in every step with a skin of 0, as in the HAP runs, and when an atom has moved 1 angstrom with its '
+                      'default skin of 2 angstrom; omniMD searches the neighbors in every step',
                       f"In C {turn.DYNAMICS_UNTIMED} untimed steps come before LAMMPS' time, none before omniMD's",
                       "Nose-Hoover (LAMMPS' `fix nvt`) and omniMD's CSVR",
                       f'positions, velocities, forces and virial every {turn.SAMPLE_EVERY} steps, LAMMPS one line'):
@@ -143,7 +153,8 @@ class ReportTests(unittest.TestCase):
 
     def test_the_clocks(self):
         lines = self.report()
-        self.assertIn('- deepmd: median clock of a sample 2,520 to 2,520 MHz, at most 60 degrees', lines)
+        for slot in ('deepmd', 'deepmd skin 0', 'deepmd skin 2'):
+            self.assertIn(f'- {slot}: median clock of a sample 2,520 to 2,520 MHz, at most 60 degrees', lines)
         self.assertIn('- new: median clock of a sample 2,760 to 2,760 MHz, at most 60 degrees', lines)     # without the head
 
     def test_what_was_not_run_again(self):
@@ -181,9 +192,9 @@ class ReportTests(unittest.TestCase):
             start = next((i + 2 for i, line in enumerate(lines) if line.startswith('Samples longer than 10 s')), None)
             return start and lines[start:lines.index('', start)]
         self.assertIsNone(named(self.report()))
-        # One line for each case and slot of C, 12 + 3 + 12; those of A and B took 10 s
+        # One line for each case and slot of C, 12 + 3 + 3 + 12; those of A and B took 10 s
         long = named(self.report(looks='between the samples'))
-        self.assertEqual(len(long), 27)
+        self.assertEqual(len(long), 30)
         self.assertTrue(all(' hap ' in line for line in long))
 
     def main(self, record):
