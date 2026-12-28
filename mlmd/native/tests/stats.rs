@@ -281,6 +281,51 @@ struct Reference {
     energy_std: f64,
 }
 
+#[derive(serde::Deserialize)]
+struct Dpa1Reference {
+    rcut: f64,
+    rcut_smth: f64,
+    type_map: Vec<String>,
+    cases: Vec<Dpa1Widths>,
+}
+
+#[derive(serde::Deserialize)]
+struct Dpa1Widths {
+    sel: usize,
+    dstd: Vec<[f64; 4]>,
+}
+
+/// With lists that the slots cut (18) and that they hold (60).
+#[test]
+fn the_widths_of_dpa1_match_deepmd_reference() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures");
+    let dataset = Dataset::load(root.join("stats-dataset.jsonl")).unwrap();
+    let reference: Dpa1Reference = serde_json::from_str(
+        &std::fs::read_to_string(root.join("dpa1-stats-deepmd-reference.json")).unwrap(),
+    )
+    .unwrap();
+    let names = &dataset.header.type_map;
+    assert_eq!(names, &reference.type_map);
+    let frames: Vec<&Frame> = dataset.frames.iter().map(|f| &f.frame).collect();
+    let slots: Vec<usize> = reference.cases.iter().map(|c| c.sel).collect();
+    assert_eq!(slots, [18, 60]);
+    for case in &reference.cases {
+        let (rcut, smooth) = (reference.rcut, reference.rcut_smth);
+        let stats = dpa1_env_mat_stat(&frames, names, rcut, smooth, case.sel).unwrap();
+        assert_eq!(stats.len(), case.dstd.len());
+        for (t, (ours, theirs)) in stats.iter().zip(&case.dstd).enumerate() {
+            assert_eq!(ours.mean, [0.0; 4]);
+            for (a, (x, y)) in ours.std.iter().zip(theirs).enumerate() {
+                assert!(
+                    (x - y).abs() <= 1e-12,
+                    "sel {}, dstd[{t}][{a}]: {x} vs {y}",
+                    case.sel
+                );
+            }
+        }
+    }
+}
+
 #[test]
 fn statistics_match_deepmd_reference() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures");
