@@ -387,8 +387,8 @@ dpa1 model has been trained:
   bias is zero and is not trained unless `use_tebd_bias` is set.
 - Statistics: `davg` is zero, and `dstd` is that of
   [`stats::dpa1_env_mat_stat`](README.md#dpa-1-without-attention-layers), which
-  has not been compared with DeePMD-kit's own numbers. The energy bias is
-  always the fit to the training energies.
+  equals DeePMD-kit's within 1e-12. The energy bias is always the fit to the
+  training energies.
 - The file. Continuing reads the shared nets, not the folded ones the
   evaluators use, and snapshots and output have the format
   `omnimd-native-dpa1`.

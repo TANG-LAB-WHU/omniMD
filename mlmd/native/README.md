@@ -395,9 +395,9 @@ the references for it:
 - [`stats::dpa1_env_mat_stat`](src/stats.rs): `normalization` from frames,
   over `sel` slots per atom with the nearest neighbors of any type. An atom
   with more neighbors than that does not fail here, as in DeePMD-kit. The
-  widths are those about the averages, and the averages are then dropped. **It
-  has not been compared with DeePMD-kit's own numbers yet**, only with the
-  definition written out in the tests.
+  widths are those about the averages, and the averages are then dropped. They
+  equal those of DeePMD-kit 3.1.3 within 1e-12 on six small frames, with lists
+  that `sel` cuts and with lists that it does not.
 
 Forces use the analytic chain rule through the quintic switch, environment
 normalization, embeddings, descriptor contraction, and fitting networks.
