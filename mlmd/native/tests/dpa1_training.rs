@@ -278,7 +278,8 @@ fn fresh_parameters_have_deepmd_kits_distributions() {
     let mut wide = section(json!({
         "neuron": [8], "tebd_dim": 128, "use_tebd_bias": true, "seed": 1
     }));
-    let elements = "H He Li Be B C N O F Ne Na Mg Al Si P S Cl Ar K Ca Sc Ti V Cr Mn Fe Co Ni Cu Zn \
+    let elements =
+        "H He Li Be B C N O F Ne Na Mg Al Si P S Cl Ar K Ca Sc Ti V Cr Mn Fe Co Ni Cu Zn \
                     Ga Ge As Se Br Kr Rb Sr Y Zr";
     let types: Vec<&str> = elements.split_whitespace().collect();
     assert_eq!(types.len(), 40);

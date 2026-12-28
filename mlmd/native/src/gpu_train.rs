@@ -3005,7 +3005,8 @@ impl<P: Scalar> GpuTrainer<P> {
                 // tangent.
                 Some(shared) => {
                     let (x, xdot) = shared.types.embedding_inputs(device, theta, rows, count)?;
-                    let tape = set.forward_with_tangent(device, theta, &x, &xdot, network, count)?;
+                    let tape =
+                        set.forward_with_tangent(device, theta, &x, &xdot, network, count)?;
                     Some(tape)
                 }
             });
