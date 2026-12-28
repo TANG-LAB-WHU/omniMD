@@ -158,6 +158,13 @@ python mlmd/bench/deepmd_replay.py <run directory> mlmd/bench/cases/hap-train/da
 # Host: beside a replay, the same from a start changed by rounding-sized amounts, and the control in a wrong order (each a new output directory)
 python mlmd/bench/deepmd_replay.py <the same arguments> --change-start 1e-14 --change-seed 1
 python mlmd/bench/deepmd_replay.py <the same arguments> --wrong-order 1
+# Before a replay: the gradient of step 1 of both programs, array by array (the initial run made with SAMPLER_RECORD=1; text below)
+docker run --rm -v $PWD/mlmd:/m -w /m <image> python bench/step_one_gradient.py moments <initial run directory>/model.ckpt-1.pt <initial run directory>/moments.npz
+python mlmd/bench/step_one_gradient.py request <initial run directory> mlmd/bench/cases/hap-train/dataset.jsonl <new directory>
+omnimd-native-gpu-train <new directory>/request.json
+python mlmd/bench/step_one_gradient.py compare <initial run directory>/moments.npz <new directory>
+# Before a replay of a dpa1 model with fewer slots than neighbors: the frames in which the last slot is a tie
+python mlmd/bench/neighbor_ties.py mlmd/bench/cases/hap-train/dataset.jsonl --rcut <rcut of the model> --sel <its sel>
 # Host: repeat finished exploration runs of the pipeline with an ensemble of native models (manifest.json and model-K.native.json in a case directory)
 python mlmd/bench/hap_explore.py <pipeline>/iter-000/explore <case directory> <target>/release mlmd/bench/results/hap-explore-<tag>.json <run> ...
 # Host: an exploration of every system of the case at 300 and 500 K as one replica run, then its candidates (new output directory)
@@ -202,6 +209,40 @@ written, and a DeePMD-kit training in Docker that was running beside one
 such stop ended with a device error. With `--share-card` no trainer is
 stopped: a part is a run of its own with the same learning rate at every step,
 which asks for parts longer than `decay_steps`.
+
+`step_one_gradient.py` is the check before a replay: from one model and on one
+batch, Adam's first moment after one step is a tenth of the gradient in both
+programs. The initial run (one step at 1e-30, made with `SAMPLER_RECORD=1`)
+gives DeePMD-kit's, by the name of the parameter; omniMD gets a request of its
+own, with the batch of that step and the prefactors of the loss rounded to
+float32 as DeePMD-kit has them. Every array must agree to 1e-9 of its largest
+entry, and none may be missing, left over, or zero in one program only: over all
+numbers together, an error in a small array would not show. It knows `dpa1`
+without attention layers and `se_e2_a`. `neighbor_ties.py` lists the frames in
+which the last neighbor that has a slot is as far away as the first one that has
+none: the two programs may keep different ones there. `--keep OUT.jsonl` writes the
+other frames as a dataset.
+
+The errors `deepmd_replay.py --test` reports are omniMD's evaluation of both
+final models. DeePMD-kit's own come from `dp test`, which
+[`check_export_deepmd.py errors`](../native/tools/check_export_deepmd.py) runs on
+every system of the test set and holds to omniMD's numbers (1e-6 relative):
+
+```bash
+# In mlmd, so that the paths are the same in the image. DeePMD image: the test set as npy systems, and omniMD's final model as graph.pth (DeePMD-kit's has one in its run directory)
+docker run --rm -v $PWD:/m -w /m <image> python bench/dataset_to_deepmd.py <test set>.jsonl <test systems>
+docker run --rm -v $PWD:/m -w /m <image> bash -c 'python native/tools/export_deepmd.py <replay directory>/model.native.json <replay directory>/model.dp && dp convert-backend <replay directory>/model.dp <replay directory>/graph.pth'
+# Host, then DeePMD image: once with <run directory> and once with <replay directory> as DIR
+omnimd-native-gpu-test DIR/model.native.json <test set>.jsonl > DIR/test.json
+docker run --rm -v $PWD:/m -w /m <image> bash -c 'python native/tools/check_export_deepmd.py errors DIR/graph.pth DIR/test.json DIR/dp-test.json <test systems>/*'
+```
+
+`dp-test.json` has for every system the frames and the energy, force and virial
+errors, `dp test`'s first and omniMD's second.
+Every system of the test set must be given, and a system must have a virial for
+all of its frames or for none: `dataset_to_deepmd.py` writes none for a system
+that has it for some, and omniMD scores those. That DeePMD-kit reads an exported
+dpa1 model has not been shown yet (see [CONVERSION](../native/CONVERSION.md)).
 
 Run steps 3 and 4 one after the other, never at the same time, so they don't
 compete for the GPU. `cases/` is generated and git-ignored. Step 3 accepts

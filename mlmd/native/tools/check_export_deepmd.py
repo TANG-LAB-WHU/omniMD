@@ -309,7 +309,8 @@ def model(args):
 
 def errors(args):
     report, score = Report(), json.loads(args.score.read_text(encoding='utf-8'))
-    groups = next(iter(score['models'].values()))['groups']
+    # As omnimd-native-gpu-test prints it, or the first model of hap_train_score.py's file
+    groups = (score if 'groups' in score else next(iter(score['models'].values())))['groups']
     for system in args.systems:
         text = dp('dp', '--pt', 'test', '-m', args.graph.resolve(), '-s', system, '-n', '1000000')
         said = {re.sub(r'\s+', ' ', name):float(value) for name, value in
