@@ -1371,6 +1371,9 @@ class MainTests(unittest.TestCase):
         self.assertEqual((code, len(lines)), (0, 4))
         for line in lines[1:3]:
             self.assertTrue(line.endswith(', NOT with the manifest of the first session: driver'), line)
+        code, error, _ = self.start('third.json', '--again', str(first))    # that line still counts as the second session's
+        self.assertIsNone(code)
+        self.assertIn('there is no third', error)
 
     def test_a_checkout_with_changes(self):
         self.checkout = {'commit': 'c', 'dirty': True, 'changes': ['?? x.json']}
