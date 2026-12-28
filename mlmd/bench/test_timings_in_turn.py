@@ -1040,6 +1040,15 @@ class PlanTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'there is no third'):
             turn.blocks_again(first, 'bb', starts)
 
+    def test_a_second_session_with_another_manifest(self):
+        made = {'image': 'i', 'driver': 'd', 'commit': 'c', 'looks': 'every 5 s', 'files': {'rule': 'aa', 'quiet_machine.py': 'bb'}}
+        first = {'manifest': {'sha256': 'ff', **made}}      # as the driver writes it into a record
+        self.assertEqual(turn.other_than_first(made, first), [])
+        for other, said in (({'commit': 'x'}, ['commit']), ({'looks': 'between the samples'}, ['looks']),
+                            ({'files': {'rule': 'aa', 'quiet_machine.py': 'cc'}}, ['quiet_machine.py']),
+                            ({'files': {'rule': 'aa'}}, ['quiet_machine.py'])):
+            self.assertEqual(turn.other_than_first({**made, **other}, first), said)
+
     def test_a_checkout_that_names_the_new_build(self):
         clean = {'commit': 'c', 'dirty': False}
         self.assertIsNone(turn.not_named(clean))
@@ -1312,7 +1321,8 @@ class MainTests(unittest.TestCase):
         self.folder, self.checkout = Path(folder.name), {'commit': 'c', 'dirty': False}
         manifest = {'image': 'i', 'driver': 'd', 'commit': 'c', 'looks': 'every 5 s', 'files': {}}
         (self.folder / 'manifest.json').write_text(json.dumps(manifest))
-        (self.folder / 'first.json').write_text(json.dumps({'again': None, 'does_not_count': {'A': None, 'B': 'x'}}))
+        (self.folder / 'first.json').write_text(json.dumps({
+            'again': None, 'does_not_count': {'A': None, 'B': 'x'}, 'manifest': {'sha256': 'ff', **manifest}}))
 
     def start(self, out, *options):
         """(the exit code, None if it was refused; what it said of an error; the new lines of starts.txt)"""
@@ -1351,6 +1361,16 @@ class MainTests(unittest.TestCase):
         self.assertIn('there is no third', error)
         self.assertEqual(len(lines), 2)         # it is listed all the same
         self.assertTrue(lines[1].startswith('run third.json ended before it waited: a second session'))
+
+    def test_a_second_session_with_another_manifest_is_listed_as_such(self):
+        first = self.folder / 'first.json'
+        record = json.loads(first.read_text())
+        record['manifest']['driver'] = 'e'
+        first.write_text(json.dumps(record))
+        code, _, lines = self.start('second.json', '--again', str(first))
+        self.assertEqual((code, len(lines)), (0, 4))
+        for line in lines[1:3]:
+            self.assertTrue(line.endswith(', NOT with the manifest of the first session: driver'), line)
 
     def test_a_checkout_with_changes(self):
         self.checkout = {'commit': 'c', 'dirty': True, 'changes': ['?? x.json']}

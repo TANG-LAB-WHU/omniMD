@@ -27,7 +27,13 @@ NOT_ALIKE = """- In A and B LAMMPS holds the atoms and never rebuilds its neighb
 - Alike in this: both form the virial of the whole system in every step. LAMMPS' pair style asks DeePMD-kit for it with
   the energy and the forces each time (read in the source of v3.1.3: `pair_deepmd.cpp`, and for the PyTorch backend
   `DeepPotPT.cc` and `transform_output.py`).
-- DeePMD-kit's backend is PyTorch in A and B and TensorFlow in C.
+- DeePMD-kit's backend is PyTorch in A and B and TensorFlow in C. In A and B it was run in one way only: that backend,
+  the default skin, the image's threads, one rank. TensorFlow and other numbers of threads were not tried on these cases,
+  so A and B too are not shown to be its fastest setting.
+- The networks of A and B are untrained. omniMD's tables are as long as the network needs, and there they are short (178
+  pieces in float32 and 1,350 in float64, against 5,659 and 44,096 for the model of C); what that does to the time was not
+  measured, and there is no ratio with tables for a trained model.
+- omniMD's thresholds were set on this card, some of them with these frames of water; DeePMD-kit runs as its image has it.
 - DeePMD-kit runs on Linux in Docker, whose machine is held to no cores and may land on the efficiency cores; omniMD
   runs on Windows, held to the performance cores.
 - The least clock of the card, 2,700 MHz, is asked of omniMD's samples only. At 192 atoms in float32 DeePMD-kit loads
@@ -153,7 +159,8 @@ def report(record, before):
     lines = ['# omniMD and DeePMD-kit timed in turn', '',
              f'{record["started"]} to {record.get("ended", "?")}; ended because: {record.get("ended_because", "?")}.', '']
     lines += [f'Second session for block {", ".join(blocks)}, after `{again["record"]}`: the README shows this one, '
-              'whatever the first said.', ''] if again else []
+              'whatever the first said. ' + (f'**Its manifest is not that of the first; other: {", ".join(again["others"])}.**'
+                                             if again['others'] else 'Both were made with one manifest.'), ''] if again else []
     lines += listed(f'block {block} counts' if not why else
                     f'**block {block} does not count: {why}**; {then_said(block, again, day)}' for block, why in blocks.items())
     lines += ['', 'Made with:', '']

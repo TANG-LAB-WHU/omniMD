@@ -344,6 +344,11 @@ def changed(found, manifest):
                      if found['files'].get(k) != manifest['files'].get(k)]
 
 
+def other_than_first(manifest, first):
+    """What the manifest of a second session names otherwise than that of the first, whose times were known by then."""
+    return changed(manifest, first['manifest']) + ['looks'] * (manifest['looks'] != first['manifest']['looks'])
+
+
 def not_named(checkout):
     """Why no commit names the new build, whose checkout provenance.py describes, or None."""
     if checkout['dirty'] is None or not checkout['commit']:
@@ -1005,7 +1010,7 @@ def main():
     if ((args.between and args.mode != 'manifest') or (args.again and args.mode != 'run')
             or (args.pairs != TRIAL_PAIRS and args.mode != 'trial')):
         parser.error('--between is for a manifest, --again for a run and --pairs for a trial')
-    blocks, after = tuple(ROUNDS), ''
+    blocks, after, first = tuple(ROUNDS), '', None
     if session_mode:
         starts = args.manifest.with_name('starts.txt')
         if args.again:
@@ -1019,8 +1024,9 @@ def main():
         parser.error(why)
 
     if args.again:
+        first = json.loads(args.again.read_text(encoding='utf-8'))
         try:
-            blocks = blocks_again(json.loads(args.again.read_text(encoding='utf-8')), sha256(args.again),
+            blocks = blocks_again(first, sha256(args.again),
                                   starts.read_text(encoding='utf-8').splitlines())
         except ValueError as error:
             refuse(str(error))
@@ -1071,9 +1077,13 @@ def main():
                       args.work, blocks=blocks, only=DRY_SIZES if args.mode == 'dry' else None, hidden=args.mode != 'run',
                       between=manifest['looks'] == LOOKS[True], pairs=args.pairs,
                       sampled=lambda: note(starts, f'{args.mode} {args.out.name} {SAMPLED}{after}'))
+    others = first and other_than_first(manifest, first)
+    if others:
+        after += f', NOT with the manifest of the first session: {", ".join(others)}'
+        note(starts, f'{args.mode} {args.out.name}{after}')
     session.record.update(mode=args.mode, manifest={'sha256': sha256(args.manifest), **manifest}, provenance=made_with,
                           masks={'watcher': hex(quiet.WATCHER_MASK), 'programs': hex(PROGRAM_MASK)},
-                          again=args.again and {'record': args.again.name, 'sha256': sha256(args.again)},
+                          again=args.again and {'record': args.again.name, 'sha256': sha256(args.again), 'others': others},
                           starts=starts.read_text(encoding='utf-8').splitlines())
     try:
         complete = session.go(stages(session, args.mode))

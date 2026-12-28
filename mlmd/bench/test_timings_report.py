@@ -136,6 +136,8 @@ class ReportTests(unittest.TestCase):
                       'default skin of 2 angstrom; omniMD searches the neighbors in every step',
                       f"In C {turn.DYNAMICS_UNTIMED} untimed steps come before LAMMPS' time, none before omniMD's",
                       "Nose-Hoover (LAMMPS' `fix nvt`) and omniMD's CSVR",
+                      'TensorFlow and other numbers of threads were not tried on these cases',
+                      'The networks of A and B are untrained', 'thresholds were set on this card',
                       f'positions, velocities, forces and virial every {turn.SAMPLE_EVERY} steps, LAMMPS one line'):
             self.assertIn(point, said)
         self.assertNotIn('best case', said)
@@ -178,8 +180,11 @@ class ReportTests(unittest.TestCase):
 
     def test_a_second_session(self):
         summary = {case: item for case, item in session()['summary'].items() if item['block'] == 'B'}
-        lines = self.report(does_not_count={'B': 'x'}, summary=summary, again={'record': 'first.json', 'sha256': 'ff'})
-        self.assertIn('Second session for block B, after `first.json`: the README shows this one, whatever the first said.', lines)
+        lines = self.report(does_not_count={'B': 'x'}, summary=summary, again={'record': 'first.json', 'sha256': 'ff', 'others': []})
+        self.assertIn('Second session for block B, after `first.json`: the README shows this one, whatever the first said. Both were '
+                      'made with one manifest.', lines)
+        other = self.report(again={'record': 'first.json', 'sha256': 'ff', 'others': ['driver', 'quiet_machine.py']})
+        self.assertTrue(any(line.endswith('**Its manifest is not that of the first; other: driver, quiet_machine.py.**') for line in other))
         self.assertIn('- **block B does not count: x**; the README keeps the table of 2026-11-22 for that block with its date '
                       'and says that both sessions failed', lines)
         # C has no table of that day
