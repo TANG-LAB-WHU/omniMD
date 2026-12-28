@@ -1317,9 +1317,9 @@ mod tests {
         };
         let (none, seeded) = (serde_json::json!({}), serde_json::json!({"seed": 0}));
         let null = serde_json::json!({"seed": null});
-        let model = |descriptor: &serde_json::Value, fitting: &serde_json::Value| {
+        fn model(descriptor: &serde_json::Value, fitting: &serde_json::Value) -> serde_json::Value {
             serde_json::json!({"descriptor": descriptor, "fitting_net": fitting})
-        };
+        }
         let all = model(&seeded, &seeded);
         assert!(left_out(all, seeded.clone()).is_empty());
         assert_eq!(
