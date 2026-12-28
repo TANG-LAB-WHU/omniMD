@@ -256,7 +256,11 @@ def main():
     others = [label for label, path in SCRIPTS.items() if sha256(path) != record['manifest']['files'].get(label)]
     if others:
         parser.error(f'not what the manifest names: {", ".join(others)}')
-    print('\n'.join(report(closed(record), before)))
+    try:
+        record = closed(record)
+    except ValueError as error:
+        parser.error(str(error))
+    print('\n'.join(report(record, before)))
 
 
 if __name__ == '__main__':

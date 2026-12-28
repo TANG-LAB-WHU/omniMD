@@ -160,10 +160,11 @@ Every start is listed in `starts.txt` beside the manifest, and whether it got as
 far as samples; once a `run` did, only one `--again` is let through, and no
 third session. If the driver of a session was gone without an end (a reboot,
 the power), `--again` and the report take the `session.json` of its work
-directory, and the samples of rounds that were not complete do not count.
-The manifest names the commit of the new build and how the watcher looks. The trial says when that must change (`--between`, if the watcher costs
-more than 1% and more than twice the error of that cost) and when it decides
-nothing (then once more with `--pairs 20`). A dry run says whether it had a
+directory, and the samples of rounds that were not complete do not count. They
+refuse it while the process of that driver lives, which may only be waiting.
+The manifest names the commit of the new build and how the watcher looks. The
+trial says when that must change (`--between`, if the watcher costs more than 1%
+and more than twice the error of that cost) and when it decides nothing (then once more with `--pairs 20`). A dry run says whether it had a
 pause: the limit for other programs on the card comes from a valid one without.
 
 ## A real ensemble: the HAP pipeline models

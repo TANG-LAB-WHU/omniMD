@@ -173,6 +173,11 @@ class Bench:
         return sorted(lane for lane in turn.LANES if (self.folder / lane).exists())
 
 
+def running(name):
+    """In place of the list of processes: this one, with that name."""
+    return unittest.mock.patch.object(quiet, 'processes', lambda: {os.getpid(): {'name': name}})
+
+
 class SessionTests(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -203,7 +208,10 @@ class SessionTests(unittest.TestCase):
         self.assertNotIn('does_not_count', record)
         self.assertFalse(any('ms' in s for s in record['samples']))
         self.assertEqual((times['complete'], 'ended' in times, len(times['samples'])), (['A1'], False, 35))
-        closed = turn.closed(times)
+        with running('Python.exe'), self.assertRaisesRegex(ValueError, f'its driver runs, process {os.getpid()}'):
+            turn.closed(times)
+        with running('explorer.exe'):       # the number was given again
+            closed = turn.closed(times)
         self.assertEqual(closed['samples'][:20], times['samples'][:20])
         self.assertEqual(sum(s['counts'] for s in times['samples'][20:]), 12)
         self.assertEqual([s['why'] for s in closed['samples'][20:]],
@@ -214,7 +222,11 @@ class SessionTests(unittest.TestCase):
         self.assertEqual(closed['ended_because'], 'the driver was gone, without an end')
         # What the driver last wrote may still say that the block counts
         starts, first = [f'run x.json {turn.SAMPLED}'], {**times, 'record': 'x.json', 'does_not_count': {'A': None}}
-        self.assertEqual(turn.blocks_again(first, starts), ('A',))
+        with running('explorer.exe'):
+            self.assertEqual(turn.blocks_again(first, starts), ('A',))
+        # A session.json from before the end
+        with self.assertRaisesRegex(ValueError, 'ended later; --again takes x.json'):
+            turn.blocks_again(first, [*starts, 'run x.json ended: complete'])
         self.assertIs(turn.closed(ended := {'ended': 'x'}), ended)
 
     def test_a_round_that_was_complete_when_the_driver_went(self):
@@ -230,9 +242,10 @@ class SessionTests(unittest.TestCase):
         samples = [{'block': 'C', 'round': i + 1, 'slot': slot, 'case': turn.name(case), 'head': False, 'ms': 1.0, 'counts': True,
                     'why': []} for slot in turn.SLOTS['C'] for case in turn.cases_of(slot, 'C') for i in range(5)]
         record = {'samples': samples, 'complete': [f'C{i}' for i in range(1, 6)], 'does_not_count': {'C': None},
-                  'left_tables': {88: False, 169: False, 224: False}}
-        self.assertEqual(turn.closed(json.loads(json.dumps(record)))['does_not_count'], {'C': None})
-        gone = turn.closed(json.loads(json.dumps({**record, 'left_tables': {}})))
+                  'left_tables': {88: False, 169: False, 224: False}, 'pid': os.getpid()}
+        with running('explorer.exe'):
+            self.assertEqual(turn.closed(json.loads(json.dumps(record)))['does_not_count'], {'C': None})
+            gone = turn.closed(json.loads(json.dumps({**record, 'left_tables': {}})))
         self.assertEqual(gone['does_not_count'], {'C': '6 of 12 cases are not measured'})
 
     def test_a_run_without_a_sample_shows_no_times(self):
@@ -1100,7 +1113,7 @@ class PlanTests(unittest.TestCase):
                   'then run second.json, manifest sha256 ee, again after first.json, sha256 aa',
                   'run second.json ended: the STOP file: a repair']
         self.assertEqual(turn.blocks_again(first, starts), ('B', 'C'))
-        for refused, said in (({**first, 'again': {'record': 'x.json'}}, 'there is no third'),
+        for refused, said in (({**first, 'again': {'record': 'x.json'}}, 'takes the one that this was after: x.json'),
                               ({**first, 'does_not_count': {'A': None}}, 'no block'),
                               ({'record': 'first.json'}, 'takes the session.json'),       # it has no times
                               ({**first, 'record': 'dry.json'}, 'the next is a plain run'),

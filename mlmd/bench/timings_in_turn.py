@@ -252,9 +252,12 @@ def void(samples, summary, block):
 
 def closed(record):
     """The record of a session as its driver would have closed it, if that was gone without an end: made from the
-    session.json of its work directory. One with an end is returned as it is."""
+    session.json of its work directory. One with an end is returned as it is. ValueError while the driver lives: one
+    that waits in a pause has no program and no lane either."""
     if 'ended' in record:
         return record
+    if 'python' in quiet.processes().get(record['pid'], {}).get('name', '').lower():
+        raise ValueError(f'that session has not ended: its driver runs, process {record["pid"]}')
     samples = [{**s, 'counts': False, 'why': [*s['why'], 'its round was not finished']}
                if s['counts'] and f'{s["block"]}{s["round"]}' not in record['complete'] else s for s in record['samples']]
     blocks = tuple(record['does_not_count'])
@@ -273,11 +276,15 @@ def sampled_runs(starts):
 def blocks_again(first, starts):
     """The blocks of a first session that are run once more, all that do not count. `first` is its record, `starts` the
     lines of starts.txt."""
-    if first.get('again') or any(again for _, again in sampled_runs(starts)):
+    if any(again for _, again in sampled_runs(starts)):
         raise ValueError('a second session has samples already; there is no third')
+    if first.get('again'):
+        raise ValueError(f'that is no first session; --again takes the one that this was after: {first["again"]["record"]}')
     if 'does_not_count' not in first:
-        raise ValueError('that record has no times: of a session whose driver was gone, --again takes the session.json of '
-                         'its work directory')
+        raise ValueError('that record has no times. Only if the process of its driver is gone without an end, --again '
+                         'takes the session.json of its work directory')
+    if 'ended' not in first and any(line.startswith(f'run {first["record"]} ended: ') for line in starts):
+        raise ValueError(f'that session ended later; --again takes {first["record"]}')
     if (first['record'], False) not in sampled_runs(starts):
         raise ValueError('that is no first session with samples; without one the next is a plain run')
     blocks = tuple(block for block, why in closed(first)['does_not_count'].items() if why)
@@ -585,7 +592,7 @@ class Session:
         self.samples, self.looks, self.numbers, self.place = [], [], {}, {}
         self.looked = self.began = self.first = self.running = None
         self.row, self.card_left = 0, False
-        self.record = {'started': stamp(), 'looks': LOOKS[between], 'waits': [], 'pauses': [], 'disturbed': [],
+        self.record = {'started': stamp(), 'pid': os.getpid(), 'looks': LOOKS[between], 'waits': [], 'pauses': [], 'disturbed': [],
                        'complete': [], 'agreement': {}, 'left_tables': {}, 'driver_logging_errors': 0,
                        'largest_of_others': {'card': 0.0, 'cores': 0.0}}
 

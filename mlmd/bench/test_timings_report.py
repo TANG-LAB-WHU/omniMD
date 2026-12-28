@@ -232,7 +232,13 @@ class ReportTests(unittest.TestCase):
         record = {**session(), 'complete': ['A1', 'A2', 'A3', 'A4', 'A5', 'B1', 'B2'], 'left_tables': {}}
         del record['ended'], record['ended_because']
         record['samples'] = [s for s in record['samples'] if s['block'] != 'C']
-        said, error = self.main(record)
+        record['pid'] = 7
+        with unittest.mock.patch.object(turn.quiet, 'processes', lambda: {7: {'name': 'python.exe'}}):
+            said, error = self.main(record)
+        self.assertEqual(said, '')
+        self.assertIn('that session has not ended: its driver runs, process 7', error)
+        with unittest.mock.patch.object(turn.quiet, 'processes', dict):
+            said, error = self.main(record)
         self.assertIsNone(error)
         lines = said.splitlines()
         self.assertTrue(any(line.startswith('**Its driver was gone before the end') for line in lines))
