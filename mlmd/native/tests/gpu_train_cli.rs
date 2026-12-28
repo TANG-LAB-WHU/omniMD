@@ -266,6 +266,10 @@ fn a_given_energy_bias_is_used_and_a_zero_prefactor_turns_a_term_off() {
     assert_eq!(model["atom_energy_bias"], json!([-1.5, 0.25, 3.0]));
     let log = String::from_utf8_lossy(&output.stderr);
     assert!(log.contains("(atom_ener)"), "{log}");
+    assert!(
+        log.contains("atom_ener: the numbers are the energy bias here"),
+        "{log}"
+    );
     assert!(log.contains("the virial term is off"), "{log}");
     // One energy per type, or none.
     let short = edit("short", &|body| {
@@ -985,6 +989,16 @@ fn a_snapshot_continues_only_with_its_own_optimizer_state() {
     assert!(log.contains("belongs to another model file"), "{log}");
     assert!(!directory.join("other.native.json").exists());
     assert!(!directory.join("other.lcurve").exists());
+    // The first run again, with its old snapshots in the way: refused at the
+    // start, and no output is left behind.
+    std::fs::remove_file(directory.join("whole.native.json")).unwrap();
+    std::fs::remove_file(directory.join("whole.lcurve")).unwrap();
+    let output = train(&[&whole]);
+    let log = String::from_utf8_lossy(&output.stderr);
+    assert!(!output.status.success(), "{log}");
+    assert!(log.contains("whole.native.json.step-4 exists"), "{log}");
+    assert!(!directory.join("whole.native.json").exists());
+    assert!(!directory.join("whole.lcurve").exists());
     std::fs::remove_dir_all(directory).unwrap();
 }
 

@@ -160,6 +160,44 @@ struct Training {
     profile_stages: bool,
 }
 
+impl Training {
+    /// Whether the run writes a snapshot after `done` steps: at the multiples
+    /// of `save_freq`, but not at the end, where it writes the output.
+    fn saves_after(&self, done: u64) -> bool {
+        self.save_freq.is_some_and(|f| f > 0 && done % f == 0) && done < self.numb_steps
+    }
+
+    /// The first existing file in the place of a snapshot that a run from
+    /// `first_step` would write.
+    fn old_snapshot(&self, output: &Path, first_step: u64) -> Option<PathBuf> {
+        (first_step + 1..self.numb_steps)
+            .filter(|&done| self.saves_after(done))
+            .flat_map(|done| <[PathBuf; 2]>::from(snapshot_paths(output, done)))
+            .find(|path| path.exists())
+    }
+}
+
+/// The sections of a request without a `seed`, which then is 0.
+fn seeds_left_out(request: &serde_json::Value) -> Vec<String> {
+    let mut sections = vec![("training".to_string(), &request["training"])];
+    let model = &request["model"];
+    // Not the path of a model, whose nets are not drawn.
+    if model.is_object() {
+        let descriptor = &model["descriptor"];
+        match descriptor["list"].as_array() {
+            Some(list) => sections.extend(
+                list.iter()
+                    .enumerate()
+                    .map(|(number, d)| (format!("model.descriptor.list[{number}]"), d)),
+            ),
+            None => sections.push(("model.descriptor".into(), descriptor)),
+        }
+        sections.push(("model.fitting_net".into(), &model["fitting_net"]));
+    }
+    sections.retain(|(_, section)| section["seed"].is_null());
+    sections.into_iter().map(|(name, _)| name).collect()
+}
+
 /// Stage times as milliseconds per step.
 fn stages_per_step(times: &TrainStageTimes, steps: u64) -> serde_json::Value {
     let mut value = serde_json::to_value(times).unwrap_or_default();
@@ -504,6 +542,9 @@ fn energy_shift(
             note(format_args!(
                 "{selection}energy bias per type {given:?} (atom_ener)"
             ));
+            note(format_args!(
+                "atom_ener: the numbers are the energy bias here; DeePMD-kit's PyTorch backend never uses them as the bias, but subtracts the fitting net's output at zero input for this key, which is another model"
+            ));
             Ok(given.clone())
         }
         None => {
@@ -542,8 +583,8 @@ fn fresh_dpa1(
     }
     let normalization = dpa1_env_mat_stat(&frames, type_map, d.rcut, d.rcut_smth, sel)?;
     let selection = format!("sel {sel}; ");
-    let given = spec.fitting_net.atom_ener.as_ref();
-    let bias = energy_shift(given, type_map, &frames, &energies, &selection)?;
+    // atom_ener was refused when the section was read.
+    let bias = energy_shift(None, type_map, &frames, &energies, &selection)?;
     Ok(initialize_dpa1(spec, sel, normalization, bias)?)
 }
 
@@ -729,7 +770,7 @@ fn train<P: Scalar>(
         trainer.adam_step(lr)?;
         last = batch;
         let done = step + 1;
-        if training.save_freq.is_some_and(|f| done % f == 0) && done < training.numb_steps {
+        if training.saves_after(done) {
             let (model_path, adam_path) = snapshot_paths(&request.output, done);
             // The model first, then the state that names it: a run stopped
             // in between leaves no state without its model.
@@ -864,11 +905,29 @@ fn starting_point(
 
 /// One request, from its file to its trained model, on `device`.
 fn train_request(path: &str, device: Device) -> Result<(), Box<dyn std::error::Error>> {
-    let request: Request = serde_json::from_str(&std::fs::read_to_string(path)?)?;
+    let text = std::fs::read_to_string(path)?;
+    let request: Request = serde_json::from_str(&text)?;
     if request.output.exists() {
         return Err(format!("output {} already exists", request.output.display()).into());
     }
     let (start, saved) = starting_point(&request)?;
+    // An old snapshot in the way would end the run where it writes its own.
+    let first_step = saved.as_ref().map_or(0, |state| state.step);
+    if let Some(old) = request.training.old_snapshot(&request.output, first_step) {
+        return Err(format!(
+            "snapshot {} exists, and this run would write it: move it away or choose another output",
+            old.display()
+        )
+        .into());
+    }
+    let sections: serde_json::Value = serde_json::from_str(&text)?;
+    let unseeded = seeds_left_out(&sections);
+    if !unseeded.is_empty() {
+        note(format_args!(
+            "no seed in {}: 0 is used, so requests that are otherwise the same train the same model, unlike in DeePMD-kit; give every member of an ensemble its own seeds",
+            unseeded.join(", ")
+        ));
+    }
     let data = Dataset::load(&request.dataset)?;
     let declared = match &start {
         Start::Model(model) => model.type_map().to_vec(),
@@ -964,9 +1023,10 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::{
-        fresh, hex, neighbor_stat_any_type, read_optimizer_state, sha256, snapshot_paths,
-        starting_point, write_optimizer_state, Dataset, Dpa1Model, Frame, LearningRate, Loss,
-        NativeModel, OptimizerState, Request, Rng, Schedule, Start,
+        energy_bias, energy_shift, fresh, hex, neighbor_stat_any_type, read_optimizer_state,
+        seeds_left_out, sha256, snapshot_paths, starting_point, with_energies,
+        write_optimizer_state, Dataset, Dpa1Model, LearningRate, Loss, NativeModel, OptimizerState,
+        Request, Rng, Schedule, Start, Training,
     };
     use std::path::{Path, PathBuf};
 
@@ -1217,12 +1277,12 @@ mod tests {
         assert_eq!(*model, NativeModel::Dpa1(expected));
 
         // A section: sel from the neighbors of all types together, and the
-        // energies given or fitted.
+        // bias fitted to the energies.
         let data = Dataset::load(fixtures.join("stats-dataset.jsonl")).unwrap();
         let section = serde_json::json!({
             "type_map": ["O", "H", "C"],
             "descriptor": {"type": "dpa1", "attn_layer": 0, "rcut": 4.0, "neuron": [4, 8]},
-            "fitting_net": {"neuron": [8, 8], "atom_ener": [-3.0, -2.0, -1.0]}
+            "fitting_net": {"neuron": [8, 8]}
         });
         let training = serde_json::json!({"numb_steps": 5000});
         let from_section = request(section, training);
@@ -1232,10 +1292,82 @@ mod tests {
         let NativeModel::Dpa1(model) = fresh(section, &data).unwrap() else {
             panic!("a dpa1 section gives a dpa1 model");
         };
-        let frames: Vec<&Frame> = data.frames.iter().map(|f| &f.frame).collect();
-        let stat = neighbor_stat_any_type(&frames, &data.header.type_map, 4.0).unwrap();
+        let (frames, energies) = with_energies(&data).unwrap();
+        let types = &data.header.type_map;
+        let stat = neighbor_stat_any_type(&frames, types, 4.0).unwrap();
         assert_eq!(model.descriptor.sel, stat.auto_sel(1.1));
-        assert_eq!(model.atom_energy_bias, [-3.0, -2.0, -1.0]);
+        let fitted = energy_bias(&frames, &energies, types).unwrap();
+        assert_eq!(model.atom_energy_bias, fitted.bias);
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    /// `atom_ener`, for the descriptors that still take it.
+    #[test]
+    fn given_energies_are_the_bias() {
+        let types = ["O", "H"].map(String::from);
+        let shift = |given: &Vec<f64>| energy_shift(Some(given), &types, &[], &[], "");
+        assert_eq!(shift(&vec![-3.0, -2.0]).unwrap(), [-3.0, -2.0]);
+        assert!(shift(&vec![-3.0]).is_err());
+    }
+
+    #[test]
+    fn sections_without_a_seed_are_named() {
+        let left_out = |model: serde_json::Value, training: serde_json::Value| {
+            seeds_left_out(&serde_json::json!({"model": model, "training": training}))
+        };
+        let (none, seeded) = (serde_json::json!({}), serde_json::json!({"seed": 0}));
+        let null = serde_json::json!({"seed": null});
+        let model = |descriptor: &serde_json::Value, fitting: &serde_json::Value| {
+            serde_json::json!({"descriptor": descriptor, "fitting_net": fitting})
+        };
+        let all = model(&seeded, &seeded);
+        assert!(left_out(all, seeded.clone()).is_empty());
+        assert_eq!(
+            left_out(model(&null, &none), none.clone()),
+            ["training", "model.descriptor", "model.fitting_net"]
+        );
+        // In a hybrid every descriptor has its own seed.
+        let hybrid = serde_json::json!({"type": "hybrid", "list": [seeded, none]});
+        assert_eq!(
+            left_out(model(&hybrid, &seeded), seeded.clone()),
+            ["model.descriptor.list[1]"]
+        );
+        // The nets of a model file are not drawn.
+        let file = serde_json::json!("model.json");
+        assert_eq!(left_out(file.clone(), none.clone()), ["training"]);
+        assert!(left_out(file, seeded.clone()).is_empty());
+    }
+
+    #[test]
+    fn an_old_snapshot_is_found_only_where_the_run_would_write() {
+        let directory = new_directory("old-snapshot");
+        let output = directory.join("out.json");
+        let training = |save_freq: Option<u64>| -> Training {
+            let keys = serde_json::json!({"numb_steps": 12, "save_freq": save_freq});
+            serde_json::from_value(keys).unwrap()
+        };
+        let every = training(Some(4));
+        let saved: Vec<u64> = (1..=16).filter(|&done| every.saves_after(done)).collect();
+        assert_eq!(saved, [4, 8]);
+        // Other steps, the end of the run and what is past it.
+        for step in [3, 12, 16] {
+            std::fs::write(snapshot_paths(&output, step).0, "").unwrap();
+        }
+        assert_eq!(every.old_snapshot(&output, 0), None);
+        // A state without its model is in the way too.
+        let (_, adam) = snapshot_paths(&output, 4);
+        std::fs::write(&adam, "").unwrap();
+        assert_eq!(every.old_snapshot(&output, 0), Some(adam));
+        // A run that goes on from step 4 writes only the next one.
+        assert_eq!(every.old_snapshot(&output, 4), None);
+        let (model, _) = snapshot_paths(&output, 8);
+        std::fs::write(&model, "").unwrap();
+        assert_eq!(every.old_snapshot(&output, 4), Some(model));
+        assert_eq!(every.old_snapshot(&output, 8), None);
+        // Without snapshots nothing is in the way; 0 is refused later.
+        for save_freq in [None, Some(0)] {
+            assert_eq!(training(save_freq).old_snapshot(&output, 0), None);
+        }
         std::fs::remove_dir_all(directory).unwrap();
     }
 

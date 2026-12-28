@@ -111,8 +111,11 @@ pub struct FittingSpec {
     #[serde(default)]
     pub seed: u64,
     /// The energy bias of every type, in the order of the type map, to use
-    /// instead of the one fitted to the training energies (DeePMD's
-    /// `atom_ener`, here for all types or none).
+    /// instead of the one fitted to the training energies; for all types or
+    /// none. Only the name is DeePMD-kit's: for this key its PyTorch backend
+    /// subtracts the net's output at zero input from the energy of an atom,
+    /// and it never uses the numbers as the bias. So a section with a dpa1
+    /// descriptor that has it is refused.
     #[serde(default)]
     pub atom_ener: Option<Vec<f64>>,
 }
@@ -485,7 +488,15 @@ impl<'de> Deserialize<'de> for ModelSection {
         deserializer: D,
     ) -> std::result::Result<Self, D::Error> {
         let value = serde_json::Value::deserialize(deserializer)?;
-        match value.get("descriptor").is_some_and(names_dpa1) {
+        let dpa1 = value.get("descriptor").is_some_and(names_dpa1);
+        let energies = value.pointer("/fitting_net/atom_ener");
+        // Null and an empty list ask for nothing.
+        if dpa1 && energies.is_some_and(|e| !e.is_null() && *e != serde_json::json!([])) {
+            return Err(serde::de::Error::custom(
+                "fitting_net: atom_ener is not built for dpa1: DeePMD-kit's PyTorch backend subtracts the net's output at zero input for it and never uses the numbers as the energy bias; without it the bias is fitted to the training energies",
+            ));
+        }
+        match dpa1 {
             true => serde_json::from_value(value).map(Self::Dpa1),
             false => serde_json::from_value(value).map(Self::PerType),
         }

@@ -160,6 +160,25 @@ fn what_is_not_built_is_refused_by_its_name() {
         assert!(message.starts_with("descriptor: "), "{key}: {message}");
         assert!(message.contains(key), "{key}: {message}");
     }
+    // Of the fitting net: the key means something else in DeePMD-kit.
+    for (energies, built) in [
+        (json!([-3.0, -2.0, -1.0]), false),
+        (json!([null, -2.0, null]), false),
+        (json!([]), true),
+        (json!(null), true),
+    ] {
+        let mut given = section(json!({}));
+        given["fitting_net"]["atom_ener"] = energies.clone();
+        if built {
+            read(given);
+            continue;
+        }
+        let message = error(given);
+        assert!(
+            message.starts_with("fitting_net: atom_ener is not built for dpa1"),
+            "{energies}: {message}"
+        );
+    }
 }
 
 #[test]

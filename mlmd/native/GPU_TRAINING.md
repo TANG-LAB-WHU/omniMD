@@ -87,9 +87,17 @@ omnimd-native-gpu-train REQUEST.json [REQUEST.json ...]
   Geometry, forces, virial and the loss are float64 either way, and so are
   the parameters the optimizer updates: float32 networks compute with their
   rounded copy (see Optimizer below).
-- `model.fitting_net.atom_ener` (optional, a DeePMD key) gives the energy
-  bias of every type, in the order of `type_map`, instead of the fit to the
-  training energies.
+- `model.fitting_net.atom_ener` (optional) gives the energy bias of every
+  type, in the order of `type_map`, instead of the fit to the training
+  energies. DeePMD-kit has a key of this name with another meaning: its
+  PyTorch backend subtracts the fitting net's output at zero input from the
+  energy of an atom and never uses the numbers as the bias. The trainer
+  prints a note where it takes the key, and refuses it for dpa1.
+- `seed` of a descriptor, of `fitting_net` and of `training` is 0 when left
+  out, and the trainer prints a note that names the sections without one.
+  DeePMD-kit then draws other nets in every run; here requests that are
+  otherwise the same train the same model. Give every member of an ensemble
+  seeds of its own.
 - `training.validation_data` (optional), `{"dataset": "/absolute/val.jsonl",
   "numb_btch": 1}`: frames that are never trained on. Whenever a line of the
   learning curve is written, `numb_btch` of them are scored with the current
@@ -103,6 +111,8 @@ omnimd-native-gpu-train REQUEST.json [REQUEST.json ...]
   synchronized after each stage, so the run is slower and the stages add up to
   more than a normal step; use it to see where the time goes, not for a run.
 - `output`, `disp_file` and snapshot files must not exist; nothing is overwritten.
+  With `save_freq` a request is refused at the start, before the output is
+  reserved, if a file has the name of a snapshot this run would write.
 
 Several requests on one command line train at the same time, each on a stream
 of its own on the same device: for example the members of an ensemble, which
@@ -354,8 +364,9 @@ dpa1 model has been trained:
 - The `model` section: `{"type": "dpa1", "attn_layer": 0, "sel": "auto",
   "rcut": 6.0, "rcut_smth": 0.5, "neuron": [25, 50, 100], "axis_neuron": 16,
   "tebd_dim": 8, "seed": 11}`, also with the type `se_atten`. Keys, other
-  names and defaults are those of DeePMD-kit 3.1.3. `attn_layer` must be
-  written as 0, because left out it means 2 there.
+  names and defaults are those of DeePMD-kit 3.1.3, except that a `seed` left
+  out is 0 (see [Request](#request)). `attn_layer` must be written as 0,
+  because left out it means 2 there.
 - `sel` is one number, the slots for neighbors of any type. `"auto"` takes the
   most neighbors *of all types together* around an atom, times the factor; the
   sum of the largest counts per type can be more. A list is refused:
@@ -364,18 +375,20 @@ dpa1 model has been trained:
   (or `stripped_type_embedding` true), `set_davg_zero` false,
   `use_econf_tebd` true, `exclude_types`, `env_protection` other than 0,
   `trainable` false, an activation other than `tanh`, a `precision` other than
-  float64, and dpa1 in the list of a hybrid. The options of the attention
-  layers (`attn`, `attn_dotr`, `normalize`, `temperature`, `scaling_factor`,
-  `smooth_type_embedding`, `trainable_ln`, `ln_eps`) are ignored: without
-  such layers nothing reads them in DeePMD-kit either.
+  float64, `atom_ener` of the fitting net unless null or an empty list
+  (DeePMD-kit does not use its numbers as the energy bias, see
+  [Request](#request)), and dpa1 in the list of a hybrid. The options of the
+  attention layers (`attn`, `attn_dotr`, `normalize`, `temperature`,
+  `scaling_factor`, `smooth_type_embedding`, `trainable_ln`, `ln_eps`) are
+  ignored: without such layers nothing reads them in DeePMD-kit either.
 - Fresh parameters: one embedding net, one fitting net and the type embedding,
   by the distributions above. The type embedding is linear without a timestep,
   and adds its input when `tebd_dim` is the number of types or twice that. Its
   bias is zero and is not trained unless `use_tebd_bias` is set.
 - Statistics: `davg` is zero, and `dstd` is that of
   [`stats::dpa1_env_mat_stat`](README.md#dpa-1-without-attention-layers), which
-  has not been compared with DeePMD-kit's own numbers. The energy bias is that
-  of the other models.
+  has not been compared with DeePMD-kit's own numbers. The energy bias is
+  always the fit to the training energies.
 - The file. Continuing reads the shared nets, not the folded ones the
   evaluators use, and snapshots and output have the format
   `omnimd-native-dpa1`.
