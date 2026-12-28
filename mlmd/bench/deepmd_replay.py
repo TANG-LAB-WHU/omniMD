@@ -2,6 +2,7 @@
 
     python bench/deepmd_replay.py DEEPMD_RUN_DIR DATASET.jsonl INITIAL.native.json <target>/release OUT_DIR
                                   [--record FILE] [--precision float64] [--seed 5] [--part STEPS] [--test TEST.jsonl]
+                                  [--share-card] [--change-start R --change-seed N] [--wrong-order N]
 
 The two trainers draw their own random numbers, so the models they train
 from one request differ like two seeds of one trainer do. This takes the
@@ -25,7 +26,8 @@ large learning rate amplifies the last digits).
   from that and from `disp_freq` too: the validation frames come from the same
   random numbers. The `input.json` beside FILE must agree in all of these.
   The two trainers must have the same errors at the first step, or the replay
-  stops; that alone does not show that the later steps are the right ones.
+  stops after its first part; that alone does not show that the later steps are
+  the right ones.
 - A step of several frames is replayed as the batch it was. DeePMD-kit takes
   a batch from one system, so omniMD's own batches, which mix the systems, are
   not what a replay tests. The last batch of a system may have fewer frames;
@@ -44,13 +46,27 @@ large learning rate amplifies the last digits).
   even when all else is the same. A run can amplify that, and mere rounding
   too, to percents of the final errors. So before a difference at the end is
   read as a defect, replay the run from initial models whose numbers are changed by a
-  relative 1e-14 and by 1e-12, and see where those end.
+  relative 1e-14 and by 1e-12, and see where those end: `--change-start 1e-14
+  --change-seed N` multiplies every trained number by 1 + 1e-14 or 1 - 1e-14,
+  the sign drawn from N, and keeps that model as `start.native.json`.
+- `--wrong-order N` is the control: the first step stays, the others come in
+  an order drawn from N. A replay whose end is as near to DeePMD-kit's in that
+  order says nothing about the training step. Of the displayed steps its report
+  has only the first: at the others the two programs had different frames.
 - The new `OUT_DIR` receives the requests and learning curves of the
   replay, omniMD's model, and `replay.json`: how far DeePMD-kit moved the
   parameters of every part of the model, how far omniMD's are from
   DeePMD-kit's afterwards, the errors of the steps DeePMD-kit displayed in
   both, and with `--test` the errors of both models on those frames
-  (`omnimd-native-gpu-test`).
+  (`omnimd-native-gpu-test`) and their ratios. The virial is among the errors
+  of a step when the loss has it and the batch a label, and among those of
+  the test when a frame of it has a label. The file of `--test` must have the
+  type map of the model, which is checked before anything runs. `replay.json` is
+  written before the test and again with it, so a test that fails leaves the rest.
+- Every trained part of a model is compared: the embedding and fitting nets,
+  and of a dpa1 model the type embedding, with its bias when
+  `use_tebd_bias` makes that a parameter. A model with a descriptor or with
+  numbers the script does not know is refused before anything runs.
 
 `omnimd-native-gpu-train` visits its frames in shuffled epochs and loads at
 most 10,000 of them. So the replay goes in parts of `--part` steps. The
@@ -73,6 +89,7 @@ steps of one frame or 1,250 of four).
 import argparse
 import json
 import math
+import random
 import re
 import subprocess
 import sys
@@ -118,24 +135,97 @@ def flat(value):
     return np.array(out)
 
 
+# Keys of a native model and of its descriptors whose numbers no training changes.
+FIXED = {'version', 'atom_energy_bias', 'rcut', 'rcut_smth', 'sel', 'axis_neuron', 'normalization', 'attn_layer'}
+
+
+def trained(section, keys, where):
+    """The entries `keys` of a model or a descriptor. Other numbers must be of the fixed ones: a part
+    this script does not know would be left out of the comparison without a word."""
+    unknown = [key for key, value in section.items() if key not in keys and key not in FIXED and flat(value).size]
+    if unknown:
+        raise SystemExit(f'{where} has numbers this script does not know and would not compare: {", ".join(unknown)}')
+    return [section[key] for key in keys]
+
+
 def nets(part):
     """The embedding nets a descriptor trains. se_e3 has the net of a pair of neighbor types at
     both places of its table: once each. (DeePMD-kit holds a net for either order and uses one;
     the conversion writes the one it uses to both places, so none here stands still unused.)"""
-    table = part['embedding']
+    if part['kind'] not in ('se_e2_a', 'se_e2_r', 'se_e3'):
+        raise SystemExit(f"a descriptor of the kind {part['kind']!r} here: this script does not know what it trains")
+    table, = trained(part, ('embedding',), f"the {part['kind']} descriptor")
     if part['kind'] == 'se_e3':
         return [row[t:] for t, row in enumerate(table)]
     return table
 
 
+def type_embedding(descriptor, net):
+    """What a dpa1 descriptor trains of its type embedding: without `use_tebd_bias` the bias is no
+    parameter, and zero in the file."""
+    if descriptor['use_tebd_bias']:
+        return net
+    if any(flat(layer['bias']).any() for layer in net['layers']):
+        raise SystemExit('the type embedding has a bias, but use_tebd_bias is false')
+    return [{**layer, 'bias': None} for layer in net['layers']]
+
+
 def parts(model):
     """The trained numbers of a native model by what they belong to."""
-    descriptor = model['descriptor']
-    listed = descriptor['list'] if descriptor['kind'] == 'hybrid' else [descriptor]
-    found = {f"embedding nets of descriptor {number} ({part['kind']})": flat(nets(part))
-             for number, part in enumerate(listed)}
-    found['fitting nets'] = flat(model['fitting'])
+    descriptor, fitting = trained(model, ('descriptor', 'fitting'), 'the model')
+    if descriptor['kind'] == 'dpa1':
+        if descriptor['attn_layer'] != 0:
+            raise SystemExit(f"attn_layer {descriptor['attn_layer']!r}: this script does not know attention layers")
+        types, embedding = trained(descriptor, ('type_embedding', 'embedding'), 'the dpa1 descriptor')
+        found = {'type embedding': flat(type_embedding(descriptor, types)),
+                 'embedding nets of descriptor 0 (dpa1)': flat(embedding)}
+    else:
+        listed = trained(descriptor, ('list',), 'the hybrid')[0] if descriptor['kind'] == 'hybrid' else [descriptor]
+        found = {f"embedding nets of descriptor {number} ({part['kind']})": flat(nets(part))
+                 for number, part in enumerate(listed)}
+    found['fitting nets'] = flat(fitting)
     return found
+
+
+def same_parts(one, other, which):
+    """Stops unless the two have the same parts with as many numbers."""
+    sizes = [{name: values.size for name, values in found.items()} for found in (one, other)]
+    if sizes[0] != sizes[1]:
+        raise SystemExit(f'{which} do not have the same parts: {sizes[0]} against {sizes[1]}')
+
+
+def untrained(model):
+    """The numbers of a native model that no training changes, its own and those of its descriptors."""
+    descriptor = model['descriptor']
+    sections = (model, descriptor, *(descriptor.get('list') or []))
+    return flat([[section.get(key) for key in sorted(FIXED)] for section in sections])
+
+
+def changed(model, amount, seed):
+    """`model` with every trained number times 1 + amount or 1 - amount, the sign drawn from `seed`.
+    Equal nets stay equal: a table has the one net of a neighbor type (`type_one_side`) or of a pair of
+    types (se_e3) at several places, and the trainer refuses one whose copies differ. A zero stays zero,
+    so the bias of a type embedding that trains none does too."""
+    parts(model)  # refuses what it does not know
+    signs, seen = random.Random(seed), {}
+
+    def change(value):
+        if isinstance(value, dict):
+            key = json.dumps(value)
+            if key not in seen:
+                seen[key] = {name: change(item) for name, item in value.items()}
+            return seen[key]
+        if isinstance(value, list):
+            return [change(item) for item in value]
+        if type(value) in (int, float):
+            return value * (1.0 + (amount if signs.random() < 0.5 else -amount))
+        return value
+
+    def descriptor(section):
+        if section['kind'] == 'hybrid':
+            return {**section, 'list': [descriptor(part) for part in section['list']]}
+        return {**section, **{key: change(section[key]) for key in ('type_embedding', 'embedding') if key in section}}
+    return {**model, 'descriptor': descriptor(model['descriptor']), 'fitting': change(model['fitting'])}
 
 
 def order_settings(config):
@@ -184,6 +274,30 @@ def placed(batches, first, seed):
     return names
 
 
+def disordered(steps, seed):
+    """The steps with the first one in its place and the others in an order drawn from `seed`."""
+    others = [steps[1 + k] for k in first_epoch(len(steps) - 1, seed)]
+    if others == steps[1:]:
+        raise SystemExit(f'--wrong-order {seed}: the steps are the same in that order')
+    return steps[:1] + others
+
+
+def displayed(log, virial):
+    """The errors in DeePMD-kit's log of the steps it displayed: the step (its batch N is step N - 1 here), the
+    energy per atom, the force and, when the loss has a virial term, the virial per atom. That one is `nan` for a
+    batch without a label, and None here."""
+    rows = []
+    for match in re.finditer(r'Batch\s+(\d+): trn: .*?rmse_e = ([0-9.eE+-]+), rmse_f = ([0-9.eE+-]+)'
+                             r'(?:, rmse_v =\s+(nan|[0-9.eE+-]+))?', log):
+        batch, energy, force, stress = match.groups()
+        if virial and stress is None:
+            raise SystemExit(f"the loss has a virial term, but DeePMD-kit's log has no rmse_v for batch {batch}")
+        rows.append((int(batch) - 1, float(energy), float(force), None if stress in (None, 'nan') else float(stress)))
+    if not rows or rows[0][0] != 0:
+        raise SystemExit("DeePMD-kit's log has no line for its first batch")
+    return rows
+
+
 def schedule(lr, steps):
     """The learning rate of every step of a run of `steps`, as the trainer has it (its `Schedule`),
     and the decay period in use: one no shorter than the run is replaced."""
@@ -228,10 +342,19 @@ def main():
     parser.add_argument('--part', type=int, help='steps per part; its frames are at most 10000 (default: 5000 steps, or as many as that allows)')
     parser.add_argument('--test', type=Path)
     parser.add_argument('--share-card', action='store_true', help='never stop a trainer by force')
+    parser.add_argument('--change-start', type=float, metavar='R',
+                        help='start from the initial model with every trained number changed by this relative amount')
+    parser.add_argument('--change-seed', type=int, metavar='N', help='the seed of the signs of these changes')
+    parser.add_argument('--wrong-order', type=int, metavar='N',
+                        help='control: the steps after the first in an order drawn from this seed')
     args = parser.parse_args()
+    if (args.change_start is None) != (args.change_seed is None):
+        raise SystemExit('--change-start and --change-seed go together')
+    if args.change_start is not None and not 1e-15 <= args.change_start < 1:
+        raise SystemExit(f'--change-start {args.change_start}: from 1e-15 (less is lost in rounding) to below 1')
     # The order the trainer's unit test pins (`frame_order_is_a_reproducible_permutation`).
     assert first_epoch(12, 5) == [7, 1, 8, 10, 6, 9, 0, 5, 11, 3, 4, 2]
-    header, frames = None, {}
+    header, frames, with_virial = None, {}, set()
     with args.dataset.open(encoding='utf-8') as handle:
         for line in handle:
             record = json.loads(line)
@@ -239,6 +362,8 @@ def main():
                 header = record
             elif record['kind'] == 'frame':
                 frames[record['data']['id']] = line
+                if record['data']['labels'].get('virial') is not None:
+                    with_virial.add(record['data']['id'])
     # DeePMD-kit numbers the systems in the order deepmd_train.py gave them, sorted by path, and the
     # frames of a system as dataset_to_deepmd.py wrote them: in the order of the dataset.
     systems = sorted({name.split('/')[0] for name in frames})
@@ -270,6 +395,32 @@ def main():
     if len(steps) < total:
         raise SystemExit(f'{len(steps)} recorded steps for a run of {total}')
     steps = steps[:total]
+    if args.wrong_order is not None:
+        steps = disordered(steps, args.wrong_order)
+
+    # As in DeePMD-kit, a term of the loss needs both of its prefactors.
+    virial = all(config['loss'].get(key, 0) != 0 for key in ('start_pref_v', 'limit_pref_v'))
+    partly = [system for system, names in zip(systems, of_system) if 0 < len(with_virial.intersection(names)) < len(names)]
+    if virial and partly:
+        raise SystemExit(f'only some frames of {", ".join(partly)} have a virial: dataset_to_deepmd.py then writes none '
+                         'for the system, and omniMD would train on those there are')
+    logged = displayed((args.run / 'train.log').read_text(encoding='utf-8', errors='replace'), virial)
+    # Both models are read before anything runs: a part this script does not know shows here.
+    initial = json.loads(args.initial.read_text(encoding='utf-8'))
+    final = json.loads((args.run / 'model.native.json').read_text(encoding='utf-8'))
+    start, theirs = parts(initial), parts(final)
+    same_parts(start, theirs, "DeePMD-kit's initial and trained models")
+    fixed = untrained(initial), untrained(final)
+    if fixed[0].size != fixed[1].size or not np.allclose(*fixed, rtol=1e-12, atol=0.0):
+        raise SystemExit("DeePMD-kit's initial and trained models differ in numbers no training changes (normalization, energy "
+                         'bias, cutoffs or sel): not of one request, or only one of them with --stat-all-frames')
+    if args.test:
+        if not args.test.is_file():
+            raise SystemExit(f'--test: there is no file {args.test}')
+        with args.test.open(encoding='utf-8') as handle:
+            types = json.loads(handle.readline())['header']['type_map']
+        if types != final['type_map']:
+            raise SystemExit(f"--test: the file has the type map {types}, the model {final['type_map']}")
 
     rate = config['learning_rate']
     # Before anything runs: the parts' learning rates, or the reason why there are none.
@@ -284,6 +435,9 @@ def main():
                'learning_rate': {key: rate[key] for key in ('start_lr', 'stop_lr', 'decay_steps')},
                'loss': {key: value for key, value in config['loss'].items() if key != 'type'}}
     ours, model, state = {}, args.initial.resolve(), None
+    if args.change_start is not None:
+        model = out / 'start.native.json'
+        model.write_text(json.dumps(changed(initial, args.change_start, args.change_seed)), encoding='utf-8')
     for number, first in enumerate(range(0, total, args.part)):
         last = min(first + args.part, total)
         names = placed(steps[first:last], first, args.seed)
@@ -334,60 +488,75 @@ def main():
             fields = line.split()
             # (A stopped part has gone on for some steps past its end: those are not of the replay.)
             if fields and fields[0].isdigit() and int(fields[0]) < last:
-                ours[int(fields[0])] = (float(fields[1]), float(fields[2]))
+                ours[int(fields[0])] = tuple(float(field) for field in fields[1:4])  # energy, force, virial
+        if first == 0:
+            for known, mine in zip(logged[0][1:], ours[0]):
+                # DeePMD-kit prints three digits.
+                if known is not None and abs(mine - known) > 6e-3 * abs(known):
+                    raise SystemExit(f'the first step differs ({mine} against {known}): not the same initial model or frame')
         model = snapshot
         print(f'steps {first} to {last} of {total}', flush=True)
 
-    # DeePMD-kit's log has the errors of the steps it displayed (its batch N is step N - 1 here).
-    shown = []
-    log = (args.run / 'train.log').read_text(encoding='utf-8', errors='replace')
-    for match in re.finditer(r'Batch\s+(\d+): trn: .*?rmse_e = ([0-9.eE+-]+), rmse_f = ([0-9.eE+-]+)', log):
-        step = int(match.group(1)) - 1
-        if step in ours:
-            shown.append({'step': step, 'deepmd_rmse_e_per_atom': float(match.group(2)),
-                          'deepmd_rmse_f': float(match.group(3)), 'omnimd_rmse_e_per_atom': ours[step][0],
-                          'omnimd_rmse_f': ours[step][1]})
-    if not shown or shown[0]['step'] != 0:
-        raise SystemExit("DeePMD-kit's log has no line for its first batch")
-    first = shown[0]
-    for theirs, mine in ((first['deepmd_rmse_e_per_atom'], first['omnimd_rmse_e_per_atom']),
-                         (first['deepmd_rmse_f'], first['omnimd_rmse_f'])):
-        # DeePMD-kit prints three digits.
-        if abs(mine - theirs) > 6e-3 * abs(theirs):
-            raise SystemExit(f'the first step differs ({mine} against {theirs}): not the same initial model or frame')
+    # The displayed steps, with the virial where DeePMD-kit's log has its error. In a wrong order only the
+    # first step has the same frames in both.
+    kinds, shown = ('rmse_e_per_atom', 'rmse_f', 'rmse_v_per_atom'), []
+    for step, *errors in logged:
+        if step in ours and (step == 0 or args.wrong_order is None):
+            row = {'step': step}
+            for program, values in (('deepmd', errors), ('omnimd', ours[step])):
+                row.update({f'{program}_{kind}': value for kind, value, known in zip(kinds, values, errors)
+                            if known is not None})
+            shown.append(row)
 
-    deepmd = json.loads((args.run / 'model.native.json').read_text(encoding='utf-8'))
-    omnimd = json.loads((out / 'model.native.json').read_text(encoding='utf-8'))
-    initial = json.loads(args.initial.read_text(encoding='utf-8'))
+    omnimd = parts(json.loads((out / 'model.native.json').read_text(encoding='utf-8')))
+    same_parts(theirs, omnimd, "DeePMD-kit's and omniMD's trained models")
     report = {'deepmd_run': args.run.as_posix(), 'record': record_file.as_posix(), 'steps': total,
               'batch_size': batch, 'steps_per_part': args.part, 'trainers_stopped_by_force': not args.share_card,
               'precision': args.precision, 'learning_rate': request['learning_rate'],
-              'loss': request['loss'], 'displayed_steps': shown, 'parameters': {}}
-    start = parts(initial)
-    for (name, theirs), mine in zip(parts(deepmd).items(), parts(omnimd).values()):
-        moved, apart = np.abs(theirs - start[name]), np.abs(theirs - mine)
-        report['parameters'][name] = {'numbers': int(theirs.size), 'mean_change_by_deepmd': float(moved.mean()),
+              'loss': request['loss'], 'start_changed_by': args.change_start, 'start_change_seed': args.change_seed,
+              'wrong_order_seed': args.wrong_order, 'displayed_steps': shown, 'parameters': {}}
+    for name, numbers_there in theirs.items():
+        moved, apart = np.abs(numbers_there - start[name]), np.abs(numbers_there - omnimd[name])
+        report['parameters'][name] = {'numbers': int(numbers_there.size), 'mean_change_by_deepmd': float(moved.mean()),
                                       'mean_difference': float(apart.mean()), 'largest_difference': float(apart.max())}
-        print(f'{name}: DeePMD-kit moved {theirs.size} numbers by {moved.mean():.3e} on average; omniMD is '
+        print(f'{name}: DeePMD-kit moved {numbers_there.size} numbers by {moved.mean():.3e} on average; omniMD is '
               f'{apart.mean():.3e} away on average, {apart.max():.3e} at most')
-    print('errors of the displayed steps (energy per atom, force), DeePMD-kit and omniMD: '
-          + '; '.join(f"step {row['step']}: ({row['deepmd_rmse_e_per_atom']:.3g}, {row['deepmd_rmse_f']:.3g}) "
-                      f"({row['omnimd_rmse_e_per_atom']:.3g}, {row['omnimd_rmse_f']:.3g})"
+
+    def in_brackets(row, program):
+        return '(' + ', '.join(f"{row[f'{program}_{kind}']:.3g}" for kind in kinds if f'{program}_{kind}' in row) + ')'
+    print('errors of the displayed steps (energy per atom, force, and virial per atom where logged), DeePMD-kit and omniMD: '
+          + '; '.join(f"step {row['step']}: {in_brackets(row, 'deepmd')} {in_brackets(row, 'omnimd')}"
                       for row in (shown if len(shown) <= 6 else shown[:3] + shown[-3:])))
+
+    def write_report():
+        with (out / 'replay.json').open('w', encoding='utf-8', newline='\n') as handle:
+            json.dump(report, handle, indent=1)
+            handle.write('\n')
+    write_report()
     if args.test:
         tester = args.release / 'omnimd-native-gpu-test'
         if not tester.exists():
             tester = tester.with_suffix('.exe')
         report['test'] = {'dataset': args.test.as_posix()}
         for name, path in (('deepmd', args.run / 'model.native.json'), ('omnimd', out / 'model.native.json')):
-            scored = json.loads(subprocess.run([str(tester), str(path), str(args.test)], capture_output=True, text=True,
-                                               check=True).stdout)
-            report['test'][name] = {key: scored['all'][key] for key in ('force_rmse', 'energy_rmse_per_atom', 'frames')}
-            print(f"{name}: test force RMSE {scored['all']['force_rmse']:.6f} eV/A, "
-                  f"energy RMSE {scored['all']['energy_rmse_per_atom'] * 1e3:.4f} meV/atom")
-    with (out / 'replay.json').open('x', encoding='utf-8', newline='\n') as handle:
-        json.dump(report, handle, indent=1)
-        handle.write('\n')
+            tested = subprocess.run([str(tester), str(path), str(args.test)], capture_output=True, encoding='utf-8',
+                                    errors='replace')
+            if tested.returncode != 0:
+                raise SystemExit(f'the test of {path} failed with code {tested.returncode} (replay.json has the rest): '
+                                 + tested.stderr[-1500:])
+            scored = json.loads(tested.stdout)
+            scores = report['test'][name] = {key: scored['all'][key] for key in (
+                'force_rmse', 'energy_rmse_per_atom', 'virial_rmse_per_atom', 'frames', 'virial_frames')}
+            # The virial error is null when no frame has a label.
+            print(f"{name}: test force RMSE {scores['force_rmse']:.6f} eV/A, "
+                  f"energy RMSE {scores['energy_rmse_per_atom'] * 1e3:.4f} meV/atom"
+                  + (f", virial RMSE {scores['virial_rmse_per_atom'] * 1e3:.4f} meV/atom "
+                     f"({scores['virial_frames']} frames)" if scores['virial_frames'] else ''))
+        ratios = report['test']['omnimd_over_deepmd'] = {
+            key: report['test']['omnimd'][key] / report['test']['deepmd'][key] if report['test']['deepmd'][key] else None
+            for key in ('force_rmse', 'energy_rmse_per_atom', 'virial_rmse_per_atom')}
+        print('omniMD over DeePMD-kit: ' + ', '.join(f'{key} {ratio:.6f}' for key, ratio in ratios.items() if ratio is not None))
+        write_report()
 
 
 if __name__ == '__main__':

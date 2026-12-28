@@ -1,4 +1,4 @@
-"""provenance.py [--repo DIR] [--toolchain DIR] [--exe LABEL=FILE ...]: what a run was made with, as JSON.
+"""provenance.py [--repo DIR] [--toolchain DIR] [--no-limit] [--exe LABEL=FILE ...]: what a run was made with, as JSON.
 
 The commit and whether the checkout has changes, the device and its driver, the versions of the NVRTC and cuBLAS
 libraries that the library path finds (the ones the programs would load), rustc, the operating system and processor,
@@ -9,6 +9,8 @@ The records may be published, so the home directory, which holds the user's name
 spelled (see tidy), and the host's name is not asked for. A name that stands anywhere else, in a branch or in a
 variable's value, is not looked for. A thing that cannot be found out is recorded as null, not left out. Untracked files
 are named among the changes but are not in the hash of the diff.
+
+A program asked for its version is ended by force after two minutes and its answer is null; --no-limit waits for it.
 """
 import argparse
 import ctypes
@@ -24,6 +26,7 @@ import subprocess
 import sys
 
 VARIABLES = ('CUDA_PATH', 'CUDA_VISIBLE_DEVICES', 'CARGO_BUILD_JOBS', 'RUSTFLAGS', 'RUST_TEST_THREADS')
+limit_s = 120   # for each program asked; None with --no-limit
 
 
 def tidy(text):
@@ -45,7 +48,7 @@ def tidy(text):
 def output(command, env=None):
     try:
         run = subprocess.run(command, capture_output=True, text=True, encoding='utf-8', errors='replace', env=env,
-                             timeout=120)
+                             timeout=limit_s)
     except (OSError, subprocess.TimeoutExpired):
         return None
     return run.stdout.rstrip() if run.returncode == 0 else None
@@ -158,11 +161,15 @@ def describe(repo=None, toolchain=None, programs=None):
 
 
 def main():
+    global limit_s
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('--repo', default=pathlib.Path(__file__).resolve().parents[3])
     parser.add_argument('--toolchain', default=os.environ.get('OMNIMD_TOOLCHAIN_ROOT'))
     parser.add_argument('--exe', action='append', default=[], metavar='LABEL=FILE')
+    parser.add_argument('--no-limit', action='store_true', help='end no program that takes long')
     args = parser.parse_args()
+    if args.no_limit:
+        limit_s = None
     programs = dict(item.split('=', 1) for item in args.exe)
     sys.stdout.reconfigure(encoding='utf-8')
     print(json.dumps(describe(args.repo, args.toolchain, programs), indent=1))
