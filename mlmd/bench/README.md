@@ -117,6 +117,38 @@ machine is not held by that. `alternated_report.py` prints the README's
 se_e2_a table, the controls and spreads of every case, the single
 DeePMD-kit runs and the agreement.
 
+`timings_in_turn.py` is the driver of the next comparison (Windows only). It
+times a new build of omniMD, an older one and DeePMD-kit in turn, on the water
+cases and in the dynamics of a trained HAP model, by a rule that is frozen by
+its hash before the first time is seen. Its text says how it is called:
+
+```bash
+# DeePMD image: tables for the HAP model, made beforehand like those of the water models (`<hap model>` has the model as
+# model-0.pth and a manifest.json that says {"models": {"float64": "model-0"}}); writes model-0-compressed.pth beside it
+docker run --rm -v $PWD/mlmd:/m -v <hap model>:/hap -w /m <image> python bench/compress_deepmd.py /hap 0.5
+# Host: ten minutes of the idle desktop (for the limits of a start), hashes of all files, what the watcher costs, a small
+# round without times, the session, its report
+python mlmd/bench/timings_in_turn.py idle <readings>.json <files> --work <new directory>
+python mlmd/bench/timings_in_turn.py manifest <manifest>.json <files> --work <new directory>
+python mlmd/bench/timings_in_turn.py trial <record>.json <files> --manifest <manifest>.json --work <new directory>
+python mlmd/bench/timings_in_turn.py dry <record>.json <files> --manifest <manifest>.json --work <new directory>
+python mlmd/bench/timings_in_turn.py run mlmd/bench/results/<name>.json <files> --manifest <manifest>.json --work <new directory>
+python mlmd/bench/timings_report.py mlmd/bench/results/<name>.json
+```
+
+It starts and goes on only while nobody uses the machine (`quiet_machine.py`
+looks every 5 s for keys, other programs on the card or the processor, and a
+lost driver), throws samples away for the reasons of the rule only and keeps
+them in the record with the reason, and ends no program by force: one that
+hangs is reported and left alone. A file `STOP` in the work directory ends it
+and holds the reason. The record shows no times until the session has ended;
+the work directory has them, so nobody opens it before. Each of the three
+blocks counts or does not count by itself, and `run --again <first record>`
+runs those that do not once more. Every start is listed in `starts.txt`
+beside the manifest. The manifest names the commit of the new build, from the
+checkout given with `--new-repo`, and how the watcher looks (`--between` if
+the trial shows that it costs more than 1%).
+
 ## A real ensemble: the HAP pipeline models
 
 `hap_*.py` repeat the comparison on a trained DeePMD se_e2_a ensemble and its

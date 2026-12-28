@@ -1,0 +1,212 @@
+"""What section 7 of the unit-8 rule asks of a session of `timings_in_turn.py run`, in Markdown.
+
+    python timings_report.py RECORD.json
+
+Times are ms per evaluation, or per step in block C: least / median / largest (number of samples). The numbers and
+what counts come from the record; nothing is decided here but the words for the changes since 2026-11-22, which
+follow the same limits as those between the two builds, and for DeePMD-kit its own scatter too. It prints nothing if
+this file, the driver's or the record of 2026-11-22 is not the one that the manifest of the session names.
+"""
+import argparse
+import json
+import statistics
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from alternated_report import fmt, once_results
+from bench_alternated import sha256
+from timings_in_turn import BETWEEN_SECONDS, LOOKS, OLD_RECORD, SCRIPTS, SLOTS, compared
+
+TITLES = {'A': 'A, water, se_e2_a', 'B': 'B, water, the other descriptors',
+          'C': 'C, dynamics of a trained HAP model, NVT at 300 K, steps of 0.5 fs'}
+NOT_ALIKE = """- In A and B LAMMPS holds the atoms and never rebuilds its neighbor list, its best case; omniMD searches the
+  neighbors in every evaluation.
+- Alike in this: both form the virial of the whole system in every step. LAMMPS' pair style asks DeePMD-kit for it with
+  the energy and the forces each time (read in the source of v3.1.3: `pair_deepmd.cpp`, `DeepPotPT.cc` and
+  `transform_output.py`).
+- DeePMD-kit runs on Linux in Docker, whose machine is held to no cores and may land on the efficiency cores; omniMD
+  runs on Windows, held to the performance cores.
+- The least clock of the card, 2,700 MHz, is asked of omniMD's samples only. At 192 atoms in float32 DeePMD-kit loads
+  the card by a third, and the card then runs slower by itself; those samples count.
+- DeePMD-kit's float32 model is all float32; omniMD keeps geometry, sums, forces and virial in float64.
+- The tables are of different kinds: uniform steps in DeePMD-kit, pieces of uneven length in omniMD.
+- In C the thermostats differ (LAMMPS' `fix nvt`, omniMD's CSVR), and LAMMPS rebuilds its list by its own settings.
+- One card and one machine."""
+NOT_RUN = [
+    'hybrid_e3 at 12,288 atoms: no result within 300 s on 2026-11-16',
+    'se_e3 at 98,304 atoms: stopped with a TorchScript error on 2026-11-15',
+    "tables of se_e3, alone and in hybrid_e3: they do not reproduce DeePMD-kit's own nets (2026-11-16) and were never a "
+    'baseline']
+PIPELINE = """DeePMD-kit runs the model with its PyTorch backend here, as in A and B. The HAP pipeline runs the TensorFlow graph:
+13.6 ms per step at 88 atoms, 15.7 at 169 and 14.6 at 224 on 2026-11-10, with a neighbor skin of 0
+(`hap-lammps-rtx4090-2026-11-10.csv`)."""
+
+
+def table(head, rows):
+    return ['| ' + ' | '.join(row) + ' |' for row in (head, ['---'] + ['---:'] * (len(head) - 1), *rows)] + ['']
+
+
+def listed(lines):
+    return [f'- {line}' for line in lines] or ['None.']
+
+
+def times(item, slot):
+    v = item.get(slot)
+    return f'{fmt(v["least"])} / {fmt(v["median"])} / {fmt(v["largest"])} ({v["n"]})' if v else '-'
+
+
+def clocks(samples, slot, case=None):
+    """The median clocks of the samples that count."""
+    return [s['card']['mhz_median'] for s in samples if s['slot'] == slot and case in (None, s['case'])
+            and s['counts'] and s['card']['mhz_median'] is not None]
+
+
+def block_table(record, block):
+    """Every case of a block and every program, the control and both ratios."""
+    slots = SLOTS[block]
+    head = ['Case', *('DeePMD-kit, clock in MHz' if slot == 'deepmd' else f'omniMD, {slot}' for slot in slots), 'control',
+            'DeePMD-kit over omniMD, by the least', 'by the medians', 'more than 5 % apart']
+    head += ['omniMD, ns per day', 'DeePMD-kit, ns per day'] if block == 'C' else []
+    rows = []
+    for case, item in record['summary'].items():
+        if item['block'] != block:
+            continue
+        if not item['measured']:
+            rows.append([case, 'not measured'] + [''] * (len(head) - 2))
+            continue
+        row = [case]
+        for slot in slots:
+            found = clocks(record['samples'], slot, case)
+            row.append(times(item, slot) + (f', {statistics.median(found):,.0f}' if slot == 'deepmd' and found else ''))
+        ratio = item.get('deepmd_over_new')
+        row += [f'{item["control"]:+.1%}'] + ([f'{ratio["least"]:.1f}', f'{ratio["median"]:.1f}',
+                                              'both go into the README' if ratio['both_go_into_the_readme'] else 'no']
+                                             if ratio else ['-'] * 3)
+        if block == 'C':
+            row += [f'{item[slot]["ns_per_day"]:.1f}' if slot in item else '-' for slot in ('new', 'deepmd')]
+        rows.append(row)
+    return table(head, rows)
+
+
+def under_the_table(record):
+    """What the README says with its table (section 7)."""
+    said = []
+    for program, slot in (('omniMD', 'new'), ('DeePMD-kit', 'deepmd')):
+        found = [mhz for case in record['summary'] if case.split()[1] == '192' for mhz in clocks(record['samples'], slot, case)]
+        said.append(f'{program} {statistics.median(found):,.0f} MHz' if found else f'{program} not known')
+    return ['LAMMPS holds the atoms and never rebuilds its neighbor list.',
+            'The machine of Docker is held to no cores, omniMD to the performance cores.',
+            f'Median clock of the card at 192 atoms: {", ".join(said)}.',
+            'At 192 atoms most of a DeePMD-kit step does not depend on the number of atoms.']
+
+
+def change(found):
+    return f'{found["change"]:+.1%}, {found["said"]}'
+
+
+def scatter(v):
+    return v['median'] / v['least'] - 1
+
+
+def report(record, before):
+    """The lines of the report."""
+    summary, samples, blocks = record['summary'], record['samples'], record['does_not_count']
+    measured = {case: item for case, item in summary.items() if item['measured']}
+    then = {case: item for block in ('table', 'bullets') for case, item in before['blocks'][block]['summary'].items()}
+    manifest, day, again = record['manifest'], before['started'][:10], record['again']
+    files = manifest['files']
+
+    lines = ['# omniMD and DeePMD-kit timed in turn', '',
+             f'{record["started"]} to {record.get("ended", "?")}; ended because: {record.get("ended_because", "?")}.', '']
+    lines += [f'Second session for block {", ".join(blocks)}, after `{again["record"]}`: the README shows this one, '
+              'whatever the first said.', ''] if again else []
+    lines += listed(f'block {block} counts' if not why else f'**block {block} does not count: {why}**; '
+                    + ('the README keeps what it has, with its date and a sentence that two repeats failed' if again
+                       else 'it may be run once more, whole') for block, why in blocks.items())
+    lines += ['', 'Made with:', '']
+    lines += listed([f'new build: commit {manifest["commit"]}, evaluator sha256 {files["new evaluator"]}, '
+                     f'engine sha256 {files["new engine"]}',
+                     f'old build: evaluator sha256 {files["old evaluator"]}; that of {day} ({before["build"]}): '
+                     f'{before["omnimd"]["sha256"]}',
+                     f'DeePMD-kit image: {manifest["image"]}', f'driver: {manifest["driver"]}; on {day}: {before["device"]}',
+                     f'the watcher looked: {record["looks"]}'])
+    if record['looks'] == LOOKS[True]:
+        long = {f'{s["slot"]}, {s["case"]}': None for s in samples if s['span'][1] - s['span'][0] > BETWEEN_SECONDS}
+        lines += ['', 'Samples longer than 10 s; what came and went within one was not seen:', '', *listed(long)]
+    lines += ['', 'Times: least / median / largest (number of samples), ms per evaluation, in C per step.', '']
+    for block in [block for block in blocks if block != 'C']:
+        lines += [f'## {TITLES[block]}', '', *block_table(record, block)]
+    if set(blocks) != {'C'}:
+        lines += ["Directly under the README's table:", '', *listed(under_the_table(record)), '']
+
+    lines += ['## The new build against the old, by the least', '']
+    lines += table(['Case', 'old', 'new', 'the new build is'],
+                   [[case, fmt(item['old']['least']), fmt(item['new']['least']), change(item['new_over_old'])]
+                    for case, item in measured.items() if 'new_over_old' in item])
+    lines += [f'## Old build and DeePMD-kit against {day}, by the least', '',
+              'What the day, the driver and the changed protocol do together. Changed are: a container for each case, about '
+              '5 s of steps for DeePMD-kit where their number was fixed, a sample thrown away at the head of each slot, and '
+              'the watcher.', '']
+    rows = []
+    for case, item in measured.items():
+        if case in then:
+            row = [case]
+            for now, slot in (('old', 'omnimd'), ('deepmd', 'deepmd')):
+                if now in item and slot in then[case]:
+                    was, found, beyond = then[case][slot], item[now], item['beyond']
+                    if now == 'deepmd':     # omniMD's control says nothing of its scatter
+                        beyond = max(beyond, scatter(was), scatter(found))
+                    row += [fmt(was['least']), fmt(found['least']), change(compared(found['least'], was['least'], beyond))]
+                else:
+                    row += ['-'] * 3
+            rows.append(row)
+    lines += table(['Case', f'old build, {day}', 'now', 'change', f'DeePMD-kit, {day}', 'now', 'change'], rows)
+    lines += ['## DeePMD-kit, not run again', '']
+    lines += listed([f'{case}: {"out of memory" if s["status"] == "oom" else s["note"]} ({day})'
+                     for case, s in once_results(before).items()] + NOT_RUN) + ['']
+    if 'C' in blocks:
+        lines += [f'## {TITLES["C"]}', '', *block_table(record, 'C'), PIPELINE, '']
+
+    lines += ['## Clocks', '']
+    for slot in SLOTS['A']:
+        if found := clocks(samples, slot):
+            hot = max(s['card']['celsius_max'] or 0 for s in samples if s['slot'] == slot and s['counts'])
+            lines.append(f'- {slot}: median clock of a sample {min(found):,.0f} to {max(found):,.0f} MHz, '
+                         f'at most {hot} degrees')
+
+    heads = sum(s['head'] for s in samples)
+    lines += ['', '## Thrown away', '',
+              f'{heads} samples at the head of a slot or of the repeats, as planned. Beside them:', '']
+    lines += listed([f'{s["block"]}, round {s["round"]}, {s["slot"]}, {s["case"]}'
+                     f'{", a head" if s["head"] else ", a repeat" if s["repeat"] else ""}'
+                     f'{", its round was run again" if s.get("run_again") else ""}, {s["at"]}: {"; ".join(s["why"])}'
+                     for s in samples if s['why']]
+                    + [f'{d["what"]}, {d["at"]}: {"; ".join(d["why"])}' for d in record['disturbed']])
+    lines += ['', '## Pauses', '', *listed(f'{p["at"]}: {p["why"]}' for p in record['pauses'])]
+    lines += ['', 'Waited for a quiet machine:', '', *listed(f'{w["from"]} to {w.get("to", "the end")}: '
+                                                            f'{"; ".join(w["why"]) or "nothing"}' for w in record['waits'])]
+    lines += ['', '## Cases not measured', '']
+    lines += listed(f'{case}: {item["why"]}' for case, item in summary.items() if not item['measured'])
+    lines += ['', '## All starts, the trials included', '', *listed(record['starts'])]
+    lines += ['', f'Entries of the driver in the System log that end nothing ("FECS Exception: Logging error"): '
+              f'{record["driver_logging_errors"]}.']
+    return lines + ['', '## Not alike', '', NOT_ALIKE]
+
+
+def main():
+    sys.stdout.reconfigure(encoding='utf-8')
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('record', type=Path)
+    args = parser.parse_args()
+    record, before = (json.loads(path.read_text(encoding='utf-8')) for path in (args.record, OLD_RECORD))
+    if 'summary' not in record:
+        parser.error('a trial, a dry run and a session that has not ended show no times')
+    others = [label for label, path in SCRIPTS.items() if sha256(path) != record['manifest']['files'].get(label)]
+    if others:
+        parser.error(f'not what the manifest names: {", ".join(others)}')
+    print('\n'.join(report(record, before)))
+
+
+if __name__ == '__main__':
+    main()

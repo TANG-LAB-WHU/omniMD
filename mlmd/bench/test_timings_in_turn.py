@@ -1,0 +1,1062 @@
+"""Tests of the decisions of timings_in_turn.py with a false clock and false programs: no device, no Docker, no Windows.
+
+    python -m unittest discover -s mlmd/bench -p "test_*.py"
+"""
+import ast
+import collections
+import contextlib
+import functools
+import importlib.util
+import io
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+import unittest.mock
+from pathlib import Path
+from types import SimpleNamespace
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import lammps_case
+import quiet_machine as quiet
+import timings_in_turn as turn
+
+SECRET_MS = 7.654321    # no record or print of a dry run may have it
+
+
+class FalseClock:
+    def __init__(self):
+        self.time = 1000.0
+
+    def now(self):
+        return self.time
+
+    def sleep(self, seconds):
+        self.time += seconds
+
+
+class FalseMachine:
+    """Quiet but for `events`, a list of (from, to, readings), and for `keys`, times at which one was pressed."""
+
+    def __init__(self, clock):
+        self.clock, self.events, self.keys, self.last = clock, [], [], clock.now()
+        self.facts = {'P3 gone': True, 'CP2K': False, 'card memory': 2.5e9}
+        self.playing, self.reading, self.left = '', (2760, 10251, 95, 60), []
+
+    def look(self, container=False, alone=False):
+        now = self.clock.now()
+        pressed = max([t for t in self.keys if t <= now], default=-1e6)
+        look = {'at': now, 'span_s': now - self.last, 'idle_s': now - pressed, 'cores': 0.1, 'card': 1.0, 'card_pid': 7,
+                'containers': [], 'docker_silent_s': 0.0, 'driver_lost': None, 'logging_errors': 0, 'clock': True,
+                'log': True, 'hap_paused': True, 'stop': None, 'missing': {}}
+        for start, end, readings in self.events:
+            if start <= now < end:
+                look.update(readings)
+        if look['span_s']:      # otherwise it did not count the loads, and the next look has them
+            self.last = now
+        return look
+
+    def start_facts(self):
+        return dict(self.facts)
+
+    def game(self):
+        return self.playing
+
+    def state(self):
+        return self.reading
+
+    def outlived(self):
+        return self.left
+
+    def name_of(self, pid):
+        return 'a program'
+
+
+class FalseProgram:
+    def __init__(self, clock, launch, lasts, code=0, holds=True):
+        self.clock, self.err, self.ends, self.code, self.holds = clock, launch['err'], clock.now() + lasts, code, holds
+
+    def held(self):
+        return self.holds
+
+    def poll(self):
+        return self.code if self.clock.now() >= self.ends else None
+
+    def kill(self):
+        raise AssertionError('a program was ended by force')
+
+    terminate = send_signal = kill
+
+
+class FalsePrograms:
+    """`faults` maps the number of a start (from 0) to why its sample does not count, `ms` gives the time read, `left`
+    says whether the frames of C left the tables."""
+
+    def __init__(self):
+        self.faults, self.read_so_far, self.ms, self.left = {}, 0, lambda: SECRET_MS, False
+
+    def prepare(self, program, case, amount):
+        return [{'command': [program, turn.name(case)], 'out': 'out', 'err': 'some.err', 'stdin': None,
+                 'mask': None if program == 'deepmd' else turn.PROGRAM_MASK}]
+
+    def evaluate(self, program, *what):
+        return self.prepare(program, dict(zip(('model', 'natoms', 'precision', 'tables'), what)), 0)
+
+    def read(self, program, case, amount, ended):
+        why = self.faults.get(self.read_so_far)
+        self.read_so_far += 1
+        return self.ms(), [why] if why else [], {'energy': '-1.0', 'trajectory': 'long.jsonl'}
+
+    def dynamics(self, trajectory):
+        return [{'command': ['new', trajectory], 'out': 'out', 'err': 'some.err', 'stdin': None, 'mask': turn.PROGRAM_MASK}]
+
+    def left_tables(self, ended):
+        return self.left
+
+    def references(self, only):
+        return [('se_e2_a', 192), ('hap', None)]
+
+    def differences(self, model, natoms, ended):
+        return {'energy_per_atom': 0.0, 'force_max': 0.0}
+
+    def energy(self, case):
+        return None
+
+
+class Bench:
+    """A session of 192 atoms on false things. `starts` has the time and the command of everything started, `codes` the
+    exit codes by program."""
+
+    def __init__(self, folder, **options):
+        self.folder, self.clock, self.starts, self.lasts = Path(folder), FalseClock(), [], 4.0
+        self.machine, self.programs, self.manifest = FalseMachine(self.clock), FalsePrograms(), []
+        self.codes, self.holds, self.said = {}, True, io.StringIO()
+        self.session = turn.Session(self.machine, self.programs, turn.Lanes(self.folder, self.clock), self.unchanged,
+                                    self.folder / 'record.json', self.folder, clock=self.clock, start=self.start,
+                                    **{'only': (192,), **options})
+        self.session.numbers = collections.defaultdict(lambda: 1)
+
+    def unchanged(self):
+        self.manifest.append(self.clock.now())
+
+    def start(self, **launch):
+        self.starts.append((self.clock.now(), *launch['command']))
+        return FalseProgram(self.clock, launch, self.lasts, self.codes.get(launch['command'][0], 0), self.holds)
+
+    def rounds(self, count=1, block='A'):
+        return [(f'{block}{r}', functools.partial(self.session.round, block, r)) for r in range(1, count + 1)]
+
+    def go(self, stages=None):
+        with contextlib.redirect_stdout(self.said):
+            return self.session.go(stages or self.rounds())
+
+    def record(self):
+        return json.loads((self.folder / 'record.json').read_text(encoding='utf-8'))
+
+    def lanes(self):
+        return sorted(lane for lane in turn.LANES if (self.folder / lane).exists())
+
+
+class SessionTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = folder.name
+
+    def bench(self, **options):
+        return Bench(self.folder, **options)
+
+    # A round of A at 192 atoms: 4 slots of 1 + 4 samples of 4 s. The first look is at 1000 s and the quiet minute ends at
+    # 1060 s, so sample k (from 0) goes from 1060 + 4 k to 1064 + 4 k, with a look at its end and, being short, none within.
+    DURING = 1100.0
+
+    def test_a_quiet_round(self):
+        bench = self.bench()
+        self.assertTrue(bench.go())
+        samples = bench.record()['samples']
+        self.assertEqual([s['slot'] for s in samples],
+                         [slot for slot in ('new', 'old', 'deepmd', 'new again') for _ in range(5)])
+        self.assertEqual([s['head'] for s in samples], [True, False, False, False, False] * 4)
+        self.assertTrue(all(s['counts'] != s['head'] for s in samples))
+        self.assertGreaterEqual(bench.starts[0][0], 1000 + quiet.START_WINDOW_S)
+        self.assertEqual(bench.lanes(), [])
+
+    def test_the_user_goes_first(self):
+        for what in ({'card': 40.0}, {'containers': ['of-somebody']}, {'hap_paused': False}):
+            with self.subTest(what), tempfile.TemporaryDirectory() as folder:
+                bench = Bench(folder)
+                until = self.DURING + 500
+                bench.machine.events = [(self.DURING, until, what)]
+                lanes = []
+                look = bench.machine.look
+                bench.machine.look = lambda *a, **k: (lanes.append((bench.clock.now(), bench.lanes())), look(*a, **k))[1]
+                self.assertTrue(bench.go())
+                record = bench.record()
+                self.assertEqual(len(record['pauses']), 1)
+                # The sample that ran ended by itself, and nothing starts while the other is there
+                within = [t for t, *_ in bench.starts if self.DURING + 5 < t < until]
+                self.assertEqual(within, [])
+                self.assertTrue(all(not held for t, held in lanes if self.DURING + 15 < t < until))
+                # The round is there once, from its beginning, and what was timed of it before does not count
+                self.assertEqual(sum(s['counts'] for s in record['samples']), 16)
+                broken = [s for s in record['samples'] if 'its round was broken off' in s['why']]
+                self.assertTrue(broken and not any(s['counts'] for s in broken))
+                # Also the heads (0 and 5) and the one that ran (9) are no part of what is counted against the block
+                self.assertEqual([i for i, s in enumerate(record['samples']) if s.get('run_again')], list(range(10)))
+
+    def test_the_card_above_its_limit(self):
+        bench = self.bench()        # two looks in a row, each at the end of a sample
+        bench.machine.events = [(self.DURING, self.DURING + 5, {'card': 8.0})]
+        self.assertTrue(bench.go())
+        self.assertEqual([p['why'] for p in bench.record()['pauses']], ['another program on the card'])
+        self.assertEqual(bench.record()['largest_of_others'], {'card': 8.0, 'cores': 0.1})
+
+    def test_three_samples_lost_by_one_look_each_are_no_pause(self):
+        bench = self.bench()
+        # Samples of 12 s from 1060 s on, with looks after 5, 10 and 12 s: the first look of three samples
+        bench.lasts = 12.0
+        bench.machine.events = [(t - 1, t + 1, {'card': 8.0}) for t in (1065.0, 1077.0, 1089.0)]
+        self.assertTrue(bench.go())
+        self.assertEqual(bench.record()['pauses'], [])
+        self.assertEqual([i for i, s in enumerate(bench.record()['samples']) if s['why'] == [quiet.CARD]], [0, 1, 2])
+
+    def test_a_key_ends_the_quiet_for_a_quarter_of_an_hour(self):
+        bench = self.bench()
+        bench.machine.keys = [self.DURING]
+        self.assertTrue(bench.go())
+        self.assertEqual([p['why'] for p in bench.record()['pauses']], ['key or mouse'])
+        self.assertEqual([t for t, *_ in bench.starts if self.DURING + 5 < t < self.DURING + quiet.START_IDLE_S], [])
+
+    def test_a_key_during_the_last_look_of_the_start(self):
+        bench = self.bench()
+
+        def game():
+            if not bench.machine.keys:
+                bench.machine.keys.append(bench.clock.now() + 0.5)
+                bench.clock.sleep(1.0)
+            return ''
+        bench.machine.game = game
+        self.assertTrue(bench.go())
+        self.assertEqual([p['why'] for p in bench.record()['pauses']], ['key or mouse'])
+
+    def lost_by_load(self, start, end, lost, why=quiet.LOAD, events=()):
+        """A load from `start` to `end`, or `events`, must take the samples `lost`; those that are no heads are repeated."""
+        bench = self.bench()
+        bench.machine.events = events or [(start, end, {'cores': 2.0})]
+        self.assertTrue(bench.go())
+        record = bench.record()
+        samples = record['samples']
+        self.assertEqual(record['pauses'], [])
+        self.assertEqual([i for i, s in enumerate(samples) if s['why']], lost)
+        self.assertTrue(all(samples[i]['why'] == [why] for i in lost))
+        self.assertEqual(sum(s['counts'] for s in samples), 16)
+        self.assertEqual([(s['slot'], s['case']) for s in samples if s['repeat']],
+                         [(samples[i]['slot'], samples[i]['case']) for i in lost if not samples[i]['head']])
+
+    def test_every_sample_that_overlaps_a_load_is_lost(self):
+        # The looks at 1100, 1104 and 1108 s see the load, each since the look before: 12 s from 1096 s on. That is the end
+        # of sample 8, so 9, 10 (the head of a slot) and 11 are lost, of which only the last was running when 10 s were full
+        self.lost_by_load(1100.0, 1111.0, [9, 10, 11])
+
+    def test_a_load_that_is_found_after_the_last_sample(self):
+        # Seen at 1136 and 1140 s, the end of the round: 8 s. One more look, at 1145 s, makes it 13 s from 1132 s on
+        self.lost_by_load(1136.0, 1146.0, [18, 19])
+
+    def test_a_short_load_takes_nothing(self):
+        self.lost_by_load(1100.0, 1107.0, [])
+
+    def test_one_look_at_other_work_on_the_card(self):
+        self.lost_by_load(0, 0, [9], quiet.CARD, [(1099.0, 1101.0, {'card': 8.0})])     # the end of sample 9
+
+    def test_a_reading_that_fails_after_the_last_sample(self):
+        # The look at the end of sample 19 came too early to count the loads, and the next one gets no answer for them
+        self.lost_by_load(0, 0, [19], 'no answer: card', [(1140.0, 1141.0, {'span_s': 0.0}), (1145.0, 1146.0, {'card': None})])
+
+    def test_three_samples_in_a_row(self):
+        bench = self.bench()
+        bench.machine.events = [(self.DURING, self.DURING + 300, {'cores': 2.0})]
+        self.assertTrue(bench.go())
+        (pause,), samples = bench.record()['pauses'], bench.record()['samples']
+        self.assertTrue(pause['why'].startswith('three samples in a row'))
+        # 11, 12 and 13 end after 10 s of load; it began in 9
+        self.assertEqual([i for i, s in enumerate(samples) if quiet.LOAD in s['why']], [9, 10, 11, 12, 13])
+
+    def test_looks_between_the_samples_only(self):
+        bench = self.bench(between=True)
+        bench.lasts, looks, look = 12.0, [], bench.machine.look
+        bench.machine.look = lambda *a, **k: (looks.append(bench.clock.now()), look(*a, **k))[1]
+        self.assertTrue(bench.go())
+        self.assertEqual([t for t in looks for start, *_ in bench.starts if start < t < start + bench.lasts], [])
+        self.assertEqual(sum(s['counts'] for s in bench.record()['samples']), 16)
+        self.assertEqual(bench.record()['samples'][1]['card']['readings'], 24)      # the clock is read all the same
+
+    def test_the_third_pause_ends_the_session(self):
+        bench = self.bench()
+        bench.machine.events = [(self.DURING + k * 200, self.DURING + k * 200 + 20, {'card': 40.0}) for k in range(9)]
+        self.assertFalse(bench.go(bench.rounds(5)))
+        self.assertEqual(len(bench.record()['pauses']), 3)
+        self.assertIn('third pause', bench.record()['ended_because'])
+        self.assertEqual(bench.lanes(), [])
+        samples = bench.record()['samples']
+        self.assertTrue(samples[0]['run_again'])
+        self.assertNotIn('run_again', samples[-1])      # its round was not
+
+    def test_the_stop_file_and_what_else_ends_a_session(self):
+        for what, why in (({'stop': 'a repair'}, 'STOP file: a repair'), ({'stop': ''}, 'no reason'),
+                          ({'driver_lost': 'gone'}, 'driver'), ({'docker_silent_s': 60.0}, 'Docker')):
+            with self.subTest(why), tempfile.TemporaryDirectory() as folder:
+                bench = Bench(folder)
+                bench.machine.events = [(self.DURING, 1e9, what)]
+                self.assertFalse(bench.go())
+                self.assertIn(why, bench.record()['ended_because'])
+                self.assertLess(bench.starts[-1][0], self.DURING + quiet.LOOK_S)
+                self.assertFalse(any(s['counts'] for s in bench.record()['samples']))
+                self.assertEqual(bench.lanes(), [])
+
+    def test_a_driver_lost_while_waiting(self):
+        for start, started in ((1000.0, False), (self.DURING + 30, True)):      # before the first start, and in a pause
+            with self.subTest(start), tempfile.TemporaryDirectory() as folder:
+                bench = Bench(folder)
+                bench.machine.events = [(self.DURING, self.DURING + 20, {'card': 40.0}), (start, 1e9, {'driver_lost': 'gone'})]
+                self.assertFalse(bench.go())
+                self.assertIn('driver', bench.record()['ended_because'])
+                self.assertEqual(bool(bench.starts), started)
+
+    def test_a_silent_docker_before_the_first_start_is_waited_for(self):
+        bench = self.bench()
+        bench.machine.events = [(1000.0, 1030.0, {'docker_silent_s': 60.0, 'containers': None})]
+        self.assertTrue(bench.go())
+
+    def test_six_hours_of_clock(self):
+        bench = self.bench()
+        bench.machine.events = [(self.DURING, 1e9, {'card': 40.0})]
+        self.assertFalse(bench.go())
+        self.assertEqual(bench.record()['ended_because'], '6 h of clock')
+
+    def test_a_program_that_hangs_is_left_alone(self):
+        bench = self.bench()
+        bench.lasts = 1e12
+        forbidden = unittest.mock.Mock(side_effect=AssertionError('a program was ended by force'))
+        with unittest.mock.patch.object(subprocess, 'run', forbidden), unittest.mock.patch('os.kill', forbidden), \
+                unittest.mock.patch.multiple(subprocess.Popen, kill=forbidden, terminate=forbidden, send_signal=forbidden):
+            self.assertFalse(bench.go())
+        self.assertIn('hangs', bench.record()['ended_because'])
+        self.assertEqual(len(bench.starts), 1)
+        self.assertEqual(len(bench.record()['samples']), 1)
+        self.assertEqual(bench.lanes(), ['gpu-omnimd.1'])   # the program still has the card
+
+    def test_a_program_that_is_not_held_to_its_cores(self):
+        bench = self.bench()
+        bench.holds = False
+        self.assertFalse(bench.go())
+        self.assertIn('not held', bench.record()['ended_because'])
+        self.assertEqual(bench.lanes(), ['gpu-omnimd.1'])   # it runs on
+
+    def test_a_container_that_outlives_its_client(self):
+        for left, goes in (([], True), (['omnimd-timing-1-0011'], False), (None, False)):
+            with self.subTest(left), tempfile.TemporaryDirectory() as folder:
+                bench = Bench(folder)
+                bench.codes, bench.machine.left = {'deepmd': 1}, left
+                self.assertEqual(bench.go(), goes)
+                self.assertEqual(bench.lanes(), [] if goes else ['gpu-omnimd.1'])
+                if not goes:
+                    self.assertIn('container', bench.record()['ended_because'])
+                    self.assertEqual([program for _, program, _ in bench.starts].count('deepmd'), 1)
+
+    def test_docker_that_cannot_even_be_asked(self):
+        bench = self.bench()
+
+        def broken():
+            raise OSError('docker cannot be started')
+        bench.codes, bench.machine.outlived = {'deepmd': 1}, broken
+        with self.assertRaises(OSError):
+            bench.go()
+        self.assertEqual(bench.lanes(), ['gpu-omnimd.1'])   # the container may still use the card
+
+    def test_a_lost_sample_is_repeated_once_at_the_end_of_its_round(self):
+        bench = self.bench()
+        bench.programs.faults = {k: 'the program failed' for k in (3, 7, 8, 21)}
+        self.assertTrue(bench.go())
+        samples = bench.record()['samples']
+        # A head, 3 again, a head for the other program, 7 and 8 again
+        self.assertEqual(len(samples), 20 + 5)
+        self.assertEqual([s['head'] for s in samples[20:]], [True, False, True, False, False])
+        self.assertEqual([s['repeat'] for s in samples], [False] * 21 + [True, False, True, True])
+        self.assertEqual([(s['slot'], s['case']) for s in samples[20:]],
+                         [(samples[i]['slot'], samples[i]['case']) for i in (3, 3, 7, 7, 8)])
+        self.assertEqual([samples[i]['counts'] for i in (21, 23, 24)], [False, True, True])     # no third for the first
+        self.assertEqual(samples[3]['why'], ['the program failed'])
+
+    def test_a_cold_or_a_slow_card(self):
+        for reading, slots in (((2700, 10251, 95, 80), {'new', 'old', 'deepmd', 'new again'}),
+                               ((2699, 10251, 95, 60), {'deepmd'}),     # its clock is no reason
+                               ((2760, 10501, 95, 60), {'deepmd'}),     # the memory of an idle desktop
+                               ((2760, 10251, 95, 81), set()), (None, set())):
+            with self.subTest(reading), tempfile.TemporaryDirectory() as folder:
+                bench = Bench(folder)
+                bench.machine.reading = reading
+                bench.go()
+                samples = bench.record()['samples']
+                self.assertEqual({s['slot'] for s in samples if s['counts']}, slots)
+                if reading and reading[1] == 10251:
+                    self.assertTrue(all(s['card']['mhz_median'] == reading[0] for s in samples))    # but written down
+
+    def test_a_changed_file_ends_the_session(self):
+        bench = self.bench()
+
+        def unchanged():
+            bench.manifest.append(0)
+            if len(bench.manifest) == 2:
+                raise turn.End('not what the manifest names: hap native')
+        bench.session.unchanged = unchanged
+        self.assertFalse(bench.go(bench.rounds(5)))
+        record = bench.record()
+        self.assertEqual((record['complete'], record['ended_because']), (['A1'], 'not what the manifest names: hap native'))
+        self.assertEqual(sum(s['counts'] for s in record['samples']), 16)       # what is complete stays
+
+    def test_a_dry_run_shows_no_times(self):
+        bench = self.bench(hidden=True)
+        bench.programs.faults = {36: 'the program failed'}      # 33 runs of the pilot come first
+        stages = [(n, f) for n, f in turn.stages(bench.session, 'dry') if n in ('agreement', 'pilot', 'A1')]
+        self.assertTrue(bench.go(stages))
+        said, record = bench.said.getvalue(), (bench.folder / 'record.json').read_text(encoding='utf-8')
+        self.assertIn(': valid', said)
+        self.assertIn(': not valid: the program failed', said)
+        for text in (said, record):
+            self.assertNotIn('7.65', text)
+            self.assertNotRegex(text, r'\d\d:\d\d')     # nor the time of day, from which it could be told
+        for word in ('"ms"', '"amount"', '"numbers"', '"summary"', '"said"', '"span"', 'ms_per_eval'):
+            self.assertNotIn(word, record)
+
+    def test_the_times_are_hidden_until_the_session_has_ended(self):
+        bench, seen = self.bench(), []
+
+        def start(**launch):
+            if bench.starts:
+                seen.append((bench.folder / 'record.json').read_text(encoding='utf-8'))
+            return bench.start(**launch)
+        bench.session.start = start
+        self.assertTrue(bench.go())
+        self.assertIn('"counts": true', seen[-1])
+        for text in (*seen, bench.said.getvalue()):
+            self.assertNotIn('7.65', text)
+            self.assertNotRegex(text, r'\d\d:\d\d')
+        for file in ('record.json', 'session.json'):
+            record = json.loads((bench.folder / file).read_text(encoding='utf-8'))
+            self.assertEqual(record['samples'][-1]['ms'], SECRET_MS)
+            self.assertIn('summary', record)
+
+    def test_the_trial_shows_ratios_only(self):
+        for between in (False, True):
+            for watched, said in ((1.0, 'as the manifest says'), (1.02, 'ask the lead' if between else '--between')):
+                with self.subTest((between, watched)), tempfile.TemporaryDirectory() as folder:
+                    bench = Bench(folder, hidden=True, between=between)
+                    bench.lasts = 10.0
+                    bench.programs.ms = lambda: SECRET_MS * (watched if bench.session.clocked else 1.0)
+                    looks, look = [], bench.machine.look
+                    bench.machine.look = lambda *a, **k: (looks.append(bench.clock.now()), look(*a, **k))[1]
+                    self.assertTrue(bench.go([('trial', bench.session.trial)]))
+                    costs = bench.record()['watcher_costs']
+                    self.assertEqual(list(costs), ['new', 'deepmd'])
+                    self.assertTrue(all(abs(cost - (watched - 1)) < 1e-9 for cost in costs.values()))
+                    self.assertIn(said, bench.said.getvalue())
+                    # A head and ten pairs for each program; in half of the pairs the clock is not read, and with looks
+                    # between the samples there is none within any of them
+                    samples = bench.session.samples
+                    self.assertEqual([s['card'] is None for s in samples].count(True), 2 * turn.TRIAL_PAIRS)
+                    self.assertEqual(len(samples), 2 * (1 + 2 * turn.TRIAL_PAIRS))
+                    within = [t for t in looks for start, *_ in bench.starts if start < t < start + bench.lasts]
+                    self.assertEqual(bool(within), not between)
+                    self.assertEqual(samples[-1]['amount'][0], turn.UNTIMED_STEPS)
+                    self.assertNotIn('7.65', bench.said.getvalue() + json.dumps(bench.record()))
+
+    def test_the_tables_in_the_dynamics(self):
+        for left in (False, True):
+            with self.subTest(left), tempfile.TemporaryDirectory() as folder:
+                bench = Bench(folder, only=(88,))
+                bench.programs.left = left
+                self.assertTrue(bench.go([*bench.rounds(block='C'), ('the tables of C', bench.session.tables)]))
+                self.assertEqual(bench.record()['left_tables'], {'88': left})
+                self.assertEqual([start[1:] for start in bench.starts].count(('new', 'long.jsonl')), 1)
+                self.assertEqual(bench.session.good(), not left)
+
+    def test_one_block_run_again(self):
+        bench = self.bench(blocks=('B',))
+        self.assertTrue(bench.go(turn.stages(bench.session, 'run')))
+        self.assertEqual({what.split()[0] for _, _, what in bench.starts}, {'se_e3', 'hybrid', 'hybrid_e3'})
+        record = bench.record()
+        self.assertEqual({item['block'] for item in record['summary'].values()}, {'B'})
+        self.assertEqual(record['does_not_count'], {'B': None})
+
+    def test_a_miss_of_the_agreement_ends_the_unit(self):
+        bench = self.bench()
+        bench.programs.differences = lambda *a: {'energy_per_atom': 0.0, 'force_max': 1.1e-14}
+        self.assertFalse(bench.go(turn.stages(bench.session, 'run')))
+        self.assertIn('agreement missed', bench.record()['ended_because'])
+        self.assertEqual(bench.record()['samples'], [])
+
+    def test_a_disturbed_agreement_leaves_a_trace(self):
+        bench = self.bench()
+        bench.machine.events = [(1062.0, 1066.0, {'cores': None})]      # the first evaluation ends at 1064 s
+        self.assertTrue(bench.go([('agreement', bench.session.agreement)]))
+        (disturbed,) = bench.record()['disturbed']
+        self.assertEqual((disturbed['what'], disturbed['why']),
+                         ('agreement of new se_e2_a 192 float64 nets', ['no answer: cores']))
+        self.assertEqual(bench.starts[0][1:], bench.starts[1][1:])      # it ran again
+
+    def test_a_lane_that_cannot_be_given_back_at_once(self):
+        lanes = turn.Lanes(Path(self.folder), FalseClock())
+        self.assertIsNone(lanes.take())
+        rmdir, failures = Path.rmdir, [OSError('in use')] * 3
+
+        def slow(path):
+            if failures:
+                raise failures.pop()
+            rmdir(path)
+        with unittest.mock.patch.object(Path, 'rmdir', slow):
+            self.assertEqual((lanes.give_back(), lanes.held), ([], []))
+        self.assertEqual(list(Path(self.folder).iterdir()), [])
+        # One that fails to the end is still ours, not another's, and is given back later
+        self.assertIsNone(lanes.take())
+        with unittest.mock.patch.object(Path, 'rmdir', side_effect=OSError('in use')):
+            self.assertEqual(lanes.give_back(), list(turn.LANES))
+        self.assertIsNone(lanes.taken())
+        self.assertIsNone(lanes.take())
+        self.assertEqual((lanes.give_back(), list(Path(self.folder).iterdir())), ([], []))
+
+    def test_a_lane_left_behind_is_in_the_record(self):
+        bench = self.bench()
+        bench.session.lanes.give_back = lambda but_the_card=False: ['build.1']
+        self.assertTrue(bench.go())
+        self.assertIn('build.1', bench.record()['ended_because'])
+
+    def test_lanes_are_taken_all_or_none(self):
+        lanes = turn.Lanes(Path(self.folder))
+        (Path(self.folder) / 'build.2').mkdir()
+        self.assertIn('build.2', lanes.taken())
+        self.assertIn('build.2', lanes.take())
+        self.assertFalse((Path(self.folder) / 'gpu-omnimd.1').exists())
+        self.assertTrue((Path(self.folder) / 'build.2').exists())
+
+
+class DecisionTests(unittest.TestCase):
+    LOOK = {'at': 2000.0, 'span_s': 5.0, 'idle_s': 5000.0, 'cores': 0.1, 'card': 1.0, 'containers': [], 'clock': True,
+            'log': True, 'docker_silent_s': 0.0, 'driver_lost': None, 'hap_paused': True, 'stop': None}
+    FACTS = {'P3 gone': True, 'CP2K': False, 'card memory': 2.9e9, 'game': ''}
+
+    def looks(self, count=12, **last):
+        return [dict(self.LOOK, at=2000.0 - 5 * (count - 1 - i)) for i in range(count - 1)] + [dict(self.LOOK, **last)]
+
+    def test_all_starting_conditions(self):
+        self.assertIsNone(quiet.may_start(self.FACTS, self.looks()))
+        for name, value in (('P3 gone', False), ('CP2K', True), ('card memory', 3e9), ('game', 'x (1): 40%')):
+            self.assertIsNotNone(quiet.may_start({**self.FACTS, name: value}, self.looks()), name)
+        for name, value in (('containers', ['x']), ('idle_s', 899.0), ('cores', 0.5), ('card', 5.0), ('hap_paused', False)):
+            self.assertIsNotNone(quiet.may_start(self.FACTS, self.looks(**{name: value})), name)
+        self.assertIsNotNone(quiet.may_start(self.FACTS, self.looks(11)))       # 55 s
+
+    def test_no_answer_is_never_quiet(self):
+        for name in self.FACTS:
+            self.assertEqual(quiet.may_start({**self.FACTS, name: None}, self.looks()), f'no answer: {name}')
+        for name in ('idle_s', 'cores', 'card', 'containers', 'clock', 'log'):
+            self.assertEqual(quiet.may_start(self.FACTS, self.looks(**{name: None})), f'no answer: {name}')
+            action, why = quiet.verdict(self.looks(**{name: None}), 1000.0)
+            self.assertNotEqual(action, quiet.GO)
+            self.assertIn('no answer', why)
+        # A gap within the minute is no quiet minute either
+        looks = self.looks()
+        looks[5]['cores'] = None
+        self.assertIsNotNone(quiet.may_start(self.FACTS, looks))
+        for said in ('', 'samples 0', 'samples', 'game (12): 80%'):
+            with self.assertRaises(quiet.NoAnswer):
+                quiet.game(said)
+        self.assertEqual(quiet.game('samples 311\n'), '')
+        self.assertEqual(quiet.game('game (12): 80%\r\nsamples 311\r\n'), 'game (12): 80%')
+
+    def test_ten_seconds_above_one_core(self):
+        looks = self.looks(cores=3.0)
+        self.assertEqual(quiet.verdict(looks, 0.0)[0], quiet.GO)
+        looks[-2]['cores'] = 1.1
+        self.assertEqual(quiet.verdict(looks, 0.0)[0], quiet.SPOILT)
+        looks[-2]['cores'] = 1.0
+        self.assertEqual(quiet.verdict(looks, 0.0)[0], quiet.GO)
+
+    def test_other_programs_on_the_card(self):
+        self.assertEqual((quiet.RUN_CARD_PERCENT, quiet.RUN_CARD_AT_ONCE), (5.0, 30.0))     # 5 until the freeze sets it
+        for before, now, action in ((1.0, 5.0, quiet.GO), (1.0, 5.1, quiet.SPOILT), (5.0, 30.0, quiet.SPOILT),
+                                    (5.1, 5.1, quiet.PAUSE), (1.0, 30.1, quiet.PAUSE), (8.0, 1.0, quiet.GO)):
+            looks = self.looks(card=now)
+            looks[-2]['card'] = before
+            self.assertEqual(quiet.verdict(looks, 0.0)[0], action, (before, now))
+        # A look that repeats the loads of the one before is no second look
+        looks = [*self.looks(card=8.0), dict(self.LOOK, at=2000.3, span_s=0.0, card=8.0)]
+        self.assertEqual(quiet.verdict(looks, 0.0), (quiet.SPOILT, quiet.CARD))
+
+    def test_the_entries_of_the_driver(self):
+        """As wevtutil gives them: one after the other, without a root."""
+        def entry(provider, number, text):
+            return (f"<Event xmlns='http://schemas.microsoft.com/win/2004/08/events/event'><System><Provider Name='{provider}'/>"
+                    f"<EventID Qualifiers='49322'>{number}</EventID></System><EventData><Data>\\Device\\Video3</Data>"
+                    f"<Data>{text}</Data></EventData></Event>\r\n")
+        harmless = entry('nvlddmkm', 13, 'Graphics FECS Exception: Logging error 0x2')
+        reset, back = entry('nvlddmkm', 153, 'Resetting TDR occurred'), entry('Display', 4101, 'nvlddmkm')
+        warp = entry('nvlddmkm', 13, 'Graphics SM Warp Exception on (GPC 0, TPC 0, SM 0): Out Of Range Address')
+        for said, found in (('', (0, 0)), (harmless, (0, 1)), (harmless * 2, (0, 2)), (harmless + reset, (1, 1)),
+                            (warp + harmless, (1, 1)), (back, (1, 0)), ('Event[0]: nvlddmkm', (0, 0))):
+            self.assertEqual(quiet.driver_entries(said), found, said)
+
+    def test_a_question_without_an_answer(self):
+        clock, programs = FalseClock(), []
+
+        def start(command, out, err):
+            programs.append(FalseProgram(clock, {'err': err, 'mask': None}, 1e9))
+            return programs[-1]
+        question = quiet.Question(['docker', 'ps'], 'docker-ps', clock, start)
+        self.assertEqual(question.turn(), (None, 0.0))
+        clock.sleep(61)
+        answer, silent = question.turn()
+        self.assertIsNone(answer)
+        self.assertGreaterEqual(silent, quiet.DOCKER_SILENT_S)
+        with self.assertRaises(quiet.NoAnswer):
+            question.now(patience_s=5)
+        self.assertEqual(len(programs), 1)      # not asked again beside itself
+
+    def test_the_answer_of_a_question(self):
+        clock = FalseClock()
+        with tempfile.TemporaryDirectory() as folder:
+            def start(command, out, err):
+                Path(out).write_text('name\n')
+                program = FalseProgram(clock, {'err': err, 'mask': None}, 0.1)
+                program.out, program.poll = out, lambda: None if clock.now() < program.ends else code
+                return program
+            for code, answer in ((0, 'name\n'), (1, None)):
+                question = quiet.Question(['x'], f'{folder}/x', clock, start)
+                question.turn()
+                clock.sleep(5)
+                found, silent = question.turn()
+                self.assertEqual((found, silent), (answer, 0.0 if code == 0 else 5.0))
+
+    def test_whose_program_it_is(self):
+        def process(parent, created, cpu_s, name='x'):
+            return {'parent': parent, 'created': created, 'cpu_s': cpu_s, 'name': name}
+        before = {0: process(0, 0, 500.0), 10: process(1, 5, 1.0), 20: process(1, 5, 1.0), 40: process(1, 1, 9.0, 'vmmemWSL')}
+        now = {0: process(0, 0, 505.0), 10: process(1, 5, 2.0), 11: process(10, 6, 8.0), 12: process(11, 7, 3.0),
+               13: process(10, 2, 4.0), 20: process(1, 9, 2.5), 40: process(1, 1, 19.0, 'vmmemWSL')}
+        ours = quiet.family(now, 10)
+        self.assertEqual(ours, {10, 11, 12})        # 13 is older than its parent: that id was another's
+        self.assertEqual(quiet.family(now, 10, with_docker=True), {10, 11, 12, 40})
+        self.assertAlmostEqual(quiet.cores_of_others(before, now, ours, 5.0), (4.0 + 2.5 + 10.0) / 5)
+        load = {(11, '3D'): 90.0, (20, '3D'): 4.0, (13, '3D'): 3.0, (20, 'copy'): 5.0, (99, '3D'): 50.0}
+        self.assertEqual(quiet.card_of_others(load, now, ours), (7.0, 20))
+        self.assertEqual(quiet.card_of_others({}, now, ours), (0.0, None))
+
+    def test_the_clock_counts_only_while_the_card_works(self):
+        # Readings of 2026-11-22: the idle desktop, omniMD's first sample of a slot (192 atoms, float64), and DeePMD-kit at
+        # 192 atoms in float32, which slows the card down by itself
+        idle = [(1110, 810, 30, 37), (435, 5001, 13, 41), (2775, 10501, 27, 45)]
+        omnimd = [(2520, 10251, 97, 44), (2775, 10251, 98, 49), (2775, 10251, 97, 50), (2775, 10251, 97, 50)]
+        deepmd = [(2520, 10251, 36, 45)] * 10 + [(2160, 10251, 38, 44)] * 7
+        faults, summary = quiet.card_faults(idle + omnimd, True)
+        self.assertEqual((faults, summary['working'], summary['mhz_median']), ([], 4, 2775))
+        faults, summary = quiet.card_faults(idle + deepmd, False)
+        self.assertEqual((faults, summary['working'], summary['mhz_median']), ([], 17, 2520))
+        self.assertEqual(quiet.card_faults(deepmd, True)[0], ['median clock under 2700 MHz'])
+        for nothing in (idle, []):
+            self.assertEqual(quiet.card_faults(nothing, True)[0], ['no reading of the clock while the card worked'])
+            self.assertEqual(quiet.card_faults(nothing, False)[0], [])
+        for program in (True, False):
+            self.assertEqual(quiet.card_faults([*omnimd, None], program)[0], ['no answer: clock and temperature'])
+            self.assertEqual(quiet.card_faults([*omnimd, (2775, 10251, 97, 81)], program)[0], ['over 80 degrees'])
+
+    def test_seconds_since_the_last_input(self):
+        self.assertEqual(quiet.seconds_between(5000, 6000), 1.0)
+        self.assertEqual(quiet.seconds_between(0xFFFFFF00, 0x100), 0.512)       # across the wrap
+        self.assertEqual(quiet.seconds_between(1005, 1000), 0.0)                # a key just now, not 49 days ago
+
+    def test_what_a_lost_card_says(self):
+        card = quiet.Card.__new__(quiet.Card)
+        for status, error in ((9, quiet.DriverLost), (15, quiet.DriverLost), (18, quiet.DriverLost), (999, quiet.DriverLost),
+                              (3, quiet.NoAnswer)):
+            card.nvml = SimpleNamespace(question=lambda: status)
+            with self.assertRaises(error):
+                card.ask('question')
+
+
+class MachineTests(unittest.TestCase):
+    """Machine.look with the readings of Windows replaced."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        me = os.getpid()
+        self.cpu, self.load = {0: 100.0, me: 1.0, 40: 5.0, 50: 5.0}, {}
+        names = {0: '', me: 'python.exe', 40: 'vmmemWSL', 50: 'another.exe'}
+        machine = self.machine = quiet.Machine.__new__(quiet.Machine)
+        machine.clock, machine.own, machine.locks = FalseClock(), 'own-', Path(folder.name)
+        machine.stop = machine.locks / 'STOP'
+        machine.docker = SimpleNamespace(turn=lambda: ('own-1\n', 0.0))
+        machine.events = SimpleNamespace(turn=lambda: ('', 0.0))
+        machine.card = SimpleNamespace(state=lambda: (2760, 10251, 95, 60))
+        machine.engines = SimpleNamespace(read=lambda: dict(self.load))
+        for name, reading in (('processes', lambda: {pid: {'parent': 1, 'created': 1, 'cpu_s': cpu_s, 'name': names[pid]}
+                                                     for pid, cpu_s in self.cpu.items()}),
+                              ('seconds_since_input', lambda: 1000.0)):
+            patch = unittest.mock.patch.object(quiet, name, reading)
+            patch.start()
+            self.addCleanup(patch.stop)
+        machine.known, machine.counted_at = quiet.processes(), machine.clock.now()
+        machine.loads, machine.container = {'cores': None, 'card': None, 'card_pid': None}, False
+
+    def look(self, after, *args, **options):
+        self.machine.clock.sleep(after)
+        look = self.machine.look(*args, **options)
+        return round(look['span_s'], 6), look['cores'] and round(look['cores'], 6), look['card'], look['card_pid']
+
+    def test_two_looks_close_together(self):
+        self.cpu[50], self.load = 15.0, {(50, '3D'): 4.0}
+        self.assertEqual(self.look(5.0), (5.0, 2.0, 4.0, 50))
+        # One drawing of the desktop, 50 ms after a look: not counted now, and only as a part of the whole later
+        self.cpu[50], self.load = 15.05, {(50, '3D'): 90.0, (40, '3D'): 80.0}
+        self.assertEqual(self.look(0.05, True), (0.0, 2.0, 4.0, 50))
+        # The container of the short look is still known to be ours when its load is counted
+        self.cpu[40], self.cpu[50], self.load = 9.0, 15.1, {(50, '3D'): 1.0, (40, '3D'): 80.0}
+        self.assertEqual(self.look(4.95), (5.0, 0.02, 1.0, 50))
+        self.assertEqual(self.look(5.0), (5.0, 0.0, 81.0, 40))      # and no longer in the one after
+
+    def test_programs_that_come_and_go_between_two_looks(self):
+        with unittest.mock.patch.object(os, 'cpu_count', lambda: 4):
+            self.cpu[0], self.cpu[os.getpid()] = 107.0, 1.5         # 13 s of 20 were not idle, half a second of it ours
+            self.assertEqual(self.look(5.0, alone=True)[1], 2.5)
+            self.cpu[0] = 114.0
+            self.assertEqual(self.look(5.0)[1], 0.0)                # beside a program of ours nothing can be said
+
+    def test_what_a_failed_reading_leaves(self):
+        look = self.machine.look()
+        self.assertEqual((look['clock'], look['log'], look['driver_lost'], look['hap_paused']), (True, True, None, False))
+        self.assertEqual(look['containers'], [])
+        (self.machine.locks / 'HAP-PAUSED').touch()
+        self.assertTrue(self.machine.look()['hap_paused'])
+        for error, clock, lost in ((quiet.NoAnswer('3'), None, None), (quiet.DriverLost('gone'), None, 'gone')):
+            self.machine.card.state = unittest.mock.Mock(side_effect=error)
+            look = self.machine.look()
+            self.assertEqual((look['clock'], look['driver_lost']), (clock, lost))
+        self.machine.card.state = lambda: (2760, 10251, 95, 60)
+        harmless = '<Event><Data>Graphics FECS Exception: Logging error 0x2</Data></Event>'
+        for answer, log, lost, harmless_ones in (
+                (('', 1.0), True, False, 0), ((None, 1.0), None, False, 0), (('', 60.0), None, False, 0),
+                ((harmless, 1.0), True, False, 1), ((f'{harmless}<Event>else</Event>', 1.0), True, True, 1),
+                (('not what was asked for', 1.0), None, False, 0)):
+            self.machine.events.turn = lambda: answer
+            look = self.machine.look()
+            self.assertEqual((look['log'], look['driver_lost'] is not None, look['logging_errors']), (log, lost, harmless_ones))
+
+    def test_the_reason_in_the_stop_file(self):
+        self.assertIsNone(self.machine.look()['stop'])
+        for said, found in ((b'', ''), (b'\xef\xbb\xbfa repair\r\n', 'a repair')):
+            self.machine.stop.write_bytes(said)
+            self.assertEqual(self.machine.look()['stop'], found)
+
+    def test_a_container_left_behind(self):
+        answers = ['own-1\nof-somebody\n', 'of-somebody\n', 'own-1\n', 'own-2\nof-somebody\n']
+        self.machine.docker.now = lambda patience_s: answers.pop(0)
+        self.assertEqual(self.machine.outlived(), [])       # the first answer may be older than the end of the client
+        self.assertEqual(self.machine.outlived(), ['own-2'])
+        self.machine.docker.now = unittest.mock.Mock(side_effect=quiet.NoAnswer('docker-ps'))
+        self.assertIsNone(self.machine.outlived())
+
+
+class ProgramTests(unittest.TestCase):
+    def test_a_start_cannot_lose_the_program(self):
+        """What may fail after the start comes in `held`, when the program is known; and it has no window to be closed."""
+        held_to = []
+        with tempfile.TemporaryDirectory() as folder, unittest.mock.patch.object(quiet, 'hold_to', held_to.append), \
+                unittest.mock.patch.object(quiet, 'kernel32', unittest.mock.MagicMock()), \
+                unittest.mock.patch.object(subprocess, 'Popen', unittest.mock.MagicMock()) as popen:
+            program = quiet.Program(['x'], f'{folder}/out', f'{folder}/err', mask=0xFFFC)
+            self.assertEqual(held_to, [0xFFFC])
+            self.assertEqual(popen.call_args.kwargs['creationflags'], 0x08000000 if os.name == 'nt' else 0)
+            self.assertFalse(program.held())        # the false Windows gives no mask
+            self.assertEqual(held_to, [0xFFFC, quiet.WATCHER_MASK])
+            self.assertTrue(quiet.Program(['x'], f'{folder}/out', f'{folder}/err').held())
+            self.assertEqual(len(held_to), 2)
+
+
+class PlanTests(unittest.TestCase):
+    def test_the_cases_of_the_rule(self):
+        count = {block: (len(turn.OMNIMD[block]), len(turn.DEEPMD[block])) for block in 'ABC'}
+        self.assertEqual(count, {'A': (16, 12), 'B': (24, 11), 'C': (12, 6)})
+        for block in 'ABC':
+            self.assertTrue(all(case in turn.OMNIMD[block] for case in turn.DEEPMD[block]))
+        forth, back = turn.round_plan('A', 1), turn.round_plan('A', 2)
+        self.assertEqual([slot for slot, _ in forth], ['new', 'old', 'deepmd', 'new again'])
+        self.assertEqual(back, [(slot, cases[::-1]) for slot, cases in reversed(forth)])
+        self.assertNotIn('old', [slot for slot, _ in turn.round_plan('C', 1)])
+
+    def test_how_much_a_sample_does(self):
+        self.assertEqual((turn.evaluations(0.2), turn.evaluations(522.0), turn.evaluations(9000.0)), (10000, 4, 1))
+        self.assertEqual([turn.deepmd_steps(ms) for ms in (5.0, 277.0, 1199.0, 1201.0, 9000.0)], [1000, 50, 50, 5, 1])
+        self.assertEqual(turn.deepmd_steps(277.0, turn.BETWEEN_SECONDS), 19)
+
+    def samples(self, block, natoms, counts, times=None):
+        """counts and times by slot, all of one case."""
+        case = next(c for c in turn.OMNIMD[block] if c['natoms'] == natoms)
+        return turn.name(case), [
+            {'block': block, 'slot': slot, 'case': turn.name(case), 'head': False, 'counts': i < n, 'ms': (times or {}).get(slot, 1.0)}
+            for slot, n in counts.items() for i in range(turn.ROUNDS[block])]
+
+    def measured(self, block, natoms, counts, times=None):
+        case, samples = self.samples(block, natoms, counts, times)
+        return turn.summarize(samples)[case]
+
+    def test_four_of_five_and_three_of_three(self):
+        full = {'new': 4, 'old': 4, 'deepmd': 4, 'new again': 4}
+        self.assertTrue(self.measured('A', 1536, full)['measured'])
+        for slot in full:
+            item = self.measured('A', 1536, {**full, slot: 3})
+            self.assertEqual((item['measured'], item['why']), (False, f'too few samples: {slot}'))
+        self.assertTrue(self.measured('A', 98304, {'new': 4, 'old': 4, 'new again': 4})['measured'])    # no DeePMD-kit there
+        three = {'new': 3, 'old': 3, 'deepmd': 3, 'new again': 3}
+        self.assertTrue(self.measured('B', 192, three)['measured'])
+        self.assertFalse(self.measured('B', 192, {**three, 'deepmd': 2})['measured'])
+
+    def test_the_control(self):
+        full = {'new': 5, 'old': 5, 'deepmd': 5, 'new again': 5}
+        for block, natoms, again, good in (('A', 1536, 1.019, True), ('A', 1536, 1.021, False), ('A', 1536, 0.979, False),
+                                           ('A', 192, 1.049, True), ('A', 192, 1.051, False), ('C', 224, 1.049, True)):
+            counts = {s: n for s, n in full.items() if s in turn.SLOTS[block]}
+            item = self.measured(block, natoms, counts, {'new again': again})
+            self.assertEqual(item['measured'], good, (natoms, again))
+
+    def test_what_is_said_of_two_builds(self):
+        full = {'new': 5, 'old': 5, 'deepmd': 5, 'new again': 5}
+        for old, said in ((1.019, 'no change shown'), (1.03, 'faster'), (0.97, 'slower')):
+            item = self.measured('A', 1536, full, {'old': old, 'deepmd': 4.0})
+            self.assertEqual(item['new_over_old']['said'], said)
+            self.assertEqual(item['deepmd_over_new'], {'least': 4.0, 'median': 4.0, 'both_go_into_the_readme': False})
+        item = self.measured('A', 192, full, {'old': 1.04, 'new again': 1.03})
+        self.assertEqual((item['new_over_old']['said'], item['beyond']), ('no change shown', 0.05))     # of a small frame
+
+    def test_the_frames_of_c_against_its_tables(self):
+        case = turn.grid('C', 'hap', (88,), (turn.F64,), (True,))[0]
+        samples = [{'slot': slot, 'case': turn.name(case), 'counts': True, 'ms': 1.0} for slot in turn.SLOTS['C']] * 5
+        for left, why in (({88: False}, None), ({88: True}, 'a frame left the tables'),
+                          ({}, 'its frames were not held against the tables')):    # the session ended before
+            item = turn.summarize(samples, left_tables=left)[turn.name(case)]
+            self.assertEqual((item['measured'], item.get('why')), (why is None, why))
+
+    def test_a_block_that_does_not_count(self):
+        def block(lost, unmeasured):
+            samples = [{'block': 'B', 'head': False, 'counts': i >= lost} for i in range(50)]
+            samples += [{'block': 'B', 'head': True, 'counts': False}] * 20         # as planned
+            samples += [{'block': 'B', 'head': False, 'counts': False, 'run_again': True}] * 20
+            samples += [{'block': 'A', 'head': False, 'counts': False}] * 20        # A is a block by itself
+            summary = {i: {'block': 'B', 'measured': i >= unmeasured} for i in range(50)}
+            return turn.void(samples, {**summary, 'other': {'block': 'A', 'measured': False}}, 'B')
+        self.assertIsNone(block(10, 10))
+        self.assertEqual(block(11, 0), '11 of 50 samples do not count')
+        self.assertEqual(block(0, 11), '11 of 50 cases are not measured')
+
+    def test_which_blocks_may_be_run_again(self):
+        first = {'again': None, 'does_not_count': {'A': None, 'B': '11 of 50 samples do not count', 'C': 'x'}}
+        self.assertEqual(turn.blocks_again(first), ('B', 'C'))
+        for refused in ({**first, 'again': {'record': 'x.json'}}, {'does_not_count': {'A': None}}, {}):
+            with self.assertRaises(ValueError):
+                turn.blocks_again(refused)
+
+    def test_what_the_manifest_names(self):
+        manifest = {'image': 'i', 'driver': 'd', 'commit': 'c', 'looks': 'every 5 s', 'files': {'rule': '1', 'x.py': '2'}}
+        found = {k: v for k, v in manifest.items() if k != 'looks'}
+        self.assertEqual(turn.changed(found, manifest), [])
+        self.assertEqual(turn.changed({**found, 'commit': None}, {**manifest, 'commit': None}), ['commit'])
+        self.assertEqual(turn.changed({**found, 'driver': 'e', 'files': {'rule': '0', 'y.py': '2'}}, manifest),
+                         ['driver', 'rule', 'x.py', 'y.py'])
+        for script in ('timings_report.py', 'alternated_report.py', 'timings_in_turn.py', turn.OLD_RECORD.name):
+            self.assertTrue(turn.SCRIPTS[script].is_file(), script)
+
+    def test_ten_minutes_of_the_idle_desktop(self):
+        clock = FalseClock()
+        machine = FalseMachine(clock)
+        machine.events = [(1100.0, 1101.0, {'cores': None, 'card': 4.0})]
+        found = turn.idle(machine, clock)
+        self.assertEqual(found['card'], {'no answer': 0, 'least': 1.0, 'median': 1.0, 'largest': 4.0})
+        self.assertEqual((found['cores']['no answer'], found['cores']['largest']), (1, 0.1))
+        self.assertEqual(found['card memory']['median'], 2.5e9)
+        self.assertEqual(clock.now(), 1600.0)
+
+    def test_the_list_of_starts(self):
+        with tempfile.TemporaryDirectory() as folder:
+            starts = Path(folder, 'starts.txt')
+            turn.note(starts, 'one')
+            turn.note(starts, f'two; {turn.said_of({"new": 0.001, "deepmd": -0.0123})}')
+            self.assertEqual(starts.read_text(encoding='utf-8'),
+                             'one\ntwo; with the watcher over without: new +0.10%, deepmd -1.23%\n')
+
+    def test_an_energy_deepmd_kit_printed(self):
+        """Prints of 2026-11-22 against the CPU's float64: the float32 model is off by more than its last digit."""
+        def case(precision, natoms=192, block='A', tables=True):
+            return {'block': block, 'natoms': natoms, 'precision': precision, 'tables': tables}
+        reference = -9966.463308185688
+        self.assertTrue(turn.energy_alike('-9966.4633', reference, case(turn.F64)))
+        self.assertFalse(turn.energy_alike('-9966.4631', reference, case(turn.F64)))
+        self.assertTrue(turn.energy_alike('-9966.4631', reference, case(turn.F32)))
+        self.assertTrue(turn.energy_alike('-79731.705', -79731.70647, case(turn.F32, 1536)))
+        self.assertFalse(turn.energy_alike('-9966.4628', reference, case(turn.F32)))    # 2.6e-6 eV per atom
+        # The tables of C within 1e-6 eV per atom beside the rounding of the print, its nets to the digits printed
+        self.assertTrue(turn.energy_alike('-58819.425', -58819.42461034597, case(turn.F64, 169, 'C')))
+        self.assertFalse(turn.energy_alike('-58819.426', -58819.42461034597, case(turn.F64, 169, 'C')))
+        self.assertTrue(turn.energy_alike('-600.00008', -600.0, case(turn.F64, 88, 'C')))
+        self.assertFalse(turn.energy_alike('-600.00010', -600.0, case(turn.F64, 88, 'C')))
+        self.assertFalse(turn.energy_alike('-600.00008', -600.0, case(turn.F64, 88, 'C', tables=False)))
+
+    def test_an_agreement_that_says_nothing_of_the_tables(self):
+        with tempfile.TemporaryDirectory() as folder:
+            result = {'natoms': 1, 'energy': -1.0, 'forces': [[0.0] * 3], 'virial': [[0.0] * 3] * 3}
+            for file in ('reference', 'out'):
+                Path(folder, file).write_text(json.dumps(result) + '\n')
+            programs = turn.Programs.__new__(turn.Programs)
+            programs.files = {'se_e2_a reference': Path(folder, 'reference')}
+            ended = [SimpleNamespace(poll=lambda: 0, out=f'{folder}/out', err=f'{folder}/err')]
+            Path(folder, 'err').write_text('device: a card\n')
+            self.assertEqual(programs.differences('se_e2_a', 1, ended), {'energy_per_atom': 0.0, 'force_max': 0.0})
+            # As omnimd-native-gpu-eval writes them
+            for said in ('note: frame 1 left the embedding table range; the exact networks were used',
+                         'warning: frame 1 has more neighbors than sel; nearest kept'):
+                Path(folder, 'err').write_text(f'device: a card\n{said}\n')
+                with self.assertRaises(turn.End):
+                    programs.differences('se_e2_a', 1, ended)
+
+    def test_the_frames_of_a_run_through_the_evaluator(self):
+        with tempfile.TemporaryDirectory() as folder:
+            programs = turn.Programs.__new__(turn.Programs)
+            programs.files = {'new evaluator': 'eval.exe', 'hap native': 'native'}
+            programs.work, programs.count = Path(folder), 0
+            lines = [{'kind': 'header'}, {'kind': 'frame', 'frame': {'positions': [1]}, 'step': 0},
+                     {'kind': 'frame', 'frame': {'positions': [2]}, 'step': 50}, {'kind': 'completed'}]
+            Path(folder, 'long.jsonl').write_text('\n'.join(map(json.dumps, lines)) + '\n')
+            (launch,) = programs.dynamics('long.jsonl')
+            self.assertEqual(turn.json_lines(launch['stdin']), [{'positions': [1]}, {'positions': [2]}])
+            self.assertEqual(launch['command'], ['eval.exe', 'native', '--precision', 'float64', '--compress', '0.5'])
+            Path(folder, 'out').write_text('{}\n')
+            for said, left in (('tables: 3 MiB\n', False),
+                               ('note: frame 2 left the embedding table range; the exact networks were used\n', True)):
+                Path(folder, 'err').write_text(said)
+                ended = [SimpleNamespace(poll=lambda: 0, out=f'{folder}/out', err=f'{folder}/err')]
+                self.assertEqual(programs.left_tables(ended), left)
+            Path(folder, 'out').write_text('')      # nothing evaluated says nothing of the tables
+            with self.assertRaises(turn.End):
+                programs.left_tables(ended)
+
+
+class LammpsTests(unittest.TestCase):
+    FRAME = {'species': ['H', 'O'], 'positions': [[0.1, 0.2, 0.3], [1.0, 2.0, 3.0]],
+             'cell': [[9.424, 0.0, 5.770535717582328e-16], [-4.712, 8.161423405264552, 5.770535717582328e-16], [0.0, 0.0, 13.758]]}
+
+    def test_the_data_file(self):
+        text = lammps_case.data_file(self.FRAME, ['O', 'H'])
+        self.assertIn('2 atoms\n2 atom types\n', text)
+        self.assertIn('0.0 8.161423405264552 ylo yhi\n0.0 13.758 zlo zhi\n-4.712 0.0 0.0 xy xz yz\n', text)
+        self.assertTrue(text.endswith('1 2 0.1 0.2 0.3\n2 1 1.0 2.0 3.0\n'))
+        turned = dict(self.FRAME, cell=[[9.4, 0.01, 0.0], [0.0, 8.0, 0.0], [0.0, 0.0, 13.0]])
+        with self.assertRaises(ValueError):
+            lammps_case.data_file(turned, ['O', 'H'])
+
+    def test_the_input(self):
+        held = lammps_case.input_file('/out/a.data', '/model/m.pth', ['O', 'H'], 20, 1000)
+        self.assertIn('mass 1 15.999\nmass 2 1.008\npair_style deepmd /model/m.pth\npair_coeff * * O H\n', held)
+        self.assertIn('timestep 1.0e-9\n', held)        # ps
+        self.assertTrue(held.endswith('run 20\nrun 1000\n'))
+        moving = lammps_case.input_file('/out/a.data', '/model/m.pth', ['Ca', 'O'], 500, 2500, dynamics=True)
+        self.assertIn('timestep 0.0005\n', moving)
+        self.assertNotIn('neigh', moving)
+
+    def test_the_container(self):
+        """In C the threads of the HAP runs, and the compressed model for its tables; in A neither."""
+        with tempfile.TemporaryDirectory() as folder:
+            Path(folder, 'frame.jsonl').write_text(json.dumps(self.FRAME) + '\n')
+            programs = turn.Programs.__new__(turn.Programs)
+            programs.work, programs.own, programs.count, programs.image = Path(folder), 'own-', 0, 'sha256:x'
+            programs.hap_types, programs.hap_atoms = ['H', 'O'], [2]
+            programs.files = {'hap frames': Path(folder, 'frame.jsonl'), 'se_e2_a 2': Path(folder, 'frame.jsonl'),
+                              'hap float64 tables': Path(folder, 'm-compressed.pth'),
+                              'se_e2_a float64 nets': Path(folder, 'water.pth')}
+            for block, model, tables, file, threads in (('C', 'hap', True, 'm-compressed.pth', lammps_case.HAP_THREADS),
+                                                        ('A', 'se_e2_a', False, 'water.pth', [])):
+                launch = programs.lammps(turn.grid(block, model, (2,), (turn.F64,), (tables,))[0], 500, 2500)
+                command = launch['command']
+                given = [command[i + 1] for i, word in enumerate(command) if word == '-e']
+                self.assertEqual(given, ['OMPI_ALLOW_RUN_AS_ROOT=1', 'OMPI_ALLOW_RUN_AS_ROOT_CONFIRM=1', *threads])
+                self.assertIn(f'pair_style deepmd /model/{file}\n', Path(launch['err']).with_suffix('.in').read_text())
+        self.assertEqual(lammps_case.HAP_THREADS, ['OMP_NUM_THREADS=2', 'DP_INTRA_OP_PARALLELISM_THREADS=2',
+                                                   'DP_INTER_OP_PARALLELISM_THREADS=1'])
+
+    def test_the_log(self):
+        table = '   Step          Temp          E_pair         E_mol          TotEng         Press     \n'
+        text = (table + '         0   300           -9966.4631      0             -9959.0565      4006.6322    \n'
+                'Loop time of 1.02982 on 1 procs for 20 steps with 192 atoms\n\nNeighbor list builds = 0\nrun 1000\n'
+                + table + '        20   300.02        -9966.4631      0             -9959.0565      4006.6322    \n'
+                'Loop time of 8.82699 on 1 procs for 1000 steps with 192 atoms\nNeighbor list builds = 3\n')
+        warm, timed = lammps_case.read_log(text)
+        self.assertEqual((warm['steps'], warm['builds'], warm['rows'][0]['E_pair']), (20, 0, '-9966.4631'))
+        self.assertEqual((timed['steps'], timed['loop_s'], timed['builds'], timed['rows'][0]['Temp']), (1000, 8.82699, 3, '300.02'))
+        self.assertEqual(lammps_case.read_log(table + 'ERROR: out of memory\n'), [])
+
+
+class NothingIsKilledTests(unittest.TestCase):
+    def test_no_way_to_end_a_program(self):
+        """The three files start programs with Popen only and name nothing that ends one."""
+        for file in (quiet, turn, lammps_case):
+            tree = ast.parse(Path(file.__file__).read_text(encoding='utf-8'))
+            for node in ast.walk(tree):
+                # Under another name nothing below would see them
+                if isinstance(node, ast.ImportFrom):
+                    self.assertNotIn(node.module, ('subprocess', 'os', 'signal'))
+                if isinstance(node, ast.Import):
+                    self.assertFalse([imported.name for imported in node.names
+                                      if imported.asname and imported.name in ('subprocess', 'os', 'signal')])
+                if isinstance(node, ast.With):      # one of Popen waits at its end
+                    for item in node.items:
+                        self.assertNotIn('Popen', ast.dump(item.context_expr))
+                if isinstance(node, ast.Attribute):
+                    self.assertNotIn(node.attr, ('kill', 'killpg', 'terminate', 'send_signal', 'communicate', 'check_call',
+                                                 'check_output', 'system', 'wait', 'TerminateProcess', 'TerminateJobObject',
+                                                 'NtTerminateProcess'))
+                    if isinstance(node.value, ast.Name) and node.value.id == 'subprocess':
+                        self.assertEqual(node.attr, 'Popen')
+                if isinstance(node, ast.keyword):
+                    self.assertNotEqual(node.arg, 'timeout')
+                if isinstance(node, ast.Constant) and isinstance(node.value, str):
+                    self.assertNotRegex(node.value.lower(), 'taskkill|stop-process|^kill$')
+                if isinstance(node, ast.List):
+                    words = [getattr(word, 'value', None) for word in node.elts]
+                    self.assertFalse({'stop', 'kill', 'rm', 'restart', 'pause'}.intersection(
+                        word for word in words if isinstance(word, str)))
+                    if words[:1] == ['docker']:
+                        self.assertIn(words[1], ('ps', 'run', 'image'))
+                if isinstance(node, ast.ImportFrom) and node.module == 'bench_alternated':
+                    # That driver ends programs in functions of its own
+                    self.assertEqual([imported.name for imported in node.names], ['errors', 'key', 'sha256'])
+        self.assertEqual({n for n in dir(quiet.Program) if not n.startswith('_')}, {'held', 'poll', 'seconds'})
+
+    def test_provenance_without_its_limit(self):
+        """provenance.py is not among them: it ends what takes longer than two minutes, but not when this driver asks."""
+        files = {'provenance.py': 'provenance.py', 'new evaluator': 'a', 'new engine': 'b', 'old evaluator': 'c'}
+        command = turn.provenance_command(files, None, 'checkout')
+        self.assertIn('--no-limit', command)
+        self.assertEqual(command[command.index('--repo') + 1], 'checkout')      # of the build that is timed, not of this file
+        path = Path(turn.__file__).resolve().parent.parent / 'scripts' / 'local' / 'provenance.py'
+        spec = importlib.util.spec_from_file_location('provenance', path)
+        provenance = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(provenance)
+        run = unittest.mock.Mock(return_value=SimpleNamespace(returncode=0, stdout='said'))
+        for options, limit in ([], 120), (['--no-limit'], None):
+            with unittest.mock.patch.object(subprocess, 'run', run), unittest.mock.patch.object(sys, 'argv', ['x', *options]), \
+                    unittest.mock.patch.object(provenance, 'describe', lambda *a: provenance.output(['git'])), \
+                    contextlib.redirect_stdout(io.TextIOWrapper(io.BytesIO())):
+                provenance.main()
+            self.assertEqual(run.call_args.kwargs['timeout'], limit)
+
+
+if __name__ == '__main__':
+    unittest.main()
