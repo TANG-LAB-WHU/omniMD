@@ -148,13 +148,39 @@ class Trainer:
         Path(request['output']).write_text(json.dumps(like(started, theta.tolist())), encoding='utf-8')
 
     def wait(self):
-        return 0
+        return self.returncode
 
     def poll(self):
-        return 0
+        return self.returncode
 
     def kill(self):
-        pass
+        raise AssertionError('stopped, but it had ended')
+
+
+def failing(part, code=1, leaves=(), stopped=False):
+    """A trainer that fails in one part with this code after it has written the files that end in `leaves`. The
+    output it reserved stays, empty. With `stopped` it fails only when it is stopped: it runs until then."""
+    class Failing(Trainer):
+        def __init__(self, command, stdout, **_):
+            super().__init__(command)
+            if Path(command[1]).name != f'part-{part}.json':
+                return
+            self.returncode = None if stopped else code
+            stdout.write('training stopped: CUDA_ERROR_ILLEGAL_ADDRESS\n')
+            output = Path(json.loads(Path(command[1]).read_text(encoding='utf-8'))['output'])
+            for file in output.parent.glob(output.name + '*'):
+                if not file.name.endswith(tuple(leaves) or ('nothing',)):
+                    file.unlink()
+            output.write_text('')
+
+        def wait(self):
+            assert self.returncode is not None, 'waits for one that runs on'
+            return self.returncode
+
+        def kill(self):
+            assert self.returncode is None, 'stopped, but it had ended'
+            self.returncode = code
+    return Failing
 
 
 def sampler(steps, batch, seed=3):
@@ -176,6 +202,7 @@ def write_record(path, record):
 
 class Replay(unittest.TestCase):
     def setUp(self):
+        self.trainer, self.options = Trainer, ('--share-card',)
         self.place = tempfile.TemporaryDirectory()
         self.addCleanup(self.place.cleanup)
         self.work = Path(self.place.name)
@@ -226,8 +253,9 @@ class Replay(unittest.TestCase):
         """The largest distance of a trained number from the run's, over how far the run moved it.
         `self.out` is the directory of the replay and `self.report` its report."""
         self.out = out = self.work / f'out-{len(list(self.work.glob("out-*")))}'
-        command = ['deepmd_replay.py', run, self.work / 'data.jsonl', self.work / 'initial.json', self.work, out, '--share-card', *more]
-        with unittest.mock.patch.object(replay.subprocess, 'Popen', Trainer), unittest.mock.patch.object(sys, 'argv', [str(c) for c in command]), \
+        command = ['deepmd_replay.py', run, self.work / 'data.jsonl', self.work / 'initial.json', self.work, out, *self.options, *more]
+        with unittest.mock.patch.object(replay.subprocess, 'Popen', self.trainer), unittest.mock.patch.object(sys, 'argv', [str(c) for c in command]), \
+                unittest.mock.patch.object(replay.time, 'sleep'), \
                 unittest.mock.patch.object(replay.subprocess, 'run', tester), contextlib.redirect_stdout(io.StringIO()):
             replay.main()
         self.report = json.loads((out / 'replay.json').read_text(encoding='utf-8'))
@@ -273,6 +301,36 @@ class Replay(unittest.TestCase):
             self.replay(run, '--part', '30', '--record', self.other(run, [wrong] + record[1:]))
         self.assertTrue((self.out / 'part-0.json').exists())
         self.assertFalse((self.out / 'part-1.json').exists())
+
+    def test_a_trainer_that_fails_ends_the_replay(self):
+        """Whatever it left: nothing, a snapshot that looks whole, or (the last part) only the output it reserved."""
+        run = self.run_directory(sampler(90, 4), 4)
+        whole = ('.step-60', '.step-60.adam')
+        for options, part, leaves, code in (
+                (('--share-card',), 1, (), 1), (('--share-card',), 1, whole, 1), (('--share-card',), 2, (), 3221226505),
+                ((), 1, (), 1), ((), 1, whole, 1), ((), 2, (), 1)):
+            with self.subTest(options=options, part=part, leaves=leaves):
+                self.options, self.trainer = options, failing(part, code, leaves)
+                with self.assertRaisesRegex(SystemExit, f'steps {30 * part} to {30 * part + 30} failed with code {code}: '
+                                                        'training stopped: CUDA_ERROR_ILLEGAL_ADDRESS'):
+                    self.replay(run, '--part', '30')
+                self.assertTrue((self.out / f'part-{part}.jsonl').exists())
+                self.assertFalse((self.out / f'part-{part + 1}.json').exists())
+                self.assertFalse((self.out / 'replay.json').exists())
+
+    def test_a_trainer_that_ends_without_its_snapshot_ends_the_replay(self):
+        run = self.run_directory(sampler(90, 4), 4)
+        for self.options in (('--share-card',), ()):
+            self.trainer = failing(1, code=0)
+            with self.assertRaisesRegex(SystemExit, r'steps 30 to 60 left no part-1\.native\.json\.step-60\.adam: training'):
+                self.replay(run, '--part', '30')
+
+    def test_a_trainer_stopped_by_force_has_not_failed(self):
+        run = self.run_directory(sampler(90, 4), 4)
+        self.options, self.trainer = (), failing(1, 1, ('.step-60', '.step-60.adam'), stopped=True)
+        self.assertLess(self.replay(run, '--part', '30'), 1e-12)
+        self.assertTrue(self.report['trainers_stopped_by_force'])
+        self.assertEqual([file.name for file in self.out.glob('part-*.native.json')], [])
 
     def test_a_test_that_cannot_run_costs_no_replay(self):
         run = self.run_directory(sampler(50, 4), 4)
