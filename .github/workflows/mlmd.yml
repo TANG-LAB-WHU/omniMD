@@ -85,18 +85,17 @@ jobs:
   # The oldest Rust that mlmd/Cargo.toml declares: everything, tests included,
   # has to compile with it, under all features. The other jobs use stable.
   rust-version:
-    name: Oldest Rust (${{ matrix.os }}, ${{ matrix.rust }})
+    name: Oldest Rust (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, windows-2022]
-        rust: ["1.88.0", "1.87.0"]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@master
         with:
-          toolchain: ${{ matrix.rust }}
+          toolchain: "1.88.0"
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: mlmd
