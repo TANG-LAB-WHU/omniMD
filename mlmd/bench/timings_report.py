@@ -42,6 +42,9 @@ NOT_ALIKE = """- In A and B LAMMPS holds the atoms and never rebuilds its neighb
   has it.
 - DeePMD-kit runs on Linux in Docker, whose machine is held to no cores and may land on the efficiency cores; omniMD
   runs on Windows, held to the performance cores.
+- The desktop's own programs kept about one processor busy (median 1.04 in ten minutes of the idle desktop, 2026-12-30).
+  Only more than 1.5 for 10 s takes a sample away. What such a load does to the times of each program was not measured.
+  The largest one of the session is in the record, beside the samples it took.
 - The least clock of the card, 2,700 MHz, is asked of omniMD's samples only. At 192 atoms in float32 DeePMD-kit loads
   the card by a third with se_e2_a and with the hybrid without se_e3, and the card then runs slower by itself; those
   samples count.

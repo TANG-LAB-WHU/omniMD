@@ -764,13 +764,19 @@ class DecisionTests(unittest.TestCase):
         self.assertEqual(quiet.game('samples 311\n'), '')
         self.assertEqual(quiet.game('game (12): 80%\r\nsamples 311\r\n'), 'game (12): 80%')
 
-    def test_ten_seconds_above_one_core(self):
+    def test_ten_seconds_above_one_and_a_half_cores(self):
         looks = self.looks(cores=3.0)
         self.assertEqual(quiet.verdict(looks, 0.0)[0], quiet.GO)
-        looks[-2]['cores'] = 1.1
+        looks[-2]['cores'] = 1.6
         self.assertEqual(quiet.verdict(looks, 0.0)[0], quiet.SPOILT)
-        looks[-2]['cores'] = 1.0
+        looks[-2]['cores'] = 1.5
         self.assertEqual(quiet.verdict(looks, 0.0)[0], quiet.GO)
+        self.assertIn(f'{quiet.LOAD_CORES} cores for {quiet.LOAD_S:.0f} s', quiet.LOAD)
+        # The desktop's own programs, about one processor on 2026-12-30, keep nothing from starting and spoil nothing
+        own = [dict(look, cores=1.1) for look in self.looks()]
+        self.assertIsNone(quiet.may_start(self.FACTS, own))
+        self.assertEqual(quiet.verdict(own, 0.0)[0], quiet.GO)
+        self.assertLessEqual(quiet.START_CORES, quiet.LOAD_CORES)
 
     def test_other_programs_on_the_card(self):
         r, once = quiet.RUN_CARD_PERCENT, quiet.RUN_CARD_AT_ONCE

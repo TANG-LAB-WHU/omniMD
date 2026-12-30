@@ -20,9 +20,10 @@ import subprocess
 import time
 
 # Section 5 of the rule, the start. The limits of processors, card and memory are held against ten minutes of the idle
-# desktop (`timings_in_turn.py idle`) before the rule is frozen
+# desktop (`timings_in_turn.py idle`) before the rule is frozen: the median of the processors must be below its limit,
+# the largest reading of the card and of its memory below theirs
 START_IDLE_S = 15 * 60          # no key or mouse for so long
-START_CORES = 0.5               # all other programs together, in processors
+START_CORES = 1.5               # all other programs together, in processors (the idle desktop took 1.04 on 2026-12-30)
 START_CARD_PERCENT = 5.0        # and of the card
 START_WINDOW_S = 60.0           # both for so long
 START_MEMORY_BYTES = 3e9        # of the card in use (the desktop alone held 2.5e9 on 2026-11-22)
@@ -30,7 +31,7 @@ START_MEMORY_BYTES = 3e9        # of the card in use (the desktop alone held 2.5
 LOOK_S = 5.0
 RUN_CARD_PERCENT = 15.0         # R of the rule: 15 until it is set, from the first dry run and before the freeze (5 to 15)
 RUN_CARD_AT_ONCE = 30.0
-LOAD_CORES = 1.0
+LOAD_CORES = 1.5                # never below START_CORES, or a session that may start would lose its samples at once
 LOAD_S = 10.0
 DOCKER_SILENT_S = 60.0
 LEAST_SPAN_S = 1.0              # not in the rule: over less than this a load says nothing
@@ -44,7 +45,7 @@ WORKS_PERCENT, WORKS_MEMORY_MHZ = 20, 10251
 WATCHER_MASK = 0xFFFF0000       # the efficiency cores of an i9-14900K, logical processors 16 to 31
 
 GO, UNKNOWN, SPOILT, PAUSE, END = range(5)
-LOAD = 'other programs above one core for 10 s'
+LOAD = 'other programs above 1.5 cores for 10 s'
 CARD = 'other programs on the card in one look'
 
 
@@ -79,7 +80,7 @@ def calm(look):
 
 
 def loaded(looks):
-    """For how many seconds up to the last look other programs have taken more than one core."""
+    """For how many seconds up to the last look other programs have taken more than LOAD_CORES processors."""
     return trailing(looks, lambda look: look['cores'] is not None and look['cores'] > LOAD_CORES)
 
 
