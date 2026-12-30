@@ -996,7 +996,7 @@ def stages(session, mode):
 
 def idle(machine, clock=quiet.Clock):
     """The readings behind the limits of a start, over ten minutes in which nobody touches the machine."""
-    found = {'idle_s': [], 'cores': [], 'card': [], 'card memory': []}
+    found = {'idle_s': [], 'cores': [], 'card': [], 'card_works': [], 'card memory': []}
     for _ in range(int(IDLE_S / quiet.LOOK_S)):
         clock.sleep(quiet.LOOK_S)
         readings = {**machine.look(alone=True), **machine.start_facts()}
