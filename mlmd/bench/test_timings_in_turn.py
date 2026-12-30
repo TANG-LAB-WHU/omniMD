@@ -5,6 +5,7 @@
 import ast
 import collections
 import contextlib
+import ctypes
 import functools
 import importlib.util
 import io
@@ -55,16 +56,29 @@ class FalseMachine:
         self.clock, self.events, self.keys, self.last = clock, [], [], clock.now()
         self.facts = {'P3 gone': True, 'CP2K': False, 'card memory': IDLE_MEMORY}
         self.playing, self.reading, self.left = '', (2760, 10251, 95, 60), []
+        self.known_to, self.card_failed, self.asked = {'card': self.last, 'containers': self.last}, None, self.last
+        self.docker_since = self.last
 
     def look(self, container=False, alone=False):
         now = self.clock.now()
         pressed = max([t for t in self.keys if t <= now], default=-1e6)
         look = {'at': now, 'span_s': now - self.last, 'idle_s': now - pressed, 'cores': IDLE_CORES, 'card': IDLE_CARD,
                 'card_pid': 7, 'containers': [], 'docker_silent_s': 0.0, 'driver_lost': None, 'logging_errors': 0,
-                'clock': True, 'log': True, 'hap_paused': True, 'stop': None, 'missing': {}}
+                'clock': True, 'log': True, 'hap_paused': True, 'stop': None, 'missing': {}, 'by_name': {'a program': IDLE_CORES}}
         for start, end, readings in self.events:
             if start <= now < end:
                 look.update(readings)
+        # As the readings of `quiet.Machine`, which has tests of its own. Docker answers what it was asked at the look before
+        if look['containers'] is not None:
+            self.known_to['containers'], self.docker_since = self.asked, now
+        elif 'docker_silent_s' not in [name for start, end, readings in self.events if start <= now < end for name in readings]:
+            look['docker_silent_s'] = now - self.docker_since
+        if look['span_s'] and look['card'] is not None:
+            self.known_to['card'], self.card_failed = now, None
+        elif look['span_s'] and self.card_failed is None:
+            self.card_failed = now
+        look['card_silent_s'] = 0.0 if self.card_failed is None else now - self.card_failed
+        look['known_to'], self.asked = dict(self.known_to), now
         if look['span_s']:      # otherwise it did not count the loads, and the next look has them
             self.last = now
         return look
@@ -258,7 +272,7 @@ class SessionTests(unittest.TestCase):
         self.assertFalse(bench.go([('pilot', pilot)]))
         record = bench.record()
         self.assertEqual(record['ended_because'], 'the STOP file: a repair')
-        self.assertNotIn('592', json.dumps(record))
+        self.assertNotIn('592', json.dumps({**record, 'pid': None}))
         for hidden in ('numbers', 'summary', 'does_not_count'):
             self.assertNotIn(hidden, record)
 
@@ -362,7 +376,177 @@ class SessionTests(unittest.TestCase):
 
     def test_a_reading_that_fails_after_the_last_sample(self):
         # The look at the end of sample 19 came too early to count the loads, and the next one gets no answer for them
-        self.lost_by_load(0, 0, [19], 'no answer: card', [(1140.0, 1141.0, {'span_s': 0.0}), (1145.0, 1146.0, {'card': None})])
+        self.lost_by_load(0, 0, [19], 'no answer: cores', [(1140.0, 1141.0, {'span_s': 0.0}), (1145.0, 1146.0, {'cores': None})])
+
+    def test_the_programs_of_a_load_are_named(self):
+        bench = self.bench()
+        bench.machine.events = [(1100.0, 1111.0, {'cores': 2.0, 'by_name': {'a.exe': 0.2, 'b.exe': 1.0, 'c.exe': 0.5, 'd.exe': 0.3}})]
+        self.assertTrue(bench.go())
+        self.assertIn('most processors: b.exe 1.00, c.exe 0.50, d.exe 0.30\n', bench.said.getvalue())
+        self.assertNotIn('b.exe', json.dumps(bench.record()))       # the names are for this machine
+
+    # The samples that end at 1100 and at 1112 s: the last of the old build and the third of DeePMD-kit
+    OPEN = (('old', 1100.0, 9), ('deepmd', 1112.0, 12))
+
+    def test_an_open_look_that_is_settled_by_nothing(self):
+        for what, (slot, at, k), looks in itertools.product(('card', 'containers'), self.OPEN, (1, 3)):
+            with self.subTest((what, slot, looks)), tempfile.TemporaryDirectory() as folder:
+                bench = Bench(folder)
+                bench.machine.events = [(at, at + 4 * looks - 1, {what: None})]
+                self.assertTrue(bench.go())
+                record = bench.record()
+                self.assertEqual(record['samples'][k]['slot'], slot)
+                self.assertEqual((len(record['samples']), [s['why'] for s in record['samples'] if s['why']], record['pauses']),
+                                 (20, [], []))
+                self.assertEqual(record['looks_without_answer'], {'card': 0, 'containers': 0, what: looks})
+                self.assertEqual(bench.said.getvalue().count(f'seen: no answer: {what};'), looks)
+                self.assertEqual(bench.said.getvalue().count(f'answered again: {what}, nothing found'), 1)
+
+    def test_an_open_look_that_is_settled_by_a_load_of_the_card(self):
+        """The answer is about all the time since the last one: also the sample that ended before it came is lost."""
+        for (slot, at, k), looks in itertools.product(self.OPEN, (1, 2)):
+            with self.subTest((slot, looks)), tempfile.TemporaryDirectory() as folder:
+                bench = Bench(folder)
+                came = at + 4 * looks
+                bench.machine.events = [(at, came - 1, {'card': None}), (came, came + 1, {'card': SOME_CARD})]
+                self.assertTrue(bench.go())
+                record, lost = bench.record(), list(range(k, k + looks + 1))
+                self.assertEqual(record['samples'][k]['slot'], slot)
+                self.assertEqual([i for i, s in enumerate(record['samples']) if s['why']], lost)
+                self.assertTrue(all(record['samples'][i]['why'] == [quiet.CARD] for i in lost))
+                self.assertEqual((record['pauses'], sum(s['counts'] for s in record['samples'])), ([], 16))     # repeated
+                self.assertIn('answered again: card, with what was seen', bench.said.getvalue())
+
+    def test_an_open_look_that_is_settled_beside_a_load(self):
+        """The load took the samples since 1104 s, the card those since its last answer at 1096 s."""
+        bench = self.bench()
+        bench.machine.events = [(1100.0, 1115.0, {'card': None}), (1116.0, 1117.0, {'card': SOME_CARD}), (1108.0, 1117.0, {'cores': 2.0})]
+        self.assertTrue(bench.go())
+        record = bench.record()
+        self.assertEqual({i: s['why'] for i, s in enumerate(record['samples']) if s['why']},
+                         {9: [quiet.CARD], 10: [quiet.CARD], **{i: [quiet.LOAD, quiet.CARD] for i in (11, 12, 13)}})
+        self.assertIn('answered again: card, with what was seen', bench.said.getvalue())
+        self.assertEqual((record['pauses'], sum(s['counts'] for s in record['samples'])), ([], 16))
+
+    def test_an_open_look_that_is_settled_by_somebody(self):
+        """A container of somebody else, or a game: the user goes first, and the round is made again."""
+        for (what, found, why), (slot, at, k) in itertools.product(
+                (('containers', ['of-somebody'], quiet.CONTAINER), ('card', A_GAME, quiet.CARD_PAUSE)), self.OPEN):
+            with self.subTest((what, slot)), tempfile.TemporaryDirectory() as folder:
+                bench = Bench(folder)
+                bench.machine.events = [(at, at + 3, {what: None}), (at + 4, at + 100, {what: found})]
+                self.assertTrue(bench.go())
+                record = bench.record()
+                self.assertEqual([p['why'] for p in record['pauses']], [why])
+                samples = record['samples']
+                self.assertEqual(samples[k]['slot'], slot)
+                # Docker's last answer was to a question from the beginning of the sample before
+                self.assertEqual([i for i, s in enumerate(samples) if why in s['why']],
+                                 [k - 1, k, k + 1] if what == 'containers' else [k, k + 1])
+                self.assertFalse(any(s['counts'] for s in samples[:k + 2]))
+                self.assertEqual((len(samples), sum(s['counts'] for s in samples[k + 2:])), (k + 2 + 20, 16))
+
+    def test_the_end_of_a_round_waits_for_an_open_look(self):
+        """The last sample ends at 1140 s and is one of omniMD; in a round of DeePMD-kit's slot alone it ends at 1080 s."""
+        for slots, last in ((None, 1140.0), ((('deepmd', turn.cases_of('deepmd', 'A', (192,))),), 1080.0)):
+            for what, found, lost in (('card', IDLE_CARD, False), ('containers', [], False), ('card', SOME_CARD, True),
+                                      ('containers', ['of-somebody'], True)):
+                with self.subTest((slots and 'deepmd', what, found)), tempfile.TemporaryDirectory() as folder:
+                    bench, ended = Bench(folder), []
+                    bench.machine.events = [(last, last + 6, {what: None}), (last + 10, last + 11, {what: found})]
+                    plan = unittest.mock.patch.object(turn, 'round_plan', lambda *a: slots) if slots else contextlib.nullcontext()
+                    with plan:
+                        self.assertTrue(bench.go([*bench.rounds(), ('then', lambda: ended.append(bench.clock.now()))]))
+                    record = bench.record()
+                    n = 5 if slots else 20
+                    self.assertEqual(record['samples'][n - 1]['slot'], 'deepmd' if slots else 'new again')
+                    self.assertGreaterEqual(ended[0], last + 10)
+                    self.assertEqual(sum(s['counts'] for s in record['samples']), 4 if slots else 16)
+                    self.assertEqual(len(record['samples']) > n, lost)
+                    self.assertEqual(record['samples'][n - 1]['counts'], not lost)
+                    self.assertEqual(len(record['pauses']), what == 'containers' and lost)
+
+    def test_sixty_seconds_without_an_answer(self):
+        for slot, at, k in self.OPEN:
+            with self.subTest(slot), tempfile.TemporaryDirectory() as folder:     # the card
+                bench = Bench(folder)
+                bench.machine.events = [(at, at + 100, {'card': None})]
+                self.assertTrue(bench.go())
+                record = bench.record()
+                self.assertEqual([p['why'] for p in record['pauses']], [quiet.CARD_SILENT])
+                self.assertNotIn('answered again', bench.said.getvalue())       # it did in the pause; those samples are gone
+                samples = record['samples']
+                self.assertEqual(samples[k]['slot'], slot)
+                silent = [i for i, s in enumerate(samples) if quiet.CARD_SILENT in s['why']]
+                self.assertEqual(silent[0], k)
+                self.assertEqual(silent, list(range(k, silent[-1] + 1)))
+                self.assertFalse(any(s['counts'] for s in samples[:silent[-1] + 1]))
+                # The last look without an answer comes 5 s before the card is back, or less, and a quiet minute after it
+                within = [t for t, *_ in bench.starts if at + 65 < t < at + 95 + quiet.START_WINDOW_S]
+                self.assertEqual(within, [])
+                self.assertEqual(sum(s['counts'] for s in samples), 16)
+            with self.subTest((slot, 'Docker')), tempfile.TemporaryDirectory() as folder:
+                bench = Bench(folder)
+                bench.machine.events = [(at, 1e9, {'containers': None})]
+                self.assertFalse(bench.go())
+                record = bench.record()
+                self.assertEqual((record['ended_because'], record['pauses']), ('Docker is silent', []))
+                self.assertEqual(record['samples'][k]['slot'], slot)
+                self.assertFalse(any(s['counts'] for s in record['samples']))
+                self.assertTrue(at + 55 <= bench.clock.now() <= at + 65)
+
+    def test_a_silent_card_at_the_end_of_a_round(self):
+        bench = self.bench()
+        bench.machine.events = [(1140.0, 1300.0, {'card': None})]
+        self.assertTrue(bench.go())
+        self.assertEqual([p['why'] for p in bench.record()['pauses']], [quiet.CARD_SILENT])
+        self.assertEqual([len(bench.record()['samples']), sum(s['counts'] for s in bench.record()['samples'])], [40, 16])
+
+    def test_open_looks_do_not_count_towards_three_in_a_row(self):
+        bench = self.bench()
+        bench.machine.events = [(self.DURING, self.DURING + 30, {'card': None})]
+        self.assertTrue(bench.go())
+        self.assertEqual((bench.record()['pauses'], len(bench.record()['samples'])), ([], 20))
+
+    def test_a_good_sample_with_an_open_look_breaks_a_row(self):
+        """Samples of 12 s with looks after 5, 10 and 12 s; a load takes the second, the third and the fifth."""
+        for what in ('card', 'containers'):
+            with self.subTest(what), tempfile.TemporaryDirectory() as folder:
+                bench = Bench(folder)
+                bench.lasts = 12.0
+                bench.machine.events = [(1077.0, 1097.0, {'cores': 2.0}), (1100.0, 1102.0, {what: None}), (1113.0, 1121.0, {'cores': 2.0})]
+                self.assertTrue(bench.go())
+                record = bench.record()
+                self.assertEqual([i for i, s in enumerate(record['samples']) if s['why']], [1, 2, 4])
+                self.assertEqual((record['pauses'], record['looks_without_answer'][what]), ([], 1))
+
+    def test_a_docker_that_is_always_slow_holds_nothing_up(self):
+        """Each answer is to a question from before the last open look; what is no sample waits for those until its own end."""
+        bench = self.bench()
+        look, looks = bench.machine.look, []
+
+        def slow(*args, **options):
+            found = look(*args, **options)
+            looks.append(found['at'])
+            if found['at'] > self.DURING:       # the answer to the question of the look before last, and at every second look none
+                found['containers'] = None if len(looks) % 2 else []
+                found['known_to']['containers'] = looks[-4 if len(looks) % 2 else -3]
+            return found
+        bench.machine.look, bench.lasts = slow, 8.0
+        self.assertTrue(bench.go([('agreement', bench.session.agreement), *bench.rounds()]))
+        self.assertEqual(sum(s['counts'] for s in bench.record()['samples']), 16)
+        self.assertLess(bench.clock.now(), 2000.0)
+
+    def test_an_open_look_during_the_agreement(self):
+        """What is no sample is settled before the next program starts; the first evaluation ends at 1064 s."""
+        for found, again in ((IDLE_CARD, False), (SOME_CARD, True)):
+            with self.subTest(found), tempfile.TemporaryDirectory() as folder:
+                bench = Bench(folder)
+                bench.machine.events = [(1064.0, 1068.0, {'card': None}), (1069.0, 1070.0, {'card': found})]
+                self.assertTrue(bench.go([('agreement', bench.session.agreement)]))
+                self.assertGreaterEqual(bench.starts[1][0], 1069.0)
+                self.assertEqual(bench.starts[0][1:] == bench.starts[1][1:], again)
+                self.assertEqual([d['why'] for d in bench.record()['disturbed']], [[quiet.CARD]] if again else [])
 
     def test_three_samples_in_a_row(self):
         bench = self.bench()
@@ -730,7 +914,8 @@ class SessionTests(unittest.TestCase):
 
 class DecisionTests(unittest.TestCase):
     LOOK = {'at': 2000.0, 'span_s': 5.0, 'idle_s': 5000.0, 'cores': IDLE_CORES, 'card': IDLE_CARD, 'containers': [],
-            'clock': True, 'log': True, 'docker_silent_s': 0.0, 'driver_lost': None, 'hap_paused': True, 'stop': None}
+            'clock': True, 'log': True, 'docker_silent_s': 0.0, 'card_silent_s': 0.0, 'driver_lost': None, 'hap_paused': True,
+            'stop': None}
     FACTS = {'P3 gone': True, 'CP2K': False, 'card memory': IDLE_MEMORY, 'game': ''}
 
     def looks(self, count=12, **last):
@@ -752,7 +937,7 @@ class DecisionTests(unittest.TestCase):
         for name in ('idle_s', 'cores', 'card', 'containers', 'clock', 'log'):
             self.assertEqual(quiet.may_start(self.FACTS, self.looks(**{name: None})), f'no answer: {name}')
             action, why = quiet.verdict(self.looks(**{name: None}), 1000.0)
-            self.assertNotEqual(action, quiet.GO)
+            self.assertEqual(action, quiet.UNKNOWN if name in ('card', 'containers') else quiet.SPOILT)
             self.assertIn('no answer', why)
         # A gap within the minute is no quiet minute either
         looks = self.looks()
@@ -791,6 +976,66 @@ class DecisionTests(unittest.TestCase):
         looks = [*self.looks(card=SOME_CARD), dict(self.LOOK, at=2000.3, span_s=0.0, card=SOME_CARD)]
         self.assertEqual(quiet.verdict(looks, 0.0), (quiet.SPOILT, quiet.CARD))
 
+    def test_a_look_without_the_cards_answer(self):
+        # It is no quiet look between two loads, and what the look before saw is not said again
+        looks = self.looks(card=SOME_CARD)
+        looks[-2]['card'], looks[-3]['card'] = None, SOME_CARD
+        self.assertEqual(quiet.verdict(looks, 0.0), (quiet.PAUSE, quiet.CARD_PAUSE))
+        looks = self.looks(card=None)
+        looks[-2]['card'] = SOME_CARD
+        self.assertEqual(quiet.verdict(looks, 0.0), (quiet.UNKNOWN, 'no answer: card'))
+        self.assertEqual(quiet.verdict(self.looks(card=None, containers=None), 0.0), (quiet.UNKNOWN, 'no answer: card, containers'))
+        for silent, found in ((59.9, (quiet.UNKNOWN, 'no answer: card')), (60.0, (quiet.PAUSE, quiet.CARD_SILENT))):
+            self.assertEqual(quiet.verdict(self.looks(card=None, card_silent_s=silent), 0.0), found)
+        # A failed reading of the processors takes the sample, also beside one of the card
+        self.assertEqual(quiet.verdict(self.looks(card=None, cores=None), 0.0), (quiet.SPOILT, 'no answer: cores'))
+
+    def test_the_share_of_an_engine_from_two_raw_readings(self):
+        before = {'pid_7_luid_1_eng_0': (100, 1000), 'pid_8_luid_1_eng_0': (50, 1000), 'pid_9_luid_1_eng_0': (5, 1000), 'x': (0, 0)}
+        now = {'pid_7_luid_1_eng_0': (350, 2000), 'pid_8_luid_1_eng_0': (40, 2000), 'pid_10_luid_1_eng_0': (900, 2000), 'x': (9, 9)}
+        self.assertEqual(quiet.shares(before, now), {(7, 'luid_1_eng_0'): 25.0, (8, 'luid_1_eng_0'): 4.0,
+                                                     (10, 'luid_1_eng_0'): 90.0})       # 10 began after the first, 8 again
+        self.assertEqual(quiet.shares({}, now), {})
+        self.assertEqual(quiet.shares(now, now), {})
+
+    def test_the_raw_counters_as_pdh_gives_them(self):
+        """PDH_RAW_COUNTER_ITEM_W in 64 bit: the name, then PDH_RAW_COUNTER with its first and second value."""
+        item = quiet.EngineLoad.Item
+        self.assertEqual((ctypes.sizeof(item), item.name.offset, item.status.offset, item.ran.offset, item.clock.offset),
+                         (48, 0, 8, 24, 32))
+        given = (item * 3)(item('pid_7_a', 0, 0, 0, 5, 1000, 0), item('pid_7_b', 0xC0000BBA, 0, 0, 6, 1000, 0), item('pid_8_a', 1, 0, 0, 7, 1000, 0))
+
+        def ask(name, *args, allowed=()):
+            if name == 'PdhGetRawCounterArrayW':
+                counter, size, count, buffer = args
+                size._obj.value, count._obj.value = ctypes.sizeof(given), 3
+                if buffer is not None:
+                    ctypes.memmove(buffer, given, ctypes.sizeof(given))
+        engines = quiet.EngineLoad.__new__(quiet.EngineLoad)
+        engines.ask, engines.query, engines.counter = ask, None, None
+        self.assertEqual(engines.raw(), {'pid_7_a': (5, 1000), 'pid_8_a': (7, 1000)})
+
+    def test_the_counters_after_a_reading_that_failed(self):
+        """The next one is then about all the time since the last that was answered."""
+        def reading(ran, clock):
+            return {'pid_7_x': (ran, clock)}
+        engines = quiet.EngineLoad.__new__(quiet.EngineLoad)
+        engines.before = reading(0, 0)
+        engines.raw = unittest.mock.Mock(side_effect=[reading(100, 1000), quiet.NoAnswer('0x1'), {}, reading(1000, 4000), reading(1000, 5000)])
+        self.assertEqual(engines.read(), {(7, 'x'): 10.0})
+        for _ in range(2):
+            with self.assertRaises(quiet.NoAnswer):
+                engines.read()
+        self.assertEqual(engines.read(), {(7, 'x'): 30.0})
+        self.assertEqual(engines.read(), {(7, 'x'): 0.0})
+
+    def test_who_took_most_in_a_load(self):
+        looks = self.looks(3)
+        for look, cores, by_name in zip(looks, (1.0, 2.0, 3.0), ({'c': 9.0}, {'a': 2.0}, {'a': 1.0, 'b': 2.0})):
+            look.update(cores=cores, by_name=by_name)
+        self.assertEqual(quiet.loaded_by(looks), [('a', 1.5), ('b', 1.0)])
+        self.assertEqual(quiet.loaded_by(self.looks()), [])
+
     def test_the_entries_of_the_driver(self):
         """As wevtutil gives them: one after the other, without a root."""
         def entry(provider, number, text):
@@ -815,7 +1060,7 @@ class DecisionTests(unittest.TestCase):
         clock.sleep(61)
         answer, silent = question.turn()
         self.assertIsNone(answer)
-        self.assertGreaterEqual(silent, quiet.DOCKER_SILENT_S)
+        self.assertGreaterEqual(silent, quiet.SILENT_S)
         with self.assertRaises(quiet.NoAnswer):
             question.now(patience_s=5)
         self.assertEqual(len(programs), 1)      # not asked again beside itself
@@ -829,11 +1074,12 @@ class DecisionTests(unittest.TestCase):
                 program.out, program.poll = out, lambda: None if clock.now() < program.ends else code
                 return program
             for code, answer in ((0, 'name\n'), (1, None)):
-                question = quiet.Question(['x'], f'{folder}/x', clock, start)
+                question, asked = quiet.Question(['x'], f'{folder}/x', clock, start), clock.now()
                 question.turn()
                 clock.sleep(5)
                 found, silent = question.turn()
                 self.assertEqual((found, silent), (answer, 0.0 if code == 0 else 5.0))
+                self.assertEqual(question.answered, asked if code == 0 else None)
 
     def test_whose_program_it_is(self):
         def process(parent, created, cpu_s, name='x'):
@@ -844,6 +1090,11 @@ class DecisionTests(unittest.TestCase):
         ours = quiet.family(now, 10)
         self.assertEqual(ours, {10, 11, 12})        # 13 is older than its parent: that id was another's
         self.assertEqual(quiet.family(now, 10, with_docker=True), {10, 11, 12, 40})
+        names = {41: 'com.docker.backend.exe', 42: 'Docker Desktop.exe', 43: 'com.docker.build.exe', 44: 'vmwp.exe', 45: 'docker.exe',
+                 46: 'dockerless.exe'}
+        named = {**now, **{pid: process(1, 1, 0.0, name) for pid, name in names.items()}}
+        self.assertEqual(quiet.family(named, 10), {10, 11, 12})
+        self.assertEqual(quiet.family(named, 10, with_docker=True), {10, 11, 12, 40, 41, 42, 43, 44})
         self.assertAlmostEqual(quiet.cores_of_others(before, now, ours, 5.0), (4.0 + 2.5 + 10.0) / 5)
         load = {(11, '3D'): 90.0, (20, '3D'): 4.0, (13, '3D'): 3.0, (20, 'copy'): 5.0, (99, '3D'): 50.0}
         self.assertEqual(quiet.card_of_others(load, now, ours), (7.0, 20))
@@ -893,7 +1144,7 @@ class MachineTests(unittest.TestCase):
         machine = self.machine = quiet.Machine.__new__(quiet.Machine)
         machine.clock, machine.own, machine.locks = FalseClock(), 'own-', Path(folder.name)
         machine.stop = machine.locks / 'STOP'
-        machine.docker = SimpleNamespace(turn=lambda: ('own-1\n', 0.0))
+        machine.docker = SimpleNamespace(turn=lambda: ('own-1\n', 0.0), answered=None)
         machine.events = SimpleNamespace(turn=lambda: ('', 0.0))
         machine.card = SimpleNamespace(state=lambda: (2760, 10251, 95, 60))
         machine.engines = SimpleNamespace(read=lambda: dict(self.load))
@@ -904,7 +1155,8 @@ class MachineTests(unittest.TestCase):
             patch.start()
             self.addCleanup(patch.stop)
         machine.known, machine.counted_at = quiet.processes(), machine.clock.now()
-        machine.loads, machine.container = {'cores': None, 'card': None, 'card_pid': None}, False
+        machine.loads, machine.container = dict(machine.NOTHING), False
+        machine.forget()
 
     def look(self, after, *args, **options):
         self.machine.clock.sleep(after)
@@ -929,7 +1181,103 @@ class MachineTests(unittest.TestCase):
             self.cpu[0] = 114.0
             self.assertEqual(self.look(5.0)[1], 0.0)                # beside a program of ours nothing can be said
 
+    def test_the_answer_of_the_card_after_open_looks(self):
+        """It is about all the time since the last one, so the programs of all that time are told apart."""
+        start = self.machine.clock.now()
+        self.look(5.0)
+        self.machine.engines.read = unittest.mock.Mock(side_effect=quiet.NoAnswer('0xc0000bba'))
+        self.cpu[50] = 10.0
+        for i in range(3):
+            self.machine.clock.sleep(5.0)
+            look = self.machine.look(container=i == 0)      # a container of ours ran in the first
+            self.assertEqual((look['card'], look['card_silent_s'], look['known_to']['card']), (None, 5.0 * i, start + 5.0))
+            self.assertEqual(look['cores'], 1.0 if i == 0 else 0.0)     # the processors have their answer
+        self.machine.clock.sleep(0.5)
+        look = self.machine.look()      # too soon to ask again
+        self.assertEqual((look['span_s'], look['card'], look['card_silent_s']), (0.0, None, 10.5))
+        self.machine.engines.read = lambda: {(40, '3D'): 80.0, (50, '3D'): 3.0}
+        del self.cpu[50]                # it has ended meanwhile
+        self.machine.clock.sleep(4.5)
+        look = self.machine.look()
+        self.assertEqual((look['card'], look['card_pid'], look['card_silent_s'], look['known_to']['card']), (3.0, 50, 0.0, look['at']))
+        self.assertEqual(self.look(5.0)[2:], (80.0, 40))    # no longer ours, and 50 is no longer known
+
+    def test_until_when_dockers_answer_reaches(self):
+        """An answer settles an open look only if its question was asked after that look."""
+        machine, lasts = self.machine, [0.2, 0.2, 7.0, 6.0, 0.2, 0.2]
+        with tempfile.TemporaryDirectory() as folder:
+            def start(command, out, err):
+                Path(out).write_text('own-1\n')
+                program = FalseProgram(machine.clock, {'err': err, 'mask': None}, lasts.pop(0))
+                program.out = out
+                return program
+            machine.docker = quiet.Question(['docker', 'ps'], f'{folder}/x', machine.clock, start)
+            began, found = machine.clock.now(), []
+            for _ in range(8):
+                machine.clock.sleep(5.0)
+                look = machine.look()
+                found.append((look['at'] - began, look['containers'], look['known_to']['containers'] - began))
+        self.assertEqual(found, [
+            (5.0, None, -math.inf),
+            (10.0, [], 5.0),
+            (15.0, [], 10.0),       # asks what takes 7 s
+            (20.0, None, 10.0),     # open
+            (25.0, [], 15.0),       # that answer, asked for at 15 s, does not settle the look at 20 s; asks what takes 6 s
+            (30.0, None, 15.0),
+            (35.0, [], 25.0),       # asked for at 25 s: settles the look at 20 s and not that at 30 s
+            (40.0, [], 35.0)])
+
+    def test_an_answer_beside_a_question_that_cannot_be_asked(self):
+        """The answer that has just come is not lost with it."""
+        machine, starts = self.machine, []
+        with tempfile.TemporaryDirectory() as folder:
+            def start(command, out, err):
+                starts.append(out)
+                if len(starts) > 1:
+                    raise PermissionError('docker-ps.out is held')
+                Path(out).write_text('of-somebody\n')
+                program = FalseProgram(machine.clock, {'err': err, 'mask': None}, 0.2)
+                program.out = out
+                return program
+            machine.docker = quiet.Question(['docker', 'ps'], f'{folder}/x', machine.clock, start)
+            began, found = machine.clock.now(), []
+            for _ in range(3):
+                machine.clock.sleep(5.0)
+                look = machine.look()
+                found.append((look['containers'], look['known_to']['containers'] - began, look['docker_silent_s']))
+        self.assertEqual(found, [(None, -math.inf, 0.0), (['of-somebody'], 5.0, 0.0), (None, 5.0, 5.0)])
+
+    def test_a_program_that_began_while_the_card_gave_no_answer(self):
+        """Its load is in the answer that settles the look, also with a process id that was ours before."""
+        ours, reading = os.getpid() + 1, lambda ran, clock: {'pid_50_3D': (0, clock), **ran}
+        for pid, parent, ran in ((60, 1, 0), (ours, os.getpid(), 70), (ours, os.getpid(), 950)):
+            with self.subTest((pid, ran)):
+                machine = self.machine
+                table = {os.getpid(): (1, 1), 50: (1, 1), **({pid: (parent, 5)} if pid == ours else {})}
+                machine.engines = quiet.EngineLoad.__new__(quiet.EngineLoad)
+                machine.engines.before = {**reading({}, 0), **({f'pid_{pid}_3D': (ran, 0)} if pid == ours else {})}
+                machine.engines.raw = unittest.mock.Mock(side_effect=[
+                    quiet.NoAnswer('0x1'), quiet.NoAnswer('0x1'), reading({f'pid_{pid}_3D': (900, 1000)}, 1000)])
+                with unittest.mock.patch.object(quiet, 'processes', lambda: {
+                        p: {'parent': of, 'created': at, 'cpu_s': 0.0, 'name': 'x'} for p, (of, at) in table.items()}):
+                    machine.known, machine.counted_at = quiet.processes(), machine.clock.now()
+                    machine.forget()
+                    self.assertEqual(self.look(5.0)[2], None)
+                    table[pid] = (1, 9)         # of nobody we know
+                    self.assertEqual(self.look(5.0)[2], None)
+                    self.assertEqual(self.look(5.0)[2:], (83.0 if ran == 70 else 90.0, pid))
+
+    def test_a_program_of_ours_with_the_id_of_another(self):
+        """A small program of Windows had it a look before."""
+        table, pid = {os.getpid(): (1, 1), 50: (1, 1), 60: (50, 5)}, 60
+        with unittest.mock.patch.object(quiet, 'processes', lambda: {
+                p: {'parent': of, 'created': at, 'cpu_s': 0.0, 'name': 'x'} for p, (of, at) in table.items()}):
+            self.look(5.0)
+            table[pid], self.load = (os.getpid(), 9), {(pid, '3D'): 90.0, (50, '3D'): 2.0}
+            self.assertEqual(self.look(5.0)[2:], (2.0, 50))
+
     def test_what_a_failed_reading_leaves(self):
+        self.assertEqual(set(self.machine.look()) - {'at'}, set(FalseMachine(FalseClock()).look()) - {'at'})
         look = self.machine.look()
         self.assertEqual((look['clock'], look['log'], look['driver_lost'], look['hap_paused']), (True, True, None, False))
         self.assertEqual(look['containers'], [])

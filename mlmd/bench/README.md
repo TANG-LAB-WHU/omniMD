@@ -149,7 +149,9 @@ the records and `starts.txt` into `results/` after the last session.
 It starts and goes on only while nobody uses the machine (`quiet_machine.py`
 looks every 5 s for keys, other programs on the card or the processor, and a
 lost driver), throws samples away for the reasons of the rule only and keeps
-them in the record with the reason, and ends no program by force: one that
+them in the record with the reason. If the card's counters or Docker give no
+answer, the next one settles what ran meanwhile; after 60 s without, the card
+pauses the session and Docker ends it. It ends no program by force: one that
 hangs is reported and left alone. A file `STOP` in the work directory ends it
 and holds the reason. The record shows no times until the session has ended,
 and none at all if a run ended before its first sample; the work directory has

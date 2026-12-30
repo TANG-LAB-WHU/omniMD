@@ -22,6 +22,8 @@ without loading and the start: omniMD's engine on standard error, LAMMPS in its 
 The session starts only on a quiet machine (`quiet_machine.py`) and holds the lanes of the card and of the builds. Of P3
 it sees only that its supervisor is gone; that P3 is over is checked by the person who starts.
 While it runs it looks at the machine every 5 s, or between the samples only if the manifest was made with --between.
+A look without an answer of the card's counters or of Docker takes no sample: the next answer says what became of all since
+the last one, and no round is complete before it.
 If the user comes back, the sample that runs ends by itself, the lanes are given back, and the round begins again once
 the machine is quiet. Nothing is ever ended by force: a program that hangs is left alone, reported, and ends the
 session. A file STOP in the work directory ends it too; what it says is the reason in the record.
@@ -594,7 +596,8 @@ class Session:
         self.row, self.card_left = 0, False
         self.record = {'started': stamp(), 'pid': os.getpid(), 'looks': LOOKS[between], 'waits': [], 'pauses': [], 'disturbed': [],
                        'complete': [], 'agreement': {}, 'left_tables': {}, 'driver_logging_errors': 0,
-                       'largest_of_others': {'card': 0.0, 'cores': 0.0}}
+                       'largest_of_others': {'card': 0.0, 'cores': 0.0}, 'looks_without_answer': {'card': 0, 'containers': 0}}
+        self.open = {}      # {'card' or 'containers': the last look without its answer}, until one settles it
 
     def log(self, text):
         print(text, flush=True)
@@ -630,20 +633,39 @@ class Session:
         look, largest = self.looks[-1], self.record['largest_of_others']
         largest.update({k: max(largest[k], look[k] or 0.0) for k in largest})   # R of the rule comes from the first dry run's
         self.record['driver_logging_errors'] = max(self.record['driver_logging_errors'], look['logging_errors'])
+        for what, missed in self.record['looks_without_answer'].items():
+            if look[what] is None:
+                self.open[what] = look['at']
+                self.record['looks_without_answer'][what] = missed + 1
         if why:
             self.log(f'seen: {why}; card {look["card"]} % {self.machine.name_of(look["card_pid"])}, cores {look["cores"]}, '
                      f'containers {look["containers"]}, {look["missing"]}')
-            lost = [] if sample is None else [sample]
-            if action == quiet.SPOILT:
-                # Every sample that overlaps the seconds this is about, but for a rounding: also one that ended after its
-                # last look had come too early to count the loads
-                since = look['at'] - (quiet.loaded(self.looks) if why == quiet.LOAD else look['span_s']) + 1e-3
-                lost += [s for s in self.samples if s['span'][1] > since]
-            for one in lost:
-                one['counts'] = False
-                if why not in one['why']:
-                    one['why'].append(why)
+            if why == quiet.LOAD:
+                self.log('most processors: ' + ', '.join(f'{name} {cores:.2f}' for name, cores in quiet.loaded_by(self.looks)))
+        if action not in (quiet.GO, quiet.UNKNOWN):     # an open look takes nothing yet
+            # Every sample that overlaps the seconds this is about, but for a rounding: also one that ended after its last
+            # look had come too early to count the loads, or before the answer came
+            known, since = self.looks[-2]['known_to'], {why: math.inf}
+            if why in quiet.ANSWERS:
+                since[why] = known[quiet.ANSWERS[why]]
+            elif action == quiet.SPOILT:
+                since[why] = look['at'] - (quiet.loaded(self.looks) if why == quiet.LOAD else look['span_s'])
+            if action == quiet.SPOILT and look['span_s'] and (look['card'] or 0.0) > quiet.RUN_CARD_PERCENT:
+                since[quiet.CARD] = known['card']       # also beside another reason, which may be about a shorter time
+            for reason, began in since.items():
+                for one in [sample] * (sample is not None) + [s for s in self.samples if s['span'][1] > began + 1e-3]:
+                    one['counts'] = False
+                    if reason not in one['why']:
+                        one['why'].append(reason)
+        for what in [what for what, at in self.open.items() if look['known_to'][what] >= at]:
+            del self.open[what]
+            self.log(f'answered again: {what}, {"with what was seen" if self.found(what) else "nothing found"}')
         return action, why
+
+    def found(self, what):
+        """Whether the last answer says something against the samples."""
+        look = self.looks[-1]
+        return bool(look['containers']) if what == 'containers' else (look['card'] or 0.0) > quiet.RUN_CARD_PERCENT
 
     def check(self):
         """A look between the samples."""
@@ -653,8 +675,10 @@ class Session:
 
     def finish(self):
         """Looks until nothing more can be found against the samples that ended: the last look may have come too early
-        to count the loads, and a load may still become one of 10 s."""
-        while self.looks[-1]['span_s'] == 0 or 0 < quiet.loaded(self.looks) < quiet.LOAD_S:
+        to count the loads or may be open, and a load may still become one of 10 s."""
+        end = self.samples[-1]['span'][1] if self.samples else self.looks[-1]['at']
+        while (self.looks[-1]['span_s'] == 0 or 0 < quiet.loaded(self.looks) < quiet.LOAD_S
+               or quiet.open_since(self.looks) < end):
             self.clock.sleep(quiet.LOOK_S)
             self.check()
 
@@ -687,7 +711,7 @@ class Session:
         action, why = seen
         if action == quiet.SPOILT:
             self.row += why != quiet.CARD       # the card has a rule of its own, two looks in a row
-        elif action == quiet.GO:
+        elif action < quiet.SPOILT:         # also with an open look: that takes nothing by itself
             self.row = 0
         if self.row == SPOILT_IN_A_ROW:
             action, why = max(action, quiet.PAUSE), f'three samples in a row: {why}'
@@ -726,7 +750,7 @@ class Session:
         # From the last look and not from now: a key pressed during the game check must be found by the next one
         self.looked = self.began = self.looks[-1]['at']
         self.first = self.began if self.first is None else self.first
-        self.row, wait['to'] = 0, stamp()
+        self.row, self.open, wait['to'] = 0, {}, stamp()
         self.log('the machine is quiet; the session goes')
 
     # --- samples ---
@@ -805,6 +829,12 @@ class Session:
             self.before()
             seen_by = {'at': stamp(), 'what': what, 'card': [], 'why': []}
             ended, seen = self.attend(prepare(), seen_by, container)
+            # It is no sample that could be lost later, so what is open now is settled first; not what a slow Docker leaves open
+            # after its end
+            missed = dict(self.open)
+            while seen[0] < quiet.SPOILT and any(self.looks[-1]['known_to'][what] < at for what, at in missed.items()):
+                self.clock.sleep(quiet.LOOK_S)
+                seen = max(seen, self.look(seen_by), key=lambda one: one[0])
             if seen[0] >= quiet.SPOILT:
                 self.record['disturbed'].append({k: seen_by[k] for k in ('at', 'what', 'why')})
             self.settle(seen)

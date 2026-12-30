@@ -48,7 +48,7 @@ def session():
     files = {'new evaluator': 'aa', 'new engine': 'bb', 'old evaluator': 'cc',
              **{label: turn.sha256(path) for label, path in turn.SCRIPTS.items()}}
     return {'started': AT, 'ended': AT, 'ended_because': 'complete', 'does_not_count': dict.fromkeys('ABC'),
-            'looks': 'every 5 s', 'again': None, 'driver_logging_errors': 2, 'starts': [f'{AT} run x.json, manifest sha256 ee'],
+            'looks': 'every 5 s', 'again': None, 'driver_logging_errors': 2, 'looks_without_answer': {'card': 3, 'containers': 4}, 'starts': [f'{AT} run x.json, manifest sha256 ee'],
             'manifest': {'files': files, 'image': 'sha256:dd', 'driver': '617.42', 'commit': 'abc1234'}, 'samples': samples,
             'summary': turn.summarize(samples, left_tables={88: False, 169: False, 224: True}),
             'pauses': [{'at': AT, 'why': 'key or mouse'}],
@@ -71,6 +71,10 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(builds, '| se_e2_a 192 float64 nets | 1.50 | 1.00 | -33.3%, faster |')
         # 1.2421 and 10.8657 ms in the record of 2026-11-22
         self.assertEqual(days, '| se_e2_a 192 float64 nets | 1.24 | 1.50 | +20.8%, slower | 10.9 | 8.00 | -26.4%, faster |')
+
+    def test_looks_without_an_answer(self):
+        (line,) = [line for line in self.report() if line.startswith('Looks without an answer')]
+        self.assertTrue(line.startswith('Looks without an answer: the card 3, Docker 4. '), line)
 
     def test_deepmd_kits_own_scatter(self):
         """3 % over its 277.186 ms of 2026-11-22, which is beyond the control and the 2 %, but not beyond a scatter of 4 %."""
