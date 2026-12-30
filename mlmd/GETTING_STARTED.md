@@ -37,7 +37,8 @@ Always choose new output names: existing outputs are never overwritten.
 Install Git and Rust/Cargo using the [official Rust installer](https://rust-lang.org/tools/install/)
 and the linker required by your target. Windows MSVC requires the corresponding
 C++ build tools; the recorded Windows acceptance used an isolated GNU toolchain.
-Rust 1.99 was tested; the manifest's lower declared MSRV has not been verified.
+Rust 1.88 or newer is needed; CI compiles with 1.88 and tests with the current
+stable version.
 No Python, TensorFlow, DeepMD, LibTorch or CUDA is needed for native CPU inference.
 Python 3 is needed only for the optional tutorial and model conversion scripts.
 

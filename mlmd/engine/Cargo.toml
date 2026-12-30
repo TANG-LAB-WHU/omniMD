@@ -3,6 +3,7 @@ name = "omnimd-mlmd"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+rust-version.workspace = true
 
 [dependencies]
 omnimd-core = { path = "../../omnimd-core", default-features = false }
