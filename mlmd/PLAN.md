@@ -5,7 +5,7 @@ repository and was never revised. Open defects and test gaps are not listed
 here: they are numbered in [ROADMAP](../ROADMAP.md#open-items). Items marked
 *provisional* were chosen by the coding assistant under the maintainer's
 instruction of 2026-12-21 to decide autonomously; the maintainer has not
-reviewed them and can reverse them. Brought up to date on 2026-12-27.
+reviewed them and can reverse them. Brought up to date on 2026-12-30.
 
 ## Where things stand
 
@@ -16,7 +16,7 @@ reviewed them and can reverse them. Brought up to date on 2026-12-27.
 | M2, GPU inference at 12,288 atoms | Done ahead of time (bench/results/SUMMARY.md). The comparison with DeePMD-kit was last timed on 2026-11-22; #43 to #52 were timed only against omniMD itself |
 | M3a, compression | Done: tables built when a model is loaded, no `compress` command |
 | M3, the HAP model | Met on different models than planned: the HAP pipeline's four se_e2_a models of iteration 4, which the pipeline marks as not production-qualified, instead of its October hybrid |
-| M4, LAMMPS and 1 ns of HAP | Reshaped into P3 below, which started on 2026-12-27 and waits |
+| M4, LAMMPS and 1 ns of HAP | Reshaped into P3 below: met 2026-12-29, Nose-Hoover not tested; O-H stretch energy open: LAMMPS 0.81 of kT in three runs, omniMD 1.00 ([record](bench/results/SUMMARY.md#1-ns-of-hap-in-lammps-and-in-the-native-engine-the-same-ensemble-by-the-rule-the-o-h-stretch-open-2026-12-29)) |
 | M5, DPA-1 | Begun ahead of its date as P4 below: models without attention layers, on the CPU and on the GPU runtime, evaluation and training, whose tests passed on one RTX 4090 on 2026-12-29 and 30. No whole training has been run or compared with DeePMD-kit |
 | M6, v0.2 | Not started, not due |
 
@@ -54,10 +54,9 @@ P4 below, without a date.
 pipeline pauses when the labels it is computing are done, and omniMD then has
 the machine; the order within omniMD is the assistant's, *provisional*):
 
-1. P3 goes on. It started on 2026-12-27 and stopped the same day, because its
-   first LAMMPS run slowed the labels by more than its rule allows; that run
-   stands at step 360,800 of 2,100,000.
-2. Units 8 and 7 below, when P3 is over: they need a quiet machine.
+1. P3 is over since 2026-12-29; its result is in the [table](#milestones-from-here)
+   below.
+2. Units 8 and 7 below: they need a quiet machine.
 3. The parts of P4 that need the GPU: evaluation, then training. Its parts
    for the CPU are merged: conversion, evaluation, export, the parameter
    gradient and the input statistics (#74 to #76). The evaluation and the
@@ -118,6 +117,6 @@ The numbered units, of which 7 and 8 are open:
 | --- | --- | --- |
 | P1 | Units 1 to 5 merged | Met 2026-12-23, #60 to #64 and #67 (planned for 2027-01-08) |
 | P2 (old M1) | Unit 6: run, missed by its rule; training accepted on the replays | Closed 2026-12-22 |
-| P3 (old M4) | An omniMD-trained HAP model, exported: 1 ns of NVT in LAMMPS and in the native engine give the same RDFs, energy distribution and bond alarms | 2027-02-05; started 2026-12-27 |
+| P3 (old M4) | An omniMD-trained HAP model, exported: 1 ns of NVT in LAMMPS and in the native engine give the same RDFs, energy distribution and bond alarms | Met 2026-12-29 (planned for 2027-02-05), Nose-Hoover not tested; O-H stretch energy open: LAMMPS 0.81 of kT in three runs, omniMD 1.00 |
 | P4 (old M5) | DPA-1: inference, then training, against DeePMD-kit | 2027-03-26, as before; begun 2026-12-27 |
 | P5 (old M6) | v0.2 | 2027-04-30, as before |

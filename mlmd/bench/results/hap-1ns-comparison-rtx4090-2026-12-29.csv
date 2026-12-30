@@ -1,0 +1,77 @@
+pair,quantity,difference_or_distance,half_width_95,margin,answer,judged
+L minus N,mean T (K),-0.247586,0.468,1.5,same,True
+L minus N,mean U (meV/atom),-0.000536453,0.0663,0.19,same,True
+L minus N,sd U (relative),-0.00336726,0.00795,0.03,same,True
+L minus N,distribution U,0.00426667,,0.03,same,True
+L minus N,RDF CaCa,0.00150791,,0.005,same,True
+L minus N,RDF CaP,0.00100727,,0.005,same,True
+L minus N,RDF CaO,0.000673424,,0.005,same,True
+L minus N,RDF CaH,0.00196205,,0.005,same,True
+L minus N,RDF PP,0.00214949,,0.005,same,True
+L minus N,RDF PO,0.000696253,,0.005,same,True
+L minus N,RDF PH,0.0015787,,0.005,same,True
+L minus N,RDF OO,0.000444199,,0.005,same,True
+L minus N,RDF OH,0.00249462,,0.005,same,True
+L minus N,RDF HH,0.00543607,,0.01,same,True
+L minus N,distribution longest P-O,0.00544375,,0.04,same,True
+L minus N,distribution nearest fifth O of P,0.00470625,,0.03,same,True
+L minus N,distribution longest O-H,0.0914229,,0.1,same,True
+L minus N,distribution shortest O-H,0.0815271,,0.1,same,True
+L minus N,bond alarms (events),0 against 0,,,same,True
+F minus N,mean T (K),0.054044,0.289,1.5,same,False
+F minus N,mean U (meV/atom),0.0292858,0.0474,0.19,same,False
+F minus N,sd U (relative),0.00295761,0.00554,0.03,same,False
+F minus N,distribution U,0.0061625,,0.03,same,False
+F minus N,RDF CaCa,0.000975064,,0.005,same,False
+F minus N,RDF CaP,0.000617015,,0.005,same,False
+F minus N,RDF CaO,0.000494623,,0.005,same,False
+F minus N,RDF CaH,0.0013581,,0.005,same,False
+F minus N,RDF PP,0.0014472,,0.005,same,False
+F minus N,RDF PO,0.000565444,,0.005,same,False
+F minus N,RDF PH,0.00157321,,0.005,same,False
+F minus N,RDF OO,0.000366447,,0.005,same,False
+F minus N,RDF OH,0.00153577,,0.005,same,False
+F minus N,RDF HH,0.00470989,,0.01,same,False
+F minus N,distribution longest P-O,0.0049875,,0.04,same,False
+F minus N,distribution nearest fifth O of P,0.00245,,0.03,same,False
+F minus N,distribution longest O-H,0.0322875,,0.1,same,False
+F minus N,distribution shortest O-H,0.0287812,,0.1,same,False
+F minus N,bond alarms (events),0 against 0,,,same,False
+L minus F,mean T (K),-0.30163,0.379,1.5,same,False
+L minus F,mean U (meV/atom),-0.0298223,0.0552,0.19,same,False
+L minus F,sd U (relative),-0.00632488,0.0079,0.03,same,False
+L minus F,distribution U,0.00826875,,0.03,same,False
+L minus F,RDF CaCa,0.00111454,,0.005,same,False
+L minus F,RDF CaP,0.000853051,,0.005,same,False
+L minus F,RDF CaO,0.000432482,,0.005,same,False
+L minus F,RDF CaH,0.00161227,,0.005,same,False
+L minus F,RDF PP,0.00119119,,0.005,same,False
+L minus F,RDF PO,0.00069685,,0.005,same,False
+L minus F,RDF PH,0.00179724,,0.005,same,False
+L minus F,RDF OO,0.000399527,,0.005,same,False
+L minus F,RDF OH,0.00202733,,0.005,same,False
+L minus F,RDF HH,0.00694051,,0.01,same,False
+L minus F,distribution longest P-O,0.00365,,0.04,same,False
+L minus F,distribution nearest fifth O of P,0.00391458,,0.03,same,False
+L minus F,distribution longest O-H,0.0608937,,0.1,same,False
+L minus F,distribution shortest O-H,0.0549938,,0.1,same,False
+L minus F,bond alarms (events),0 against 0,,,same,False
+T minus F,mean T (K),-0.145088,0.397,1.5,same,False
+T minus F,mean U (meV/atom),-0.0114656,0.0572,0.19,same,False
+T minus F,sd U (relative),-0.000665608,0.00714,0.03,same,False
+T minus F,distribution U,0.0031125,,0.03,same,False
+T minus F,RDF CaCa,0.000992736,,0.005,same,False
+T minus F,RDF CaP,0.000661385,,0.005,same,False
+T minus F,RDF CaO,0.0005178,,0.005,same,False
+T minus F,RDF CaH,0.00173997,,0.005,same,False
+T minus F,RDF PP,0.00139319,,0.005,same,False
+T minus F,RDF PO,0.000515816,,0.005,same,False
+T minus F,RDF PH,0.00158063,,0.005,same,False
+T minus F,RDF OO,0.000349343,,0.005,same,False
+T minus F,RDF OH,0.00186199,,0.005,same,False
+T minus F,RDF HH,0.00299523,,0.01,same,False
+T minus F,distribution longest P-O,0.0069625,,0.04,same,False
+T minus F,distribution nearest fifth O of P,0.0030375,,0.03,same,False
+T minus F,distribution longest O-H,0.0499938,,0.1,same,False
+T minus F,distribution shortest O-H,0.0436875,,0.1,same,False
+T minus F,bond alarms (events),0 against 0,,,same,False
