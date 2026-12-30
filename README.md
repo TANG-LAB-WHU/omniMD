@@ -457,9 +457,9 @@ On Windows PowerShell:
 
 The first command prints one combined E/F/virial JSON result. Native execution
 requires no Python, DeepMD, LibTorch or chemfiles. The initial build resolves the
-locked Rust dependencies; offline builds need them cached already. Windows and
-Linux builds were checked with Rust 1.99; the declared lower MSRV has not been
-independently verified.
+locked Rust dependencies; offline builds need them cached already. Rust 1.88
+is the oldest version that builds it: CI compiles everything on Windows and Linux
+with that version and with the current stable one.
 
 For a short MD example, copy [native-nvt.json](mlmd/engine/examples/native-nvt.json),
 set native_model to the absolute fixture path, then use:
