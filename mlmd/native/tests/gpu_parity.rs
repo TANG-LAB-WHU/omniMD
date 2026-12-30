@@ -3,7 +3,7 @@
 //! Skips without a CUDA driver unless OMNIMD_REQUIRE_GPU=1.
 #![cfg(feature = "gpu")]
 mod common;
-use common::{device, frame, model};
+use common::{compare, device, frame, model, FLOAT64};
 use omnimd_gpu::{Device, Scalar};
 use omnimd_ml_contract::{Committee, Evaluation, Frame, Potential, Units};
 use omnimd_native::gpu_model::{
@@ -13,51 +13,6 @@ use omnimd_native::gpu_model::{
 use omnimd_native::{Activation, Model, NativePotential, Residual};
 use std::sync::Arc;
 use std::time::Instant;
-
-/// Tolerances: relative energy, then forces/virial relative to their scale.
-fn compare(label: &str, gpu: &Evaluation, cpu: &Evaluation, tolerance: (f64, f64)) {
-    let energy = (gpu.energy - cpu.energy).abs() / cpu.energy.abs().max(1.0);
-    assert!(
-        energy < tolerance.0,
-        "{label}: energy {} vs {}",
-        gpu.energy,
-        cpu.energy
-    );
-    let scale = cpu
-        .forces
-        .iter()
-        .flatten()
-        .fold(1e-3, |m: f64, v| m.max(v.abs()));
-    let force = gpu
-        .forces
-        .iter()
-        .flatten()
-        .zip(cpu.forces.iter().flatten())
-        .map(|(g, c)| (g - c).abs())
-        .fold(0.0, f64::max);
-    assert!(
-        force / scale < tolerance.1,
-        "{label}: force error {force} (scale {scale})"
-    );
-    let vscale = cpu
-        .virial
-        .iter()
-        .flatten()
-        .fold(1e-3, |m: f64, v| m.max(v.abs()));
-    let virial = gpu
-        .virial
-        .iter()
-        .flatten()
-        .zip(cpu.virial.iter().flatten())
-        .map(|(g, c)| (g - c).abs())
-        .fold(0.0, f64::max);
-    assert!(
-        virial / vscale < tolerance.1,
-        "{label}: virial error {virial} (scale {vscale})"
-    );
-}
-
-const FLOAT64: (f64, f64) = (1e-12, 1e-10);
 
 fn check(label: &str, model: Model, frame: &Frame) {
     let Some(device) = device() else { return };

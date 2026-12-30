@@ -268,7 +268,9 @@ Desktop's Linux VM on the same card, with the atoms held in place; "tables" are
   with tables), where DeepMD-kit's held runs of 2026-11-16 gave no result
   within 300 s.
 - Scope: one GPU, se_e2_a or se_e2_r with one embedding net per type pair or
-  per neighbor type, se_e3, or a hybrid of these descriptors. The engine can
+  per neighbor type, se_e3, a hybrid of these descriptors, or dpa1 (DPA-1
+  without attention layers; checked against DeePMD-kit on small untrained
+  models only). The engine can
   select it for dynamics, minimization, batch evaluation and model deviation
   (`gpu_runtime` in the model options). It has a trainer of its own (below); the
   bounded `train-native` trainers do not use it.
@@ -387,8 +389,8 @@ command and executable tutorial are published; the
   energy/force/virial call, explicit CPU selection, and strict type-map,
   coordinate, cell, unit, shape, finite-value and error checks. This is FFI;
   double input/output buffers do not change internal model precision.
-- **Native Rust inference:** CPU float64 se_e2_a, se_e2_r, se_e3 and hybrids of
-  them, periodic neighbor images, cutoff/normalization, embedding and fitting
+- **Native Rust inference:** CPU float64 se_e2_a, se_e2_r, se_e3, hybrids of
+  them and dpa1 (DPA-1 without attention layers), periodic neighbor images, cutoff/normalization, embedding and fitting
   networks, analytic forces and strain virial. Only the documented native-v1
   architecture subset is accepted.
 - **Model conversion:** bounded DeepMD 3.1.3 .dp/safe-YAML conversion and two
@@ -473,7 +475,7 @@ see [DeepMD setup and limits](mlmd/deepmd/README.md).
   frame of an se_e3 descriptor, whose rows go with the square of an atom's neighbors, must fit the
   device in one piece. The bounded `train-native` trainers do not use the GPU runtime, and the
   engine passes each frame through the host.
-- Arbitrary DeepMD architectures (attention, type embedding) or generic
+- Arbitrary DeepMD architectures (attention, type embedding other than that of dpa1) or generic
   .pb/.pth/pickle import.
 - Partial PBC, mixed-type/virtual atoms or automatic unit/type-map guessing.
 - Classical-potential mixing and the full legacy Simulation/Propagator pipeline.

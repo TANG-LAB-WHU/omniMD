@@ -37,10 +37,9 @@ inference needs no DeepMD, Python, GPU or LibTorch installation.
 
 ## The omnimd-gpu se_e2_a runtime
 
-A second, independent GPU path runs native se_e2_a, se_e2_r and se_e3 models
-and hybrids of these descriptors of any
-network size entirely on the device, but not dpa1 models, which run with
-`"device":"cpu"` only (see [guide step 28](../GETTING_STARTED.md#28-run-se_e2_a-on-the-gpu-runtime-and-compute-dataset-statistics)).
+A second, independent GPU path runs native se_e2_a, se_e2_r and se_e3 models,
+hybrids of these descriptors, and dpa1 models (DPA-1 without attention layers),
+of any network size entirely on the device (see [guide step 28](../GETTING_STARTED.md#28-run-se_e2_a-on-the-gpu-runtime-and-compute-dataset-statistics)).
 Build the engine with it:
 
     cargo build --release --locked --manifest-path mlmd/Cargo.toml -p omnimd-mlmd --features native-gpu --bin omnimd-mlmd
@@ -67,10 +66,12 @@ to a native model on `cuda:N`:
   `native-cuda` path below). `gpu_runtime` with `device: cpu`, or in a build
   without `native-gpu`, is rejected before any worker starts.
 - The reported model metadata has `backend` `native-gpu-se-e2-a`,
-  `native-gpu-se-e2-r`, `native-gpu-se-e3` or `native-gpu-hybrid`, according
-  to the model's descriptor, and the network precision. Unlike the CPU path, a
+  `native-gpu-se-e2-r`, `native-gpu-se-e3`, `native-gpu-hybrid` or
+  `native-gpu-dpa1`, according to the model's descriptor, and the network
+  precision. Unlike the CPU path, a
   center with more neighbors than `sel` is not an error: neighbors are selected
-  like DeepMD-kit 3. A run reports it: the first time it warns on standard
+  like DeepMD-kit 3, and energy and forces jump when the selection changes.
+  A run reports it: the first time it warns on standard
   error, each frame record of such an evaluation has `"neighbors_truncated":
   true`, and the `completed` record counts in `truncated_evaluations` the
   starting evaluation and the steps whose integrated forces came from such an

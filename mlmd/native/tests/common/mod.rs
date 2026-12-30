@@ -3,7 +3,7 @@
 //! jittered-lattice frames.
 #![allow(dead_code)]
 use omnimd_gpu::{testing, Device};
-use omnimd_ml_contract::{Frame, Units};
+use omnimd_ml_contract::{Evaluation, Frame, Units};
 use omnimd_native::{Activation, Descriptor, Layer, Model, Network, Normalization, Residual};
 use std::sync::{Arc, OnceLock};
 
@@ -15,6 +15,55 @@ pub fn device() -> Option<Arc<Device>> {
             .clone()
     })
 }
+
+/// Tolerances: relative energy, then forces/virial relative to their scale.
+pub fn compare(label: &str, gpu: &Evaluation, cpu: &Evaluation, tolerance: (f64, f64)) {
+    let energy = (gpu.energy - cpu.energy).abs() / cpu.energy.abs().max(1.0);
+    assert!(
+        energy < tolerance.0,
+        "{label}: energy {} vs {}",
+        gpu.energy,
+        cpu.energy
+    );
+    let scale = cpu
+        .forces
+        .iter()
+        .flatten()
+        .fold(1e-3, |m: f64, v| m.max(v.abs()));
+    let force = gpu
+        .forces
+        .iter()
+        .flatten()
+        .zip(cpu.forces.iter().flatten())
+        .map(|(g, c)| (g - c).abs())
+        .fold(0.0, f64::max);
+    assert!(
+        force / scale < tolerance.1,
+        "{label}: force error {force} (scale {scale})"
+    );
+    let vscale = cpu
+        .virial
+        .iter()
+        .flatten()
+        .fold(1e-3, |m: f64, v| m.max(v.abs()));
+    let virial = gpu
+        .virial
+        .iter()
+        .flatten()
+        .zip(cpu.virial.iter().flatten())
+        .map(|(g, c)| (g - c).abs())
+        .fold(0.0, f64::max);
+    assert!(
+        virial / vscale < tolerance.1,
+        "{label}: virial error {virial} (scale {vscale})"
+    );
+}
+
+/// The bar of [`compare`] for float64 networks.
+pub const FLOAT64: (f64, f64) = (1e-12, 1e-10);
+
+/// The types of the models and frames made here, the first of them.
+pub const TYPES: [&str; 5] = ["O", "H", "C", "N", "P"];
 
 /// Deterministic values in (-1, 1).
 pub fn values(count: usize, seed: u64) -> Vec<f64> {
@@ -128,10 +177,7 @@ pub fn model_of_width(
         version: 1,
         precision: "float64".into(),
         units: Units::EvAngstrom,
-        type_map: ["O", "H", "C"][..ntypes]
-            .iter()
-            .map(|s| s.to_string())
-            .collect(),
+        type_map: TYPES[..ntypes].iter().map(|s| s.to_string()).collect(),
         descriptor: Descriptor {
             kind: "se_e2_a".into(),
             rcut,
@@ -231,10 +277,9 @@ pub fn frame(
             }
         }
     }
-    let names = ["O", "H", "C"];
     Frame {
         species: (0..positions.len())
-            .map(|i| names[(i * 7 + i / 3) % ntypes].to_string())
+            .map(|i| TYPES[(i * 7 + i / 3) % ntypes].to_string())
             .collect(),
         positions,
         cell: periodic.then_some(lattice),

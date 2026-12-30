@@ -682,50 +682,6 @@ fn the_program_says_that_it_refuses_what_deepmd_kit_cuts() {
     }
 }
 
-/// Before any device is opened, so this runs without one.
-#[cfg(feature = "gpu")]
-#[test]
-fn the_gpu_potential_refuses_dpa1_and_names_the_way() {
-    use omnimd_native::gpu_model::{open, open_committee};
-    let model = residual_model().folded().unwrap();
-    let said = [
-        open(&model, 0, Default::default()).err().unwrap(),
-        open_committee(&[&model, &model], 0, Default::default())
-            .err()
-            .unwrap(),
-    ];
-    for error in said.map(|e| e.to_string()) {
-        assert!(
-            error.contains("the GPU potential has no dpa1 descriptor yet: only the CPU evaluator (device \"cpu\") does"),
-            "{error}"
-        );
-    }
-}
-
-/// The constructors that take a device refuse it too. Skips without one.
-#[cfg(feature = "gpu")]
-#[test]
-fn the_constructors_on_a_device_refuse_dpa1() {
-    use omnimd_native::{gpu_model::GpuPotential, gpu_train::GpuTrainer};
-    if !omnimd_gpu::testing::device_or_skip() {
-        return;
-    }
-    let device = std::sync::Arc::new(omnimd_gpu::Device::new(0).unwrap());
-    let model = residual_model().folded().unwrap();
-    let potential = GpuPotential::<f64>::new(&model, device.clone()).err();
-    let trainer = GpuTrainer::<f64>::new(&model, device).err();
-    for (error, what) in [
-        (potential, "the GPU potential"),
-        (trainer, "the GPU trainer"),
-    ] {
-        let error = error.unwrap().to_string();
-        assert!(
-            error.contains(&format!("{what} has no dpa1 descriptor yet")),
-            "{error}"
-        );
-    }
-}
-
 #[test]
 fn what_has_no_dpa1_yet_says_so() {
     let model = residual_model().folded().unwrap();

@@ -285,7 +285,7 @@ impl Model {
         require(
             !self.descriptor.is_dpa1(),
             format!(
-                "{what} has no dpa1 descriptor yet: only the CPU evaluator (device \"cpu\") does"
+                "{what} has no dpa1 descriptor yet: only the evaluators have, on the CPU and on the GPU runtime"
             ),
         )
     }

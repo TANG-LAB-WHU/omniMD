@@ -17,7 +17,7 @@ reviewed them and can reverse them. Brought up to date on 2026-12-27.
 | M3a, compression | Done: tables built when a model is loaded, no `compress` command |
 | M3, the HAP model | Met on different models than planned: the HAP pipeline's four se_e2_a models of iteration 4, which the pipeline marks as not production-qualified, instead of its October hybrid |
 | M4, LAMMPS and 1 ns of HAP | Reshaped into P3 below, which started on 2026-12-27 and waits |
-| M5, DPA-1 | Begun ahead of its date as P4 below: models without attention layers, on the CPU so far |
+| M5, DPA-1 | Begun ahead of its date as P4 below: models without attention layers, on the CPU and, for the evaluation, on the GPU runtime, whose tests passed on one RTX 4090 on 2026-12-29 |
 | M6, v0.2 | Not started, not due |
 
 Never started and never rescheduled, dropped here until a measurement asks
@@ -59,9 +59,9 @@ the machine; the order within omniMD is the assistant's, *provisional*):
    stands at step 360,800 of 2,100,000.
 2. Units 8 and 7 below, when P3 is over: they need a quiet machine.
 3. The parts of P4 that need the GPU: evaluation, then training. Its parts
-   for the CPU go on beside the rest: conversion, evaluation and export are
-   merged (#74, #75), the parameter gradient and the input statistics follow
-   (#76). DPA-1 with attention layers is not begun; whether P4 needs it is
+   for the CPU are merged: conversion, evaluation, export, the parameter
+   gradient and the input statistics (#74 to #76). The evaluation on the GPU is
+   written, and its tests passed on the card on 2026-12-29 (#78). DPA-1 with attention layers is not begun; whether P4 needs it is
    for the maintainer to decide.
 
 The numbered units, of which 7 and 8 are open:
