@@ -1360,6 +1360,10 @@ class MachineTests(unittest.TestCase):
                 ('no answer between', [(None, same), (reading(2000), same), (reading(3000, p50=9030), same)], [None, 0, 1]),
                 # Shorter running time than before: since the last reading, not since the kept value
                 ('from zero again', [(reading(1000), same), (reading(2000, p50=800), same)], [0, 80]),
+                # More than before, but it fits into the time since the last reading: not spread over the time it was away
+                ('from zero again after long', [(reading(1000, p50=100), same), (reading(2000), same), (reading(3000), same),
+                                                (reading(4000, p50=1000), same)], [10, 0, 0, 100]),
+                ('from zero again, entered late', [(reading(1000), same), (reading(2000, p50=1800), same)], [0, 180]),
                 # A kept value is of no use for another program with the id
                 ('another after a hole', [(reading(1000), same), (reading(2000, p50=9900), other)], [0, 990]),
                 ('another in a gap', [(None, other), (reading(2000), other), (reading(3000, p50=9900), other)], [None, 0, 990])):

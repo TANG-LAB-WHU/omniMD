@@ -480,7 +480,14 @@ class EngineLoad:
             return (match := re.match(r'pid_(\d+)_', name)) and int(match[1]) in lives
 
         now = self.raw()
-        load = shares({name: value for name, value in self.before.items() if name not in self.kept or alive(name)}, now)
+        last = max((clock for _, clock in self.before.values()), default=math.inf)
+
+        def began_again(name):
+            # All its running time fits into the time since the last answer. A kept value would spread it over the whole absence
+            ran, clock = now.get(name, (0, math.inf))
+            return ran <= clock - last
+        load = shares({name: value for name, value in self.before.items()
+                       if name not in self.kept or alive(name) and not began_again(name)}, now)
         if not load:
             self.before = self.before or now        # an empty first array would give no share to any later one
             raise NoAnswer('the counters gave no samples')
