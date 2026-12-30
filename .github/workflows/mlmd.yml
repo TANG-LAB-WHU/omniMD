@@ -82,6 +82,30 @@ jobs:
           echo "${{ matrix.os }}: **$skipped device tests skipped** (no GPU); cargo counts them as passed." >> "$GITHUB_STEP_SUMMARY"
           test "$skipped" -gt 0
 
+  # The oldest Rust that mlmd/Cargo.toml declares: everything, tests included,
+  # has to compile with it, under all features. The other jobs use stable.
+  rust-version:
+    name: Oldest Rust (${{ matrix.os }}, ${{ matrix.rust }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+        rust: ["1.88.0", "1.87.0"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ matrix.rust }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: mlmd
+      - name: Build with all features
+        shell: bash
+        run: >
+          cargo build --locked --manifest-path $MLMD_MANIFEST --workspace --all-targets
+          --features omnimd-mlmd/native-cuda,omnimd-native/cuda,omnimd-native/gpu,omnimd-mlmd/native-gpu
+
   # The programs hand their kernels to NVRTC at run time, so no build sees
   # them. NVRTC compiles them without a device or a driver, for the compute
   # capabilities the tests name.
