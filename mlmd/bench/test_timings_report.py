@@ -17,8 +17,16 @@ import timings_in_turn as turn
 import timings_report
 
 AT = '2026-12-28T02:00:00'
+
 MS = {'new': 1.0, 'new again': 1.01, 'old': 1.5, 'deepmd': 8.0, 'deepmd skin 0': 8.0, 'deepmd skin 2': 6.0}
 LOST, APART = 'hybrid 192 float32 tables', 'se_e2_a 1536 float32 nets'
+
+
+def mhz(block, slot, case):
+    """DeePMD-kit has the clocks of 2026-11-22, by precision and by block."""
+    if not turn.is_deepmd(slot):
+        return 2760
+    return {'A': 2775 if ' float64 ' in case else 2520, 'B': 2145, 'C': 2520}[block]
 
 
 def session():
@@ -36,7 +44,7 @@ def session():
                         'counts': not lost, 'why': ['a load'] if lost else [],
                         'ms': 7.0 if (case, slot, i) == (APART, 'deepmd', 0) else MS[slot] * (1 + 0.01 * i),
                         'span': [0.0, 45.0 if block == 'C' else 10.0],
-                        'card': {'mhz_median': 2520 if turn.is_deepmd(slot) else 2760, 'celsius_max': 60}})
+                        'card': {'mhz_median': mhz(block, slot, case), 'celsius_max': 60}})
     files = {'new evaluator': 'aa', 'new engine': 'bb', 'old evaluator': 'cc',
              **{label: turn.sha256(path) for label, path in turn.SCRIPTS.items()}}
     return {'started': AT, 'ended': AT, 'ended_because': 'complete', 'does_not_count': dict.fromkeys('ABC'),
@@ -59,7 +67,7 @@ class ReportTests(unittest.TestCase):
     def test_a_case_of_both_programs(self):
         times, builds, days = self.rows(self.report(), 'se_e2_a 192 float64 nets')
         self.assertEqual(times, '| se_e2_a 192 float64 nets | 1.00 / 1.02 / 1.04 (5) | 1.50 / 1.53 / 1.56 (5) '
-                                '| 8.00 / 8.16 / 8.32 (5), 2,520 | 1.01 / 1.03 / 1.05 (5) | +1.0% | 8.0 | 8.0 | no |')
+                                '| 8.00 / 8.16 / 8.32 (5), 2,775 | 1.01 / 1.03 / 1.05 (5) | +1.0% | 8.0 | 8.0 | no |')
         self.assertEqual(builds, '| se_e2_a 192 float64 nets | 1.50 | 1.00 | -33.3%, faster |')
         # 1.2421 and 10.8657 ms in the record of 2026-11-22
         self.assertEqual(days, '| se_e2_a 192 float64 nets | 1.24 | 1.50 | +20.8%, slower | 10.9 | 8.00 | -26.4%, faster |')
@@ -121,7 +129,8 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(lines[start:lines.index('', start)], [
             '- LAMMPS holds the atoms and never rebuilds its neighbor list, but that list reaches out to 8 angstrom.',
             '- The machine of Docker is held to no cores, omniMD to the performance cores.',
-            '- Median clock of the card at 192 atoms: omniMD 2,760 MHz, DeePMD-kit 2,520 MHz.',
+            '- Median clock of the card with se_e2_a at 192 atoms: omniMD in float64 2,760 MHz, omniMD in float32 2,760 MHz, '
+            'DeePMD-kit in float64 2,775 MHz, DeePMD-kit in float32 2,520 MHz.',
             '- At 192 atoms most of a DeePMD-kit step does not depend on the number of atoms.'])
 
     def test_what_is_not_alike(self):
@@ -136,6 +145,10 @@ class ReportTests(unittest.TestCase):
                       'default skin of 2 angstrom; omniMD searches the neighbors in every step',
                       f"In C {turn.DYNAMICS_UNTIMED} untimed steps come before LAMMPS' time, none before omniMD's",
                       "Nose-Hoover (LAMMPS' `fix nvt`) and omniMD's CSVR",
+                      'TensorFlow and other numbers of threads were not tried on these cases',
+                      'DeePMD-kit is release 3.1.3. The newer 3.2.0 was known',
+                      'in A and B DeePMD-kit runs as its image has it', 'by a third with se_e2_a and with the hybrid without se_e3',
+                      'The networks of A and B are untrained', 'thresholds were set on this card',
                       f'positions, velocities, forces and virial every {turn.SAMPLE_EVERY} steps, LAMMPS one line'):
             self.assertIn(point, said)
         self.assertNotIn('best case', said)
@@ -153,8 +166,8 @@ class ReportTests(unittest.TestCase):
 
     def test_the_clocks(self):
         lines = self.report()
-        for slot in ('deepmd', 'deepmd skin 0', 'deepmd skin 2'):
-            self.assertIn(f'- {slot}: median clock of a sample 2,520 to 2,520 MHz, at most 60 degrees', lines)
+        for slot, span in (('deepmd', '2,145 to 2,775'), ('deepmd skin 0', '2,520 to 2,520'), ('deepmd skin 2', '2,520 to 2,520')):
+            self.assertIn(f'- {slot}: median clock of a sample {span} MHz, at most 60 degrees', lines)
         self.assertIn('- new: median clock of a sample 2,760 to 2,760 MHz, at most 60 degrees', lines)     # without the head
 
     def test_what_was_not_run_again(self):
@@ -178,8 +191,11 @@ class ReportTests(unittest.TestCase):
 
     def test_a_second_session(self):
         summary = {case: item for case, item in session()['summary'].items() if item['block'] == 'B'}
-        lines = self.report(does_not_count={'B': 'x'}, summary=summary, again={'record': 'first.json', 'sha256': 'ff'})
-        self.assertIn('Second session for block B, after `first.json`: the README shows this one, whatever the first said.', lines)
+        lines = self.report(does_not_count={'B': 'x'}, summary=summary, again={'record': 'first.json', 'sha256': 'ff', 'others': []})
+        self.assertIn('Second session for block B, after `first.json`: the README shows this one, whatever the first said. Both were '
+                      'made with one manifest.', lines)
+        other = self.report(again={'record': 'first.json', 'sha256': 'ff', 'others': ['driver', 'quiet_machine.py']})
+        self.assertTrue(any(line.endswith('**Its manifest is not that of the first; other: driver, quiet_machine.py.**') for line in other))
         self.assertIn('- **block B does not count: x**; the README keeps the table of 2026-11-22 for that block with its date '
                       'and says that both sessions failed', lines)
         # C has no table of that day
@@ -210,6 +226,27 @@ class ReportTests(unittest.TestCase):
                     pass
         out.flush()
         return out.buffer.getvalue().decode('utf-8'), err.getvalue() or None
+
+    def test_the_driver_was_gone(self):
+        """From the session.json: B3 was not complete, so B has too few samples."""
+        record = {**session(), 'complete': ['A1', 'A2', 'A3', 'A4', 'A5', 'B1', 'B2'], 'left_tables': {}}
+        del record['ended'], record['ended_because']
+        record['samples'] = [s for s in record['samples'] if s['block'] != 'C']
+        record['pid'] = 7
+        with unittest.mock.patch.object(turn.quiet, 'processes', lambda: {7: {'name': 'python.exe'}}):
+            said, error = self.main(record)
+        self.assertEqual(said, '')
+        self.assertIn('that session has not ended: its driver runs, process 7', error)
+        with unittest.mock.patch.object(turn.quiet, 'processes', dict):
+            said, error = self.main(record)
+        self.assertIsNone(error)
+        lines = said.splitlines()
+        self.assertTrue(any(line.startswith('**Its driver was gone before the end') for line in lines))
+        self.assertIn('ended because: the driver was gone, without an end.', said)
+        self.assertIn('- block A counts', lines)
+        for block in 'BC':
+            self.assertTrue(any(line.startswith(f'- **block {block} does not count: ') for line in lines), block)
+        self.assertFalse(any(line.startswith('**Its driver') for line in self.report()))
 
     def test_a_dry_run_has_no_report(self):
         self.assertIn('show no times', self.main({'samples': []})[1])

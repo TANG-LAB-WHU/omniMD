@@ -285,8 +285,8 @@ Those systems are bound by per-step latency: NVT dynamics through `omnimd-mlmd`
 takes 0.7 to 1.5 ms per step in float64 (0.2 to 0.3 ms in compressed float32)
 against 13.6 to 15.7 ms for LAMMPS `pair_style deepmd` with the same models and
 a neighbor list rebuilt every step. On 2026-11-21 a step took 0.15 to 0.20 ms in
-float32 with tables ([summary](mlmd/bench/results/SUMMARY.md#the-fitting-nets-of-many-rows-in-grouped-cublas-products-2026-11-21));
-a step in float64 has not been timed since 2026-11-11. A pass over the device
+float32 with tables ([summary](mlmd/bench/results/SUMMARY.md#the-fitting-nets-of-many-rows-in-grouped-cublas-products-2026-11-21)).
+A pass over the device
 can carry more than one frame and more than one model: sixteen copies of the
 88-atom system are evaluated in 1.4 ms in compressed float32 (0.41 of sixteen
 separate evaluations), and the four models of the ensemble on one frame in 0.5 ms

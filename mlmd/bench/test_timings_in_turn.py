@@ -173,6 +173,11 @@ class Bench:
         return sorted(lane for lane in turn.LANES if (self.folder / lane).exists())
 
 
+def running(name):
+    """In place of the list of processes: this one, with that name."""
+    return unittest.mock.patch.object(quiet, 'processes', lambda: {os.getpid(): {'name': name}})
+
+
 class SessionTests(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -185,6 +190,77 @@ class SessionTests(unittest.TestCase):
     # A round of A at 192 atoms: 4 slots of 1 + 4 samples of 4 s. The first look is at 1000 s and the quiet minute ends at
     # 1060 s, so sample k (from 0) goes from 1060 + 4 k to 1064 + 4 k, with a look at its end and, being short, none within.
     DURING = 1100.0
+
+    def test_the_driver_goes_without_an_end(self):
+        """Read from the disk in the second round: what was timed in it does not count, and the rest is told as of a record
+        with an end."""
+        bench, disk = self.bench(), {}
+        sample = bench.session.sample
+
+        def one(*args, **options):
+            if len(bench.session.samples) == 35:
+                disk.update({name: json.loads((bench.folder / name).read_text(encoding='utf-8'))
+                             for name in ('record.json', 'session.json')})
+            return sample(*args, **options)
+        bench.session.sample = one
+        bench.go(bench.rounds(2))
+        record, times = disk['record.json'], disk['session.json']
+        self.assertNotIn('does_not_count', record)
+        self.assertFalse(any('ms' in s for s in record['samples']))
+        self.assertEqual((times['complete'], 'ended' in times, len(times['samples'])), (['A1'], False, 35))
+        with running('Python.exe'), self.assertRaisesRegex(ValueError, f'its driver runs, process {os.getpid()}'):
+            turn.closed(times)
+        with running('explorer.exe'):       # the number was given again
+            closed = turn.closed(times)
+        self.assertEqual(closed['samples'][:20], times['samples'][:20])
+        self.assertEqual(sum(s['counts'] for s in times['samples'][20:]), 12)
+        self.assertEqual([s['why'] for s in closed['samples'][20:]],
+                         [[] if s['head'] else ['its round was not finished'] for s in times['samples'][20:]])
+        self.assertFalse(any(s['counts'] for s in closed['samples'][20:]))
+        self.assertEqual(closed['summary']['se_e2_a 192 float64 nets']['new']['n'], 1)
+        self.assertEqual(closed['does_not_count']['A'], '12 of 28 samples do not count')
+        self.assertEqual(closed['ended_because'], 'the driver was gone, without an end')
+        # What the driver last wrote may still say that the block counts
+        starts, first = [f'run x.json {turn.SAMPLED}'], {**times, 'record': 'x.json', 'does_not_count': {'A': None}}
+        with running('explorer.exe'):
+            self.assertEqual(turn.blocks_again(first, starts), ('A',))
+        # A session.json from before the end
+        with self.assertRaisesRegex(ValueError, 'ended later; --again takes x.json'):
+            turn.blocks_again(first, [*starts, 'run x.json ended: complete'])
+        self.assertIs(turn.closed(ended := {'ended': 'x'}), ended)
+
+    def test_a_round_that_was_complete_when_the_driver_went(self):
+        """`complete` is on the disk before the next sample."""
+        bench = self.bench()
+        seen = []
+        bench.go([*bench.rounds(), ('then', lambda: seen.append(json.loads(
+            (bench.folder / 'session.json').read_text(encoding='utf-8'))['complete']))])
+        self.assertEqual(seen, [['A1']])
+
+    def test_the_tables_of_a_session_whose_driver_went(self):
+        """The numbers of atoms are texts in the file."""
+        samples = [{'block': 'C', 'round': i + 1, 'slot': slot, 'case': turn.name(case), 'head': False, 'ms': 1.0, 'counts': True,
+                    'why': []} for slot in turn.SLOTS['C'] for case in turn.cases_of(slot, 'C') for i in range(5)]
+        record = {'samples': samples, 'complete': [f'C{i}' for i in range(1, 6)], 'does_not_count': {'C': None},
+                  'left_tables': {88: False, 169: False, 224: False}, 'pid': os.getpid()}
+        with running('explorer.exe'):
+            self.assertEqual(turn.closed(json.loads(json.dumps(record)))['does_not_count'], {'C': None})
+            gone = turn.closed(json.loads(json.dumps({**record, 'left_tables': {}})))
+        self.assertEqual(gone['does_not_count'], {'C': '6 of 12 cases are not measured'})
+
+    def test_a_run_without_a_sample_shows_no_times(self):
+        """The numbers of the pilot are 2 s or 5 s over a time."""
+        bench = self.bench()
+
+        def pilot():
+            bench.session.numbers['deepmd se_e2_a 192 float64 nets'] = (20, 592)
+            raise turn.End('the STOP file: a repair')
+        self.assertFalse(bench.go([('pilot', pilot)]))
+        record = bench.record()
+        self.assertEqual(record['ended_because'], 'the STOP file: a repair')
+        self.assertNotIn('592', json.dumps(record))
+        for hidden in ('numbers', 'summary', 'does_not_count'):
+            self.assertNotIn(hidden, record)
 
     def test_a_quiet_round(self):
         bench = self.bench()
@@ -1026,19 +1102,36 @@ class PlanTests(unittest.TestCase):
             summary = turn.summarize(samples, ('C',), left_tables=dict.fromkeys((88, 169, 224), False))
             why = turn.void(samples, summary, 'C')
             self.assertEqual(why, f'{said}hap 88 float64 nets')
-            self.assertEqual(turn.blocks_again({'does_not_count': {'A': None, 'C': why}}, 'aa', []), ('C',))
+            first = {'record': 'x.json', 'ended': 'then', 'does_not_count': {'A': None, 'C': why}}
+            self.assertEqual(turn.blocks_again(first, [f'run x.json {turn.SAMPLED}']), ('C',))
 
     def test_which_blocks_are_run_again(self):
-        first = {'again': None, 'does_not_count': {'A': None, 'B': '11 of 50 samples do not count', 'C': 'x'}}
-        # The first session itself, a second that ended while it waited, and that of another first record
-        starts = [f'run first.json {turn.SAMPLED}', 'run second.json, again after first.json, sha256 aa',
-                  'run second.json ended: the STOP file: a repair', f'run x.json {turn.SAMPLED}, again after y.json, sha256 bb']
-        self.assertEqual(turn.blocks_again(first, 'aa', starts), ('B', 'C'))
-        for refused in ({**first, 'again': {'record': 'x.json'}}, {'does_not_count': {'A': None}}, {}):
-            with self.assertRaises(ValueError):
-                turn.blocks_again(refused, 'aa', starts)
+        first = {'record': 'first.json', 'ended': 'then', 'again': None,
+                 'does_not_count': {'A': None, 'B': '11 of 50 samples do not count', 'C': 'x'}}
+        # The first session itself, a dry run, and a second session that ended while it waited
+        starts = ['then run first.json, manifest sha256 ee', f'run first.json {turn.SAMPLED}', f'dry dry.json {turn.SAMPLED}',
+                  'then run second.json, manifest sha256 ee, again after first.json, sha256 aa',
+                  'run second.json ended: the STOP file: a repair']
+        self.assertEqual(turn.blocks_again(first, starts), ('B', 'C'))
+        for refused, said in (({**first, 'again': {'record': 'x.json'}}, 'takes the one that this was after: x.json'),
+                              ({**first, 'does_not_count': {'A': None}}, 'no block'),
+                              ({'record': 'first.json'}, 'takes the session.json'),       # it has no times
+                              ({**first, 'record': 'dry.json'}, 'the next is a plain run'),
+                              ({**first, 'record': 'second.json'}, 'the next is a plain run')):
+            with self.assertRaisesRegex(ValueError, said):
+                turn.blocks_again(refused, starts)
+        # Whatever file of the first session is given
         with self.assertRaisesRegex(ValueError, 'there is no third'):
-            turn.blocks_again(first, 'bb', starts)
+            turn.blocks_again(first, [*starts, f'run second.json {turn.SAMPLED}, again after session.json, sha256 bb'])
+
+    def test_a_second_session_with_another_manifest(self):
+        made = {'image': 'i', 'driver': 'd', 'commit': 'c', 'looks': 'every 5 s', 'files': {'rule': 'aa', 'quiet_machine.py': 'bb'}}
+        first = {'manifest': {'sha256': 'ff', **made}}      # as the driver writes it into a record
+        self.assertEqual(turn.other_than_first(made, first), [])
+        for other, said in (({'commit': 'x'}, ['commit']), ({'looks': 'between the samples'}, ['looks']),
+                            ({'files': {'rule': 'aa', 'quiet_machine.py': 'cc'}}, ['quiet_machine.py']),
+                            ({'files': {'rule': 'aa'}}, ['quiet_machine.py'])):
+            self.assertEqual(turn.other_than_first({**made, **other}, first), said)
 
     def test_a_checkout_that_names_the_new_build(self):
         clean = {'commit': 'c', 'dirty': False}
@@ -1305,6 +1398,7 @@ class FalseSession:
 
 class MainTests(unittest.TestCase):
     """What a start writes into starts.txt, and which are refused, with everything behind it false."""
+    FIRST = f'run first.json {turn.SAMPLED}'
 
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -1312,7 +1406,10 @@ class MainTests(unittest.TestCase):
         self.folder, self.checkout = Path(folder.name), {'commit': 'c', 'dirty': False}
         manifest = {'image': 'i', 'driver': 'd', 'commit': 'c', 'looks': 'every 5 s', 'files': {}}
         (self.folder / 'manifest.json').write_text(json.dumps(manifest))
-        (self.folder / 'first.json').write_text(json.dumps({'again': None, 'does_not_count': {'A': None, 'B': 'x'}}))
+        (self.folder / 'first.json').write_text(json.dumps({
+            'record': 'first.json', 'ended': 'then', 'again': None, 'does_not_count': {'A': None, 'B': 'x'},
+            'manifest': {'sha256': 'ff', **manifest}}))
+        (self.folder / 'starts.txt').write_text(self.FIRST + '\n')
 
     def start(self, out, *options):
         """(the exit code, None if it was refused; what it said of an error; the new lines of starts.txt)"""
@@ -1352,8 +1449,49 @@ class MainTests(unittest.TestCase):
         self.assertEqual(len(lines), 2)         # it is listed all the same
         self.assertTrue(lines[1].startswith('run third.json ended before it waited: a second session'))
 
+    def test_a_second_session_with_another_manifest_is_listed_as_such(self):
+        first = self.folder / 'first.json'
+        record = json.loads(first.read_text())
+        record['manifest']['driver'] = 'e'
+        first.write_text(json.dumps(record))
+        code, _, lines = self.start('second.json', '--again', str(first))
+        self.assertEqual((code, len(lines)), (0, 4))
+        for line in lines[1:3]:
+            self.assertTrue(line.endswith(', NOT with the manifest of the first session: driver'), line)
+        code, error, _ = self.start('third.json', '--again', str(first))    # that line still counts as the second session's
+        self.assertIsNone(code)
+        self.assertIn('there is no third', error)
+
+    def test_no_second_plain_run(self):
+        (self.folder / 'starts.txt').write_text(f'dry dry.json {turn.SAMPLED}\nrun waited.json ended: the STOP file: a repair\n')
+        code, _, lines = self.start('one.json')
+        self.assertEqual((code, lines[1]), (0, f'run one.json {turn.SAMPLED}'))
+        for out in ('two.json', 'three.json'):      # nor does the refusal of the first change that
+            code, error, lines = self.start(out)
+            self.assertIsNone(code)
+            self.assertIn('after it there is only --again', error)
+            self.assertTrue(lines[1].startswith(f'run {out} ended before it waited: '), lines)
+
+    def test_another_run_went_while_this_one_waited(self):
+        starts = self.folder / 'starts.txt'
+        for options, first in (((), ''), (('--again', str(self.folder / 'first.json')), self.FIRST + '\n')):
+            starts.write_text(first)
+            after = ', again after first.json, sha256 aa' if options else ''
+
+            def go(session, stages, line=f'run other.json {turn.SAMPLED}{after}\n'):
+                turn.note(starts, line.rstrip())
+                with self.assertRaises(turn.End):
+                    session.sampled()
+                session.record['ended_because'] = 'x'
+                return False
+            with unittest.mock.patch.object(FalseSession, 'go', go):
+                code, _, lines = self.start('late.json' if options else 'late-plain.json', *options)
+            self.assertEqual(code, 1)
+            self.assertFalse(any(line.startswith('run late') and turn.SAMPLED in line for line in lines), lines)
+
     def test_a_checkout_with_changes(self):
         self.checkout = {'commit': 'c', 'dirty': True, 'changes': ['?? x.json']}
+        (self.folder / 'starts.txt').unlink()
         code, error, lines = self.start('run.json')
         self.assertIsNone(code)
         for said in (error, lines[-1]):

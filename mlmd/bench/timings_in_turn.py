@@ -26,10 +26,12 @@ If the user comes back, the sample that runs ends by itself, the lanes are given
 the machine is quiet. Nothing is ever ended by force: a program that hangs is left alone, reported, and ends the
 session. A file STOP in the work directory ends it too; what it says is the reason in the record.
 
-RECORD.json is rewritten after every sample, without any time until a `run` has ended, and that of the trial and the
-dry run stays so. The work directory has the raw output and, as session.json, the times: it is not to be opened
-before. A session is one process: one that ended is not taken up again, and samples of two are never mixed. --again
-runs once more all blocks of a first session that do not count, and is refused once such a session got as far as samples.
+RECORD.json is rewritten after every sample, without any time until a `run` has ended, and that of the trial, the dry run
+and a `run` without a sample stays so. The work directory has the raw output and, as session.json, the times: it is not to
+be opened before. A session is one process: one that ended is not taken up again, and samples of two are never mixed.
+Once a `run` got as far as samples, another is refused but for one --again, which runs once more all blocks of the first
+that do not count. If the driver of a session was gone without an end (a reboot, the power), --again and the report take
+the session.json of its work directory: the samples of rounds that were not complete do not count.
 Every start is listed in starts.txt beside the manifest, and whether it got as far as samples. Records, manifest and work
 directories lie outside the checkout of the new build, which must have no changes. `timings_report.py` prints the record
 of a `run`.
@@ -248,14 +250,44 @@ def void(samples, summary, block):
     return None
 
 
-def blocks_again(first, digest, starts):
-    """The blocks of a first session that are run once more, all that do not count. `first` is its record, `digest` the
-    sha256 of that, `starts` the lines of starts.txt."""
+def closed(record):
+    """The record of a session as its driver would have closed it, if that was gone without an end: made from the
+    session.json of its work directory. One with an end is returned as it is. ValueError while the driver lives: one
+    that waits in a pause has no program and no lane either."""
+    if 'ended' in record:
+        return record
+    if 'python' in quiet.processes().get(record['pid'], {}).get('name', '').lower():
+        raise ValueError(f'that session has not ended: its driver runs, process {record["pid"]}')
+    samples = [{**s, 'counts': False, 'why': [*s['why'], 'its round was not finished']}
+               if s['counts'] and f'{s["block"]}{s["round"]}' not in record['complete'] else s for s in record['samples']]
+    blocks = tuple(record['does_not_count'])
+    # A number is a text as a key of JSON
+    summary = summarize(samples, blocks, left_tables={int(natoms): left for natoms, left in record['left_tables'].items()})
+    return {**record, 'samples': samples, 'summary': summary, 'ended_because': 'the driver was gone, without an end',
+            'does_not_count': {block: void(samples, summary, block) for block in blocks}}
+
+
+def sampled_runs(starts):
+    """[(name of the record, whether with --again)] of the runs that got as far as samples, by the lines of starts.txt."""
+    found = [re.fullmatch(f'run (.+?) {SAMPLED}(, again after .+)?', line) for line in starts]
+    return [(line[1], line[2] is not None) for line in found if line]
+
+
+def blocks_again(first, starts):
+    """The blocks of a first session that are run once more, all that do not count. `first` is its record, `starts` the
+    lines of starts.txt."""
+    if any(again for _, again in sampled_runs(starts)):
+        raise ValueError('a second session has samples already; there is no third')
     if first.get('again'):
-        raise ValueError('that was a second session already; there is no third')
-    if any(SAMPLED in line and digest in line for line in starts):
-        raise ValueError(f'a second session after that record {SAMPLED} already; there is no third')
-    blocks = tuple(block for block, why in first.get('does_not_count', {}).items() if why)
+        raise ValueError(f'that is no first session; --again takes the one that this was after: {first["again"]["record"]}')
+    if 'does_not_count' not in first:
+        raise ValueError('that record has no times. Only if the process of its driver is gone without an end, --again '
+                         'takes the session.json of its work directory')
+    if 'ended' not in first and any(line.startswith(f'run {first["record"]} ended: ') for line in starts):
+        raise ValueError(f'that session ended later; --again takes {first["record"]}')
+    if (first['record'], False) not in sampled_runs(starts):
+        raise ValueError('that is no first session with samples; without one the next is a plain run')
+    blocks = tuple(block for block, why in closed(first)['does_not_count'].items() if why)
     if not blocks:
         raise ValueError('no block of that record is run again')
     return blocks
@@ -342,6 +374,11 @@ def changed(found, manifest):
     labels = [k for k in ('image', 'driver', 'commit') if not found[k] or found[k] != manifest[k]]
     return labels + [k for k in {**manifest['files'], **found['files']}
                      if found['files'].get(k) != manifest['files'].get(k)]
+
+
+def other_than_first(manifest, first):
+    """What the manifest of a second session names otherwise than that of the first, whose times were known by then."""
+    return changed(manifest, first['manifest']) + ['looks'] * (manifest['looks'] != first['manifest']['looks'])
 
 
 def not_named(checkout):
@@ -555,7 +592,7 @@ class Session:
         self.samples, self.looks, self.numbers, self.place = [], [], {}, {}
         self.looked = self.began = self.first = self.running = None
         self.row, self.card_left = 0, False
-        self.record = {'started': stamp(), 'looks': LOOKS[between], 'waits': [], 'pauses': [], 'disturbed': [],
+        self.record = {'started': stamp(), 'pid': os.getpid(), 'looks': LOOKS[between], 'waits': [], 'pauses': [], 'disturbed': [],
                        'complete': [], 'agreement': {}, 'left_tables': {}, 'driver_logging_errors': 0,
                        'largest_of_others': {'card': 0.0, 'cores': 0.0}}
 
@@ -563,12 +600,13 @@ class Session:
         print(text, flush=True)
 
     def save(self):
-        """The times go into the work directory only, until a `run` has ended (section 6)."""
+        """The times go into the work directory only, until a `run` with samples has ended (section 6)."""
         summary = summarize(self.samples, self.blocks, self.only, self.record['left_tables'])
         full = {**self.record, 'numbers': self.numbers, 'samples': self.samples, 'summary': summary,
                 'does_not_count': {block: void(self.samples, summary, block) for block in self.blocks}}
         self.write(self.work / 'session.json', full)
-        self.write(self.out, full if 'ended' in full and not self.hidden else without_times(full))
+        # Without a sample it is no session, and the numbers of the pilot would tell times
+        self.write(self.out, full if 'ended' in full and self.samples and not self.hidden else without_times(full))
 
     def write(self, path, record):
         partial = path.with_suffix('.tmp')
@@ -890,6 +928,7 @@ class Session:
                         self.unchanged()
                         function()
                         self.record['complete'].append(stage)
+                        self.save()     # for `closed`
                     except Pause as why:
                         self.drop(since, 'its round was broken off')
                         self.pause(str(why))        # ends the session if it is the third
@@ -1005,7 +1044,7 @@ def main():
     if ((args.between and args.mode != 'manifest') or (args.again and args.mode != 'run')
             or (args.pairs != TRIAL_PAIRS and args.mode != 'trial')):
         parser.error('--between is for a manifest, --again for a run and --pairs for a trial')
-    blocks, after = tuple(ROUNDS), ''
+    after, first = '', None
     if session_mode:
         starts = args.manifest.with_name('starts.txt')
         if args.again:
@@ -1018,12 +1057,27 @@ def main():
             note(starts, f'{args.mode} {args.out.name} ended before it waited: {why}')
         parser.error(why)
 
-    if args.again:
+    def allowed():
+        """The blocks to run; ValueError if the runs before leave no such start."""
+        lines = starts.read_text(encoding='utf-8').splitlines() if args.mode == 'run' else []
+        if args.again:
+            return blocks_again(first, lines)
+        if sampled_runs(lines):
+            raise ValueError('a first session has samples already; after it there is only --again')
+        return tuple(ROUNDS)
+
+    def sampled():
         try:
-            blocks = blocks_again(json.loads(args.again.read_text(encoding='utf-8')), sha256(args.again),
-                                  starts.read_text(encoding='utf-8').splitlines())
+            allowed()       # another may have gone while this one waited
         except ValueError as error:
-            refuse(str(error))
+            raise End(str(error)) from error
+        note(starts, f'{args.mode} {args.out.name} {SAMPLED}{after}')
+
+    try:
+        first = args.again and json.loads(args.again.read_text(encoding='utf-8'))
+        blocks = allowed()
+    except ValueError as error:
+        refuse(str(error))
     args.work.mkdir(parents=True, exist_ok=True)
     # All programs have the environment of this one
     for variable in [v for v in os.environ if v.startswith('OMNIMD_')]:
@@ -1069,11 +1123,15 @@ def main():
 
     session = Session(machine, Programs(files, manifest['image'], args.work, own), Lanes(args.locks), unchanged, args.out,
                       args.work, blocks=blocks, only=DRY_SIZES if args.mode == 'dry' else None, hidden=args.mode != 'run',
-                      between=manifest['looks'] == LOOKS[True], pairs=args.pairs,
-                      sampled=lambda: note(starts, f'{args.mode} {args.out.name} {SAMPLED}{after}'))
-    session.record.update(mode=args.mode, manifest={'sha256': sha256(args.manifest), **manifest}, provenance=made_with,
+                      between=manifest['looks'] == LOOKS[True], pairs=args.pairs, sampled=sampled)
+    others = first and other_than_first(manifest, first)
+    if others:
+        after += f', NOT with the manifest of the first session: {", ".join(others)}'
+        note(starts, f'{args.mode} {args.out.name}{after}')
+    session.record.update(record=args.out.name, mode=args.mode, provenance=made_with,
+                          manifest={'sha256': sha256(args.manifest), **manifest},
                           masks={'watcher': hex(quiet.WATCHER_MASK), 'programs': hex(PROGRAM_MASK)},
-                          again=args.again and {'record': args.again.name, 'sha256': sha256(args.again)},
+                          again=args.again and {'record': first['record'], 'sha256': sha256(args.again), 'others': others},
                           starts=starts.read_text(encoding='utf-8').splitlines())
     try:
         complete = session.go(stages(session, args.mode))
