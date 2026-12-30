@@ -46,6 +46,7 @@ NOT_ALIKE = """- In A and B LAMMPS holds the atoms and never rebuilds its neighb
   Only more than 1.5 for 10 s takes a sample away. What such a load does to the times of each program was not measured.
   The largest one of the session is in the record, beside the samples it took. Docker's own programs on Windows are not
   counted as others while a container of DeePMD-kit runs: they are a part of what running it in Docker costs.
+  What Windows itself (`System`) copies on the card is not counted as others' either while the session goes, beside both programs.
 - The least clock of the card, 2,700 MHz, is asked of omniMD's samples only. At 192 atoms in float32 DeePMD-kit loads
   the card by a third with se_e2_a and with the hybrid without se_e3, and the card then runs slower by itself; those
   samples count.
