@@ -1451,7 +1451,7 @@
     "Normalization and architecture were deliberately unchanged, so their independent effect is unmeasured.",
     "No virial labels; virial only checked for CPU/GPU parity."
   ],
-  "local_artifact_root": "C:\\Users\\Shawn\\Documents\\Codex\\2026-10-13\\task-4\\physical-run-8167a4a",
+  "local_artifact_root": "<user directory>\\Documents\\Codex\\2026-10-13\\task-4\\physical-run-8167a4a",
   "sha256": {
     "run_diagnosis.py": "5fabc24465423ef0c862bfbfd3f37f783d686689e815ab94141fcd8a05c830c7",
     "package_diagnosis.py": "3666b700908587bd9e2ad340f5b1230ba25a797c19369898b539a9148683abb6",

@@ -92,7 +92,7 @@ inputs or old HAP containers were read or changed. No driver, BIOS, clocks or
 security settings were changed. No models or runtime binaries are committed.
 
 Raw results, logs and requests are under
-`C:\Users\Shawn\Documents\Codex\2026-10-13\task-4`: `gpu.result.json`,
+`<user directory>\Documents\Codex\2026-10-13\task-4`: `gpu.result.json`,
 `cpu.same-runtime.result.json`, `cuda-parity-report.json`, `cuda-success-receipt.json`,
 `gpu.batch.jsonl`, `gpu.md.jsonl`, and corresponding requests/logs. Compare saved
 results without GPU access:

@@ -2,7 +2,7 @@
 name = "omnimd"
 version = "2026.1.0"
 authors = ["siqit@outlook.com"]
-documentation = "https://TANG-LAB-WHU.github.io/omniMD"
+documentation = "https://github.com/TANG-LAB-WHU/omniMD#readme"
 repository = "https://github.com/TANG-LAB-WHU/omniMD"
 readme = "README.md"
 description = "Omnipotent Molecular Dynamics bridging dimensional dilemma over unbiased molecular interatomic potentials."

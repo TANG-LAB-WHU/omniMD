@@ -11,7 +11,7 @@
   },
   "cpu_default_and_explicit_gpu_capability": true,
   "reference_work": "D:\\project\\omniMD-native\\mlmd\\native\\fixtures\\generated-deepmd\\resident-state-01",
-  "local_artifact_root": "C:\\Users\\Shawn\\Documents\\Codex\\2026-10-13\\task-2\\omnimd-runtime\\resident-integrated-01",
+  "local_artifact_root": "<user directory>\\Documents\\Codex\\2026-10-13\\task-2\\omnimd-runtime\\resident-integrated-01",
   "cases": [
     {
       "case": "public-full",

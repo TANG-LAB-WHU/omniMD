@@ -1031,7 +1031,7 @@
     "native_code_modified": false
   },
   "replay": {
-    "local_runtime_directory": "C:/Users/Shawn/Documents/Codex/2026-10-13/task-4/physical-run-8167a4a",
+    "local_runtime_directory": "<user directory>/Documents/Codex/2026-10-13/task-4/physical-run-8167a4a",
     "scripts_remain_task_local": true,
     "script_sha256": {
       "fetch_official_nopbc.py": "e31fafa67e7165ade40625537ee3af80cc3bf71fa4e7219b289454a649e2509d",
