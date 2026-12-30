@@ -14,7 +14,7 @@ This is a progressively implemented subset, not all DeepMD functionality:
 | Native-v1 se_e2_r (radial descriptor) inference, E/F/virial | Implemented | On the [GPU runtime](../gpu/README.md) (`gpu` feature), whose [trainer](GPU_TRAINING.md) also trains it; the CUDA subset and the bounded trainers refuse it |
 | Native-v1 se_e3 (three-body descriptor) inference, E/F/virial | Implemented | On the [GPU runtime](../gpu/README.md) (`gpu` feature), with [tables for its embedding nets](#embedding-tables) if asked, whose [trainer](GPU_TRAINING.md) also trains it; the CUDA subset and the bounded trainers refuse it |
 | Native-v1 hybrid (several of these descriptors in one model) inference, E/F/virial | Implemented | On the [GPU runtime](../gpu/README.md) (`gpu` feature), with [tables](#embedding-tables) for every descriptor if asked; its [trainer](GPU_TRAINING.md) trains a hybrid of any of the three descriptors; the CUDA subset and the bounded trainers refuse it |
-| Native-v1 dpa1 (DeePMD-kit's DPA-1 with `attn_layer` 0, one embedding net and one fitting net that are told the types) inference, E/F/virial | Implemented; it refuses a frame in which an atom has more neighbors than `sel` | On the [GPU runtime](../gpu/README.md) (`gpu` feature), with [tables](#embedding-tables) if asked; it [evaluates such a frame with the nearest `sel` neighbors and reports it](#dpa-1-without-attention-layers). The [GPU trainer](GPU_TRAINING.md#dpa1-what-is-there) has the code to train it, not run on a device yet; the CUDA subset and the bounded trainers refuse the model |
+| Native-v1 dpa1 (DeePMD-kit's DPA-1 with `attn_layer` 0, one embedding net and one fitting net that are told the types) inference, E/F/virial | Implemented; it refuses a frame in which an atom has more neighbors than `sel` | On the [GPU runtime](../gpu/README.md) (`gpu` feature), with [tables](#embedding-tables) if asked; it [evaluates such a frame with the nearest `sel` neighbors and reports it](#dpa-1-without-attention-layers). The [GPU trainer](GPU_TRAINING.md#dpa1-what-is-there) also trains it (tested, no whole training run yet); the CUDA subset and the bounded trainers refuse the model |
 | tanh/linear, explicit residuals and timesteps | Implemented | Implemented |
 | sigmoid/softplus inference | Implemented | Rejected |
 | Final-readout E/F fitting | Implemented, bounded | Implemented: GPU features, CPU QR/assessment |
@@ -377,8 +377,8 @@ first layer with a residual hands its inputs on, the constant ones too: it
 gets a linear layer in front. The folded model exists in memory only, and its
 nets may have 2^28 numbers (2 GiB): the usual widths with 118 types fit.
 
-The [GPU trainer](GPU_TRAINING.md#dpa1-what-is-there) has the code to train a
-dpa1 model; it had not been compiled or run when this was written. The other
+The [GPU trainer](GPU_TRAINING.md#dpa1-what-is-there) trains a dpa1 model; its
+tests have passed on a device, but no whole training has been run. The other
 trainers refuse one. The library has two parts of a training on the CPU, as
 the references for it:
 

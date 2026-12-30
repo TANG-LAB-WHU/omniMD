@@ -232,14 +232,16 @@ What a model does not get back after DeePMD-kit → native → DeePMD-kit:
 
 **A dpa1 model goes to a frozen `.pth` only.** `dp compress` refuses it, because
 DeePMD-kit compresses the mode `"strip"` alone. For the `.pb`, DeePMD-kit
-refuses a model with `concat_output_tebd` false; one with true has not been
-checked, and the warning about the residuals of the fitting net holds for it
-too. LAMMPS has not been run with an exported dpa1 model. The exporter says at
+refuses a model with `concat_output_tebd` false. Of those with true, one small
+model was checked and evaluates as its `.pth` does. Two others, whose fitting
+nets have residuals that the TensorFlow backend leaves out (see the faults
+below), are off by 0.33 and 0.27 eV per atom; the exporter warns of them.
+LAMMPS has not been run with an exported dpa1 model. The exporter says at
 the end of every such export that compression is out and the `.pb` unchecked.
 And DeePMD-kit evaluates, without a message, frames with the exported model that
 omniMD refuses on the CPU and reports on the GPU runtime: those in which an atom
-has more neighbors than `sel`. What DeePMD-kit refuses
-was read in its sources, not tried.
+has more neighbors than `sel`. That DeePMD-kit refuses to compress was tried;
+that it refuses the `.pb` was read in its sources.
 
 ### Faults of DeePMD-kit 3.1.3 to know about
 
@@ -323,10 +325,12 @@ GRAPH-COMPRESS.pth`). `lammps` allows no difference from omniMD but rounding;
 for a compressed model `--exact` names the uncompressed one, and what the two
 differ by on the frame is allowed at step 0.
 
-**For dpa1 none of this has been run yet**: that DeePMD-kit reads an exported dpa1
-model and evaluates it like the source is still to be shown. `repository` has
-the checks for it: the round trip, the frozen model, the refusal to compress,
-other options of the absent attention layers, and the `.pb`.
+**For dpa1 only `repository` has been run**, on 2026-12-28 with DeePMD-kit 3.1.3
+on the CPU: five small untrained models of DeePMD-kit, converted, exported and
+frozen, have the energy, forces and virial of their sources with no difference
+at all, also with other options of the absent attention layers, and DeePMD-kit
+refuses to compress them. Not done yet: `model`, `errors` and `lammps`, and any
+check of a dpa1 model that omniMD trained.
 
 Results of 2026-12-21 (DeePMD-kit 3.1.3, PyTorch 2.10), all in float64, the
 largest differences over all frames and components:

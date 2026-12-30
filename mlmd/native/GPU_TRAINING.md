@@ -1,14 +1,14 @@
-# Training se_e2_a, se_e2_r and se_e3 on the GPU runtime
+# Training se_e2_a, se_e2_r, se_e3 and dpa1 on the GPU runtime
 
-`omnimd-native-gpu-train` trains a native se_e2_a, se_e2_r or se_e3 model, or
-a hybrid of such descriptors, of any network size on one NVIDIA GPU, with
+`omnimd-native-gpu-train` trains a native se_e2_a, se_e2_r or se_e3 model, a
+hybrid of such descriptors, or a dpa1 model (DPA-1 without attention layers),
+of any network size on one NVIDIA GPU, with
 DeePMD-kit's `ener` loss, learning-rate schedule and Adam settings. It is
 separate from the bounded CPU/CUDA trainers behind `omnimd-mlmd
 train-native`, which are limited to small se_e2_a networks.
 
-**The training of dpa1 (DPA-1 without attention layers) is written, but had not
-been compiled or run when this was written.** Do not rely on it before its
-tests have passed on a device. See [dpa1](#dpa1-what-is-there).
+**The tests of dpa1 have passed on a device, but no whole training of it has
+been run or compared with DeePMD-kit.** See [dpa1](#dpa1-what-is-there).
 
 Build (same runtime requirements as [guide step 28](../GETTING_STARTED.md#28-run-se_e2_a-on-the-gpu-runtime-and-compute-dataset-statistics)):
 
@@ -197,7 +197,8 @@ than the run is replaced as DeePMD does. The values are pinned to DeePMD-kit
 
 **Optimizer.** Adam with `torch.optim.Adam`'s defaults (betas 0.9 and 0.999,
 epsilon 1e-8, no weight decay), one update per batch. Trainable are all weights,
-biases and timesteps of the embedding and fitting networks; normalization and
+biases and timesteps of the embedding and fitting networks, and of dpa1 the
+type embedding too (its bias only with `use_tebd_bias`); normalization and
 energy bias stay fixed.
 
 With float32 networks the parameters are still kept in float64: each step is
@@ -358,8 +359,8 @@ initial model.
 
 ## dpa1: what is there
 
-**Written, and not compiled or run when this was written** (2026-12-27); no
-dpa1 model has been trained:
+**Tested on one RTX 4090 on 2026-12-30** ([below](#tests-of-dpa1)); no dpa1
+model has been trained beyond the few steps of the tests:
 
 - The `model` section: `{"type": "dpa1", "attn_layer": 0, "sel": "auto",
   "rcut": 6.0, "rcut_smth": 0.5, "neuron": [25, 50, 100], "axis_neuron": 16,
@@ -408,13 +409,28 @@ state have the order of [`Dpa1Layout`](src/dpa1_gradient.rs). An atom with
 more neighbors of all types together than `sel` keeps the nearest, and its
 frame is counted as for the other descriptors.
 
+### Tests of dpa1
+
 The tests without a device are
 [`tests/dpa1_training.rs`](tests/dpa1_training.rs) and the unit tests of the
-program. Those on a device, not run yet, are in
-[`tests/gpu_dpa1.rs`](tests/gpu_dpa1.rs): the gradient against DeePMD-kit
-3.1.3 on nine frames, two of them with more neighbors than slots, against the
-CPU library and against slopes of the loss. No whole training has been
-compared with DeePMD-kit.
+program. Those on a device are in [`tests/gpu_dpa1.rs`](tests/gpu_dpa1.rs) and
+passed on one RTX 4090 under Windows on 2026-12-30. The limits below are those
+that the tests assert, not measured differences:
+
+- in float64, the gradient against DeePMD-kit 3.1.3 on nine frames, two of them
+  with more neighbors than slots: the loss within 1e-12 of itself, every
+  parameter array within 1e-9 of its largest entry;
+- the same limits against the CPU library, for nine ways in which the types
+  enter the nets (the scale of an array is there at least 1e-5 of the largest
+  entry of all);
+- slopes of the loss, also at the size of the HAP models;
+- the predictions against the evaluator, before and after an update;
+- float32 against float64: the loss within 1e-5 of itself, the gradient within
+  2e-5 of its largest entry;
+- a batch, Adam, and a run continued from its model and optimizer state.
+
+No whole training has been compared with DeePMD-kit, and the speed of a dpa1
+training has not been measured.
 
 ## Limits
 

@@ -38,9 +38,9 @@ the legacy classical engine; see [Outside mlmd](#outside-mlmd).
   [CONVERSION](native/CONVERSION.md), [FROZEN](native/FROZEN.md),
   [TRAINING](native/TRAINING.md) (final readout),
   [FULL_TRAINING](native/FULL_TRAINING.md) (full supported network),
-  [GPU_TRAINING](native/GPU_TRAINING.md) (se_e2_a, se_e2_r and se_e3 on the
-  GPU runtime), [TRAINING_NEXT](native/TRAINING_NEXT.md) (scope and remaining
-  work; it does not mention se_e3 or hybrid GPU training).
+  [GPU_TRAINING](native/GPU_TRAINING.md) (se_e2_a, se_e2_r, se_e3 and dpa1 on
+  the GPU runtime), [TRAINING_NEXT](native/TRAINING_NEXT.md) (scope and
+  remaining work; it does not mention GPU training of se_e3, hybrids or dpa1).
 - gpu: [README](gpu/README.md).
 - deepmd: [README](deepmd/README.md), [BACKEND_GUIDE](deepmd/BACKEND_GUIDE.md).
 
