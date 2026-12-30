@@ -272,7 +272,8 @@ Desktop's Linux VM on the same card, with the atoms held in place; "tables" are
   without attention layers; checked against DeePMD-kit on small untrained
   models only). The engine can
   select it for dynamics, minimization, batch evaluation and model deviation
-  (`gpu_runtime` in the model options). It has a trainer of its own (below); the
+  (`gpu_runtime` in the model options). It has a trainer of its own (below),
+  which takes dpa1 too, though no whole training of it has been run yet; the
   bounded `train-native` trainers do not use it.
   [Method and raw results](mlmd/bench/README.md), [summary](mlmd/bench/results/SUMMARY.md).
 
@@ -307,8 +308,8 @@ of the same models. The ensemble is not a production-qualified potential; see th
 [summary](mlmd/bench/results/SUMMARY.md) for the protocol.
 
 `omnimd-native-gpu-train` trains se_e2_a, se_e2_r and se_e3 models of any
-size, and hybrids of them, on the
-GPU with DeepMD-kit's `ener` loss, learning-rate schedule and Adam settings,
+size, hybrids of them, and dpa1 models without attention layers (tested, but no
+whole training run yet), on the GPU with DeepMD-kit's `ener` loss, learning-rate schedule and Adam settings,
 from a DeepMD `model` section or an existing native model, with one embedding
 net per pair of types or per neighbor type (`type_one_side`), with snapshots
 and restart. On the
@@ -470,7 +471,7 @@ see [DeepMD setup and limits](mlmd/deepmd/README.md).
   and fully flexible coupling and fixed axes, but no surface-tension coupling. Optional
   CUDA inference is available within the separate scopes above; training
   retains CPU stages.
-- The GPU trainer (se_e2_a, se_e2_r, se_e3 and hybrids of them) takes one frame at a time on one GPU
+- The GPU trainer (se_e2_a, se_e2_r, se_e3 and hybrids of them, and dpa1 without attention layers) takes one frame at a time on one GPU
   (`training.batch_size` frames per step; the recorded runs use 1) and has no fine-tuning controls; a
   frame of an se_e3 descriptor, whose rows go with the square of an atom's neighbors, must fit the
   device in one piece. The bounded `train-native` trainers do not use the GPU runtime, and the

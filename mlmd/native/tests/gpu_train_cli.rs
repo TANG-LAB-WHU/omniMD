@@ -266,6 +266,10 @@ fn a_given_energy_bias_is_used_and_a_zero_prefactor_turns_a_term_off() {
     assert_eq!(model["atom_energy_bias"], json!([-1.5, 0.25, 3.0]));
     let log = String::from_utf8_lossy(&output.stderr);
     assert!(log.contains("(atom_ener)"), "{log}");
+    assert!(
+        log.contains("atom_ener: the numbers are the energy bias here"),
+        "{log}"
+    );
     assert!(log.contains("the virial term is off"), "{log}");
     // One energy per type, or none.
     let short = edit("short", &|body| {
@@ -410,10 +414,50 @@ fn se_e2_r_and_nets_per_neighbor_type_train_from_a_request() {
         error.contains("se_e2_r and se_e3 have no axis_neuron"),
         "{error}"
     );
-    let error = refused("unknown", &|body| radial(body, "se_atten", false));
+    let error = refused("unknown", &|body| radial(body, "se_a_ebd_v2", false));
     assert!(
         error.contains("only se_e2_a, se_e2_r and se_e3 descriptors"),
         "{error}"
+    );
+    // A dpa1 section, under its older name, without its attn_layer.
+    let error = refused("attention", &|body| radial(body, "se_atten", false));
+    assert!(
+        error.contains("model: descriptor: attn_layer must be written as 0"),
+        "{error}"
+    );
+
+    // A complete one trains one net for all types, and the files have it.
+    let dpa1 = |body: &mut Value| {
+        body["model"]["descriptor"] = json!({
+            "type": "dpa1", "attn_layer": 0, "rcut": 4.0, "neuron": [4, 8], "axis_neuron": 2
+        });
+        body["training"]["save_freq"] = json!(4);
+    };
+    let shared = trained("dpa1", &edit("dpa1", &dpa1));
+    assert_eq!(shared["format"], "omnimd-native-dpa1");
+    let of_embedding = numbers_of(&shared["descriptor"]["embedding"]);
+    let of_types = numbers_of(&shared["descriptor"]["type_embedding"]);
+    let read = |name: &str| -> Value {
+        serde_json::from_str(&std::fs::read_to_string(directory.join(name)).unwrap()).unwrap()
+    };
+    let early = read("dpa1.native.json.step-8");
+    assert_eq!(early["format"], "omnimd-native-dpa1");
+    let descriptor = &early["descriptor"];
+    assert!(apart(&numbers_of(&descriptor["embedding"]), &of_embedding) > 0.0);
+    assert!(apart(&numbers_of(&descriptor["type_embedding"]), &of_types) > 0.0);
+    // The run goes on from a snapshot and its optimizer state.
+    let resumed = train(&[&edit("dpa1-resumed", &|body| {
+        body["model"] = json!(directory.join("dpa1.native.json.step-8"));
+        let state = directory.join("dpa1.native.json.step-8.adam");
+        body["training"]["optimizer_state"] = json!(state);
+    })]);
+    let notes = String::from_utf8_lossy(&resumed.stderr);
+    assert!(resumed.status.success(), "{notes}");
+    let summary: Value = serde_json::from_slice(&resumed.stdout).unwrap();
+    assert_eq!(summary["first_step"], 8);
+    assert_eq!(
+        read("dpa1-resumed.native.json")["format"],
+        "omnimd-native-dpa1"
     );
     std::fs::remove_dir_all(directory).unwrap();
 }
@@ -945,6 +989,16 @@ fn a_snapshot_continues_only_with_its_own_optimizer_state() {
     assert!(log.contains("belongs to another model file"), "{log}");
     assert!(!directory.join("other.native.json").exists());
     assert!(!directory.join("other.lcurve").exists());
+    // The first run again, with its old snapshots in the way: refused at the
+    // start, and no output is left behind.
+    std::fs::remove_file(directory.join("whole.native.json")).unwrap();
+    std::fs::remove_file(directory.join("whole.lcurve")).unwrap();
+    let output = train(&[&whole]);
+    let log = String::from_utf8_lossy(&output.stderr);
+    assert!(!output.status.success(), "{log}");
+    assert!(log.contains("whole.native.json.step-4 exists"), "{log}");
+    assert!(!directory.join("whole.native.json").exists());
+    assert!(!directory.join("whole.lcurve").exists());
     std::fs::remove_dir_all(directory).unwrap();
 }
 

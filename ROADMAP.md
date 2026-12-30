@@ -99,7 +99,8 @@ with executable commands; pending branch work is not counted as integrated.
   CPU/GPU comparison with exact checkpoint continuation. Broader GPU simulation
   validation remains future work. Optional CUDA readout feature generation is now
   integrated; QR and assessment remain CPU and the microcase was slower on CUDA.
-- Broader descriptors (beyond se_e2_a, se_e2_r, se_e3 and hybrids of them), only with
+- Broader descriptors (beyond se_e2_a, se_e2_r, se_e3, hybrids of them, and dpa1
+  without attention layers), only with
   implementation and validation.
 
 ## Integrated after 9eaf284 (2026-10-16, published)
@@ -126,8 +127,9 @@ with executable commands; pending branch work is not counted as integrated.
   of them with restricted conversion (`se_e2_r`, `se_e3` and hybrids on the
   CPU reference and on the [GPU runtime](mlmd/gpu/README.md), whose trainer
   takes the three descriptors, alone or together in a hybrid), and `dpa1`
-  without attention layers (inference only; on the CPU reference and on the
-  GPU runtime, checked on small untrained models); attention layers, DPA-2/3, other type embeddings, spin and
+  without attention layers (on the CPU reference and on the GPU runtime,
+  checked on small untrained models; the GPU trainer takes it, but no whole
+  training has been run yet); attention layers, DPA-2/3, other type embeddings, spin and
   tensor models are not implemented. Two audited frozen graph profiles are not a generic
   `.pb` importer; native `.pth`/JAX/Paddle import, reading DeePMD-compressed
   models and compression in the CPU reference are absent (the GPU runtime builds
@@ -386,7 +388,7 @@ Supported bounded `train-native` training remains tanh se_e2_a with fixed
 normalization, atomic offsets, selection, cutoffs and type map. CUDA accepts at
 most 2048 parameters, width 32 and 64 selected slots. (The separate GPU runtime
 trainer, mlmd/native/GPU_TRAINING.md, has no network-size limit, trains se_e2_r,
-se_e3 and hybrids, computes its statistics and ties one-side embeddings; it is
+se_e3, hybrids and dpa1 without attention layers, computes its statistics and ties one-side embeddings; it is
 likewise tanh-only, runs on one GPU one frame at a time and reads at most
 10,000 frames and 128 MiB.) Frames default to 64 atoms; explicit reverse
 tiling admits up to 256 only when unchanged resource budgets permit it. Requested

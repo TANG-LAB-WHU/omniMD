@@ -2458,7 +2458,7 @@ pub struct GpuPotential<P: Scalar> {
 /// the kernels take them: an entry for each of the `ntypes` types. A dpa1
 /// descriptor has one number, for neighbors of any type; the type that its
 /// search is told of all atoms has them all ([`AnyTypeSearch`]).
-fn slots_by_type(d: &Descriptor, ntypes: usize) -> Vec<usize> {
+pub(crate) fn slots_by_type(d: &Descriptor, ntypes: usize) -> Vec<usize> {
     let mut sel = d.sel.clone();
     if d.is_dpa1() {
         sel.resize(ntypes, 0);
