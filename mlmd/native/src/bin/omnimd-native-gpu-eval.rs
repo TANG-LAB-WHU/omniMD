@@ -6,7 +6,8 @@
 //!                        [--member MODEL.json]... [--batch FRAMES] < frames.jsonl
 //! ```
 //!
-//! `--precision float32` runs the networks in float32 (geometry, reductions,
+//! `--precision float32` runs the networks, the stored environment rows, the
+//! descriptor and their adjoints in float32 (geometry and the sums that give
 //! forces and virial stay float64). `--bench K` times K in-process
 //! evaluations of each frame after one warmup and prints one JSON line per
 //! frame to stderr; `--profile` adds the times of the stages, means over as

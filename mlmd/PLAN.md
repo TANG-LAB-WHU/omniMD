@@ -18,7 +18,7 @@ reviewed them and can reverse them. Brought up to date on 2026-12-30.
 | M3, the HAP model | Met on different models than planned: the HAP pipeline's four se_e2_a models of iteration 4, which the pipeline marks as not production-qualified, instead of its October hybrid |
 | M4, LAMMPS and 1 ns of HAP | Reshaped into P3 below: met 2026-12-29, Nose-Hoover not tested; O-H stretch energy open: LAMMPS 0.81 of kT in three runs, omniMD 1.00 ([record](bench/results/SUMMARY.md#1-ns-of-hap-in-lammps-and-in-the-native-engine-the-same-ensemble-by-the-rule-the-o-h-stretch-open-2026-12-29)) |
 | M5, DPA-1 | Begun ahead of its date as P4 below: models without attention layers, on the CPU and on the GPU runtime, evaluation and training, whose tests passed on one RTX 4090 on 2026-12-29 and 30. No whole training has been run or compared with DeePMD-kit |
-| M6, v0.2 | Not started, not due |
+| M6, v0.2 | Preparation begun with the Rust version and the documents (#92, #93); nothing of it released; not due |
 
 Never started and never rescheduled, dropped here until a measurement asks
 for them: CUDA graphs, the nightly GPU runner (the only GPU is a desktop in

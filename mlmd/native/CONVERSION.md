@@ -265,7 +265,10 @@ with exported ones:
   `se_e2_a`), compressed or not, is wrong even without a skin when an atom has
   more neighbors of one type than its `sel`: the list of LAMMPS is not sorted by
   distance, so the neighbors kept need not be the nearest. For a hybrid
-  DeePMD-kit sorts the list, and a small one was right. On the CPU the forces were off by 8e-4 eV/Å at step 0 for a frame
+  DeePMD-kit sorts the list, and a small exported one gave DeePMD-kit's own forces
+  in the three steps it was run (on the CPU; the numbers of omniMD beside it were
+  of the same model with another `sel`, so they show nothing). For
+  the single descriptor the forces were off by 8e-4 eV/Å at step 0 on the CPU for a frame
   with 21 neighbors against a `sel` of 20, and by up to 5e-3 eV/Å in 200 steps
   for one with 22. The `.pb` was right at every step of 200 from both frames.
 - `pair_style deepmd` with a compressed `.pth` can be wrong at single steps

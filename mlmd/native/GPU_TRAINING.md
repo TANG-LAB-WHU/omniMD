@@ -441,13 +441,19 @@ training has not been measured.
   in device memory. A float32 request took about 0.6 GB for the model and the
   171 frames of the full run below, their cache included; the intermediates
   grow with the number of atoms times their neighbors.
-- se_e2_a, se_e2_r, se_e3 or a hybrid of such descriptors, tanh activations
-  and an energy fitting net. No type embedding (`se_e3_tebd`; of `se_atten` see
+- se_e2_a, se_e2_r, se_e3 or a hybrid of such descriptors, tanh activations in
+  the hidden layers of the networks it builds (a model file may have other
+  activations too, a dpa1 model file tanh and linear layers only), and an energy
+  fitting net. No type embedding (`se_e3_tebd`; of `se_atten` see
   [dpa1](#dpa1-what-is-there)), excluded type pairs, fparam/aparam, atomic
   energies or force-only prefactors (`pref_pf`, `pref_gf`).
-- A descriptor whose kernels need more than 48 KiB of shared memory per block
-  is refused, by the potential as well. The need grows with the embedding width
-  and the neighbor slots.
+- A descriptor is refused when the trainer counts more than 48 KiB of shared
+  memory per block for its kernels; the count grows with the embedding width and
+  the neighbor slots. The potential has the same limit for its force kernels.
+  In the same precision its count is never higher, and for se_e2_a and se_e3 mostly
+  lower, so it can evaluate descriptors that the trainer
+  refuses. The potential alone also refuses embedding nets with a layer of more
+  than 3,072 outputs in float32 or 1,536 in float64.
 - An se_e3 descriptor has a row of its embedding nets for every pair of an
   atom's neighbors, and a step holds the rows of a whole frame with their
   recorded intermediates: with nets of [10, 20, 40] a row takes 3.2 kB in

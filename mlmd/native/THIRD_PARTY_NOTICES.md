@@ -40,8 +40,10 @@ The optional feature `gpu` adds the workspace crate `omnimd-gpu`, which brings c
 0.19.10 (MIT OR Apache-2.0) and, through it, libloading 0.9.0 (ISC). The workspace's
 `../Cargo.lock` records the resolved versions and transitive dependencies; all of
 them are listed in [the workspace's notices](../THIRD_PARTY_NOTICES.md).
-This work claims neither a new descriptor algorithm nor a measured
-speed advantage over DeePMD-kit.
+This work claims no new descriptor algorithm. For the CPU paths and the bounded
+CUDA paths it claims no measured speed advantage over DeePMD-kit either; the
+timings of the GPU runtime beside DeePMD-kit's are in
+[the summary](../bench/results/SUMMARY.md).
 
 ## DeepMD 3.1.3 conversion tools
 

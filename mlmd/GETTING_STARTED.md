@@ -1553,8 +1553,9 @@ line, same formats as `omnimd-native-eval`):
 omnimd-native-gpu-eval MODEL.json [--precision float64|float32] [--compress RMIN[:STEP]] [--bench K] [--profile] [--chunk ATOMS] [--member MODEL.json]... [--batch FRAMES] < frames.jsonl > evaluations.jsonl
 ```
 
-- `--precision float32` runs the embedding and fitting networks in float32.
-  Geometry, reductions, forces and virial stay float64. On the benchmark model
+- `--precision float32` runs the embedding and fitting networks, the stored
+  environment rows, the descriptor and their adjoints in float32. Geometry and
+  the sums that give forces and virial stay float64. On the benchmark model
   float32 forces stay within 1e-8 eV/angstrom of float64.
 - `--compress RMIN` replaces the embedding networks by tables in pieces of
   uneven length, each within a tolerance of its network (`:STEP` names another

@@ -39,15 +39,15 @@ inference needs no DeepMD, Python, GPU or LibTorch installation.
 
 A second, independent GPU path runs native se_e2_a, se_e2_r and se_e3 models,
 hybrids of these descriptors, and dpa1 models (DPA-1 without attention layers),
-entirely on the device and without the network-size bounds of the `native-cuda`
+without the network-size bounds of the `native-cuda`
 path (a descriptor whose kernels need more than 48 KiB of shared memory is
 refused; see [guide step 28](../GETTING_STARTED.md#28-run-models-on-the-gpu-runtime-and-compute-dataset-statistics)).
 Build the engine with it:
 
     cargo build --release --locked --manifest-path mlmd/Cargo.toml -p omnimd-mlmd --features native-gpu --bin omnimd-mlmd
 
-and select it in the options object of a `run`, `check`, `minimize`,
-`batch-eval`, `model-info` or `model-deviation` request by adding `gpu_runtime`
+and select it in the options object of a `run`, `run-replicas`, `check`,
+`minimize`, `batch-eval`, `model-info` or `model-deviation` request by adding `gpu_runtime`
 to a native model on `cuda:N`:
 
     {"native_model":"/absolute/native-model.json","device":"cuda:0",
@@ -106,8 +106,10 @@ to a native model on `cuda:N`:
   additions, whose order varies from run to run. Each evaluation is right to
   rounding (float64 forces within 1e-12 eV/angstrom of DeepMD-kit on the 83
   frames of the benchmark summary), but a trajectory is not reproduced bit for
-  bit: two runs of the same request, or a run and its restart, drift apart and
-  then agree only statistically. Exact replay is a property of the CPU path.
+  bit: two runs of the same request, or a run and its restart, can drift apart
+  and then agree only statistically. Of the native paths, the CPU and the bounded
+  CUDA path replay exactly in the same environment (see
+  [Trajectory and restart](#trajectory-and-restart)).
 
 Each evaluation still passes one frame from the host and returns energy, forces
 and virial to it, so very large systems pay a per-step host cost that the

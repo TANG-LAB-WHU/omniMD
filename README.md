@@ -97,7 +97,8 @@ bounds of the CUDA path (a descriptor whose kernels need more than 48 KiB of
 shared memory is refused), selects
 neighbors like DeepMD-kit 3, and splits large frames into chunks sized from free
 device memory.
-Networks run in float64 or float32; geometry, reductions, forces and virial stay
+Networks, the stored environment rows, the descriptor and their adjoints run in
+float64 or float32; geometry and the sums that give forces and virial stay
 float64. `--compress` replaces the embedding networks by piecewise quintic tables
 (DeepMD's `dp compress`; here in pieces of uneven length, each within a tolerance
 of its network) and falls back to the exact networks for any frame that leaves
@@ -149,7 +150,8 @@ Desktop's Linux VM on the same card, with the atoms held in place; "tables" are
   downloaded its result.
   LAMMPS keeps its default skin of 2 angstrom (neighbors to 8). DeepMD-kit's
   float32 is a model built in float32; omniMD runs the networks of the float64
-  model in float32, with geometry, reductions, forces and virial in float64.
+  model, the stored environment rows, the descriptor and their adjoints in
+  float32; geometry and the sums that give forces and virial stay float64.
   DeepMD-kit's tables have uniform steps, omniMD's are pieces of uneven length
   within a tolerance of each network. omniMD's host side was held to the
   performance cores; Docker's VM was not. Until 2026-11-22 this table had

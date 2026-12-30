@@ -36,7 +36,8 @@ Since November 2026:
   network-size bounds of the CUDA path (a descriptor whose kernels
   need more than 48 KiB of shared memory is refused): networks in float64 or
   float32, exact or as embedding tables, large frames in chunks, several frames or several models of one architecture in one pass. It
-  uses one GPU. Forces differ in the last digits from run to run. Neighbors beyond
+  uses one GPU. The forces of a frame, and in some cases its virial, differ in the last
+  digits from run to run. Neighbors beyond
   `sel` are dropped with a report. Its
   [Linux record](mlmd/validation/LINUX_CUDA_VALIDATION.md) is of eb1bde0 under WSL2,
   before dpa1.
@@ -423,8 +424,9 @@ does not validate v9; integration adds no new experiment or feature.
 ## Remaining end-to-end and model limits
 
 Supported bounded `train-native` training remains tanh se_e2_a with fixed
-normalization, atomic offsets, selection, cutoffs and type map. CUDA accepts at
-most 2048 parameters, width 32 and 64 selected slots. (The separate GPU runtime
+normalization, atomic offsets, selection, cutoffs and type map. Its full-network
+CUDA training accepts at most 2048 parameters, width 32 and 64 selected slots.
+(The separate GPU runtime
 trainer, mlmd/native/GPU_TRAINING.md, has none of these bounds (but
 a descriptor whose kernels need more than 48 KiB of shared memory is refused), trains se_e2_r,
 se_e3, hybrids and dpa1 without attention layers, computes its statistics and ties one-side embeddings; it is
@@ -662,7 +664,12 @@ every word copied back is cleared first (#57). An unfiltered initcheck over
 nineteen cases (se_e2_a, se_e2_r, se_e3 and both hybrids; float32 and
 float64, tables stored and looked up, the exact nets, a four-model
 committee, both sums paths, an odd atom count and a batch of three frames)
-reports none. The outputs were compared with the build before on twelve
+reports none. It reported the build before in all nineteen, so it saw the
+reads removed here. The run took device memory from the driver's pool,
+however, and on 2026-12-30 initcheck did not report a planted unwritten read
+in the trainer's tests (#81) with the pool and did with plain allocation; the
+nineteen cases have not been repeated with plain allocation.
+The outputs were compared with the build before on twelve
 of these cases: energies and virials are the same to the bit wherever that
 build repeats its own, and forces differ by at most 1.33 times what its own
 runs differ by (their sums are atomic; the bar was twice).
