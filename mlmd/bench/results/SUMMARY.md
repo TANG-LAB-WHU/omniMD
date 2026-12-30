@@ -1,3 +1,56 @@
+# 1 ns of HAP in LAMMPS and in the native engine: the same ensemble by the rule, the O-H stretch open, 2026-12-29
+
+P3 of the [plan](../../PLAN.md#milestones-from-here). One se_e2_a model, trained from scratch by omniMD on the training data of the HAP pipeline
+(2,808 frames, 862 of them of hydroxyapatite, with water and CO2 or without) and exported to DeePMD-kit, moves 88 atoms of hydroxyapatite at 300 K for 1 ns in LAMMPS (`pair_style deepmd`) and in
+`omnimd-mlmd`. The rule with its margins was frozen by its hash before the first run it judges; an amendment
+of 2026-12-28 changed when runs may start, no margin and no analysis.
+
+**Met: 19 of 19 quantities the same, Nose-Hoover not tested; O-H stretch energy open: LAMMPS 0.81 of kT in three runs, omniMD 1.00.**
+
+This says that two programs sample the same ensemble of one model within the margins. The model is not qualified for
+production (force error 0.098 eV/angstrom over 291 validation frames), and nothing about hydroxyapatite follows. Agreement of the
+O-H vibration is not claimed.
+
+| | |
+| --- | --- |
+| Programs | LAMMPS 29 Aug 2024 with DeePMD-kit 3.1.3; omniMD bb74fa0; RTX 4090 |
+| Thermostat | CSVR in both, 50 fs, on 261 degrees of freedom; 0.5 fs steps |
+| Length | 2,100,000 steps a run, the first 100,000 cut, a sample every 100 |
+| LAMMPS | 3 runs, one after the other |
+| omniMD | 8 runs in float64 (judged), 8 in float32 with tables; 8 more with a time constant of 200 fs; controls at 303 and 320 K, 8 runs each |
+
+LAMMPS minus omniMD in float64 ([all pairs](hap-1ns-comparison-rtx4090-2026-12-29.csv), [every run](hap-1ns-runs-rtx4090-2026-12-29.csv)):
+
+| Quantity | Difference (95%) or distance | Margin |
+| --- | ---: | ---: |
+| Mean temperature | -0.25 ± 0.47 K | 1.5 K |
+| Mean potential energy | -0.001 ± 0.066 meV/atom | 0.19 meV/atom |
+| Its standard deviation | -0.3 ± 0.8% | 3% |
+| Its distribution, largest distance of the cumulative curves | 0.004 | 0.03 |
+| RDFs of the ten pairs, share of pairs in another place | 0.04 to 0.25%; H-H 0.54% | 0.5%; H-H 1.0% |
+| Longest P-O, nearest fifth O of a P (as the distribution above) | 0.005, 0.005 | 0.04, 0.03 |
+| Longest and shortest O-H (the same) | **0.091, 0.082** | 0.10 |
+| Bond alarms | none in 3 ns, none in 8 ns | |
+
+- **The checks beside it hold.** On 106 frames of each of the 3 LAMMPS runs both programs give the same energy (2.5e-13 eV/atom) and forces (1.7e-13
+  eV/angstrom). On as many of each of the 8 omniMD runs in float64 the forces the run used, eight replicas at a time, are those omniMD gives for
+  the frame alone (1.2e-14). No run became unstable, no neighbor was dropped, the conserved energy drifts by less than 1e-4 meV/atom/ps, and each engine meets the
+  canonical law of the kinetic energy by itself. omniMD against itself passes every quantity in all 56 divisions of its runs.
+- **The analysis can see a difference:** 3 K more show in the mean temperature and energy, 20 K more in eight of the ten RDFs. The RDFs do not see 3 K.
+- **float32 with tables** gives the same answers against float64 and against LAMMPS (reported, not judged).
+- **No alarm** in 3 and 8 ns allows up to 1 alarm per ns in LAMMPS and 0.4 in omniMD (95%).
+
+**What is open: the O-H stretches.** The two O-H rows are near their margin, and both come from one thing. The energy of the four O-H stretches over kT is 0.70, 1.06 and
+0.67 in the three LAMMPS runs (from the distances; from the velocities in the restart files 0.75, 1.05 and 0.63). For the kinetic part the exact value is 1 whatever the model; omniMD meets it (1.004 ± 0.024 in float64, 0.995 ± 0.017 over the 32 runs with 50 fs; ± one standard error). By the scatter of omniMD's runs the mean of
+LAMMPS is about three standard errors low: 0.1 to 1% by chance, about 1 to 10% after allowing for the choice of this quantity among 18. By the scatter of its own three runs the chance is about 30%.
+So neither chance nor a difference is shown. The rows only exclude stretches more than about a quarter colder or about a third hotter than omniMD's. Looked at after the verdict; no cause was found.
+
+**Single steps of LAMMPS were checked the same day, under a rule of its own.** Two pieces of 4,000 steps, repeated from restart files of the first run (where its O-H energy was lowest) and the second with every step written,
+are velocity Verlet times one CSVR factor for all atoms: positions to 4e-15 angstrom, velocities to 9e-14 angstrom/ps, the factor to 3e-15 of the formula with LAMMPS' own random numbers. They stay on the path of the
+judged runs. A factor for hydrogen alone that is off by 1e-6 in one step is seen. So no fault of the steps was found that could explain the low O-H energy; whether it is chance stays open. The third run was not looked at.
+
+Speeds are not part of the result and not a timing: part of the first LAMMPS run stood beside other work. The timings are in the sections below.
+
 # Replays of DeePMD-kit's methane runs: `nopbc` the same, one seed of `ch4` not, 2026-12-22
 
 The [comparison below](#training-against-deepmd-kit-on-its-own-examples-m1-missed-by-its-rule-the-training-step-the-same-for-water-2026-12-22)

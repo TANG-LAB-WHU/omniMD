@@ -535,16 +535,16 @@ what #58 left.
 Tests and CI:
 
 9. **Device tests count as passed where there is no device.** Without a device
-   and with `OMNIMD_REQUIRE_GPU` unset, 126 tests return early: 35 of
-   `omnimd-gpu` (28 in `tests/device.rs`, 7 in `nlist.rs`), 81 of
+   and with `OMNIMD_REQUIRE_GPU` unset, 151 tests return early: 35 of
+   `omnimd-gpu` (28 in `tests/device.rs`, 7 in `nlist.rs`), 104 of
    `omnimd-native` (41 in `gpu_parity.rs` besides an ignored one, 27 in
-   `gpu_train.rs`, 7 in `gpu_train_cli.rs`, 6 in `gpu_eval_cli.rs`) and 10 of
-   the engine (7 in `gpu_runtime.rs`, one each in `hybrid.rs`, `se_e2_r.rs` and
-   `se_e3.rs`). Since "tests: name the device tests that skip, and skip only without a
+   `gpu_train.rs`, 21 in `gpu_dpa1.rs`, 8 in `gpu_train_cli.rs`, 7 in
+   `gpu_eval_cli.rs`) and 12 of the engine (7 in `gpu_runtime.rs`, 2 in
+   `dpa1.rs`, one each in `hybrid.rs`, `se_e2_r.rs` and `se_e3.rs`). Since "tests: name the device tests that skip, and skip only without a
    device" each names itself in the log, CI puts their number on the run's
    page, and with a device a potential that does not build fails the engine's
    tests, which used to skip then. *Accepted risk* for the rest: cargo still
-   counts the 126 as passed and no workflow sets the variable, since no CI
+   counts the 151 as passed and no workflow sets the variable, since no CI
    machine has a GPU, so a green CI says of the kernels that they compile
    (item 12) and not that they are right. That takes a local run.
 10. **An older cuBLAS hides checks even with the variable set.** One device test
@@ -553,7 +553,8 @@ Tests and CI:
     `one_potential_serves_frames_of_different_sizes_in_turn` leaves out its
     comparison of the grouped products. The first names itself among the
     skipped tests; the others say so on standard error, which cargo shows only
-    with `--nocapture` or when the test fails. *Accepted risk:* the local runs
+    with `--nocapture` or when the test fails. The evaluation tests of
+    `gpu_dpa1.rs` leave out the grouped products there without a message. *Accepted risk:* the local runs
     use CUDA 12.8; whoever runs the tests on an older one must read their
     output.
 11. **The suites' records did not say what they ran on.** *Closed 2026-12-21*

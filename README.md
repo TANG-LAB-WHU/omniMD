@@ -307,11 +307,19 @@ seconds: 9,198 run-steps per second against 58 to 78 in the LAMMPS records
 of the same models. The ensemble is not a production-qualified potential; see the
 [summary](mlmd/bench/results/SUMMARY.md) for the protocol.
 
+An 88-atom hydroxyapatite cell under a model trained by omniMD and exported gave
+the same temperature, energy distribution and radial distribution functions in
+1 ns runs of LAMMPS and of `omnimd-mlmd`, within margins fixed before the runs
+(met 2026-12-29, Nose-Hoover not tested; O-H stretch energy open: LAMMPS 0.81 of kT in three runs, omniMD 1.00;
+[summary](mlmd/bench/results/SUMMARY.md#1-ns-of-hap-in-lammps-and-in-the-native-engine-the-same-ensemble-by-the-rule-the-o-h-stretch-open-2026-12-29)).
+That model is not qualified for production either.
+
 `omnimd-native-gpu-train` trains se_e2_a, se_e2_r and se_e3 models of any
 size, hybrids of them, and dpa1 models without attention layers (tested, but no
 whole training run yet), on the GPU with DeepMD-kit's `ener` loss, learning-rate schedule and Adam settings,
 from a DeepMD `model` section or an existing native model, with one embedding
-net per pair of types or per neighbor type (`type_one_side`), with snapshots
+net per pair of types or per neighbor type (`type_one_side`; a dpa1 model has
+one for all types), with snapshots
 and restart. On the
 frames and with the settings of that pipeline's iteration-0 DeepMD training (171
 frames, 300,000 steps per model), four models train at once in 30 minutes with
