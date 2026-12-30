@@ -64,7 +64,7 @@ class FalseMachine:
         pressed = max([t for t in self.keys if t <= now], default=-1e6)
         look = {'at': now, 'span_s': now - self.last, 'idle_s': now - pressed, 'cores': IDLE_CORES, 'card': IDLE_CARD,
                 'card_pid': 7, 'containers': [], 'docker_silent_s': 0.0, 'driver_lost': None, 'logging_errors': 0,
-                'clock': True, 'log': True, 'hap_paused': True, 'stop': None, 'missing': {}, 'by_name': {'a program': IDLE_CORES}}
+                'clock': True, 'card_works': False, 'log': True, 'hap_paused': True, 'stop': None, 'missing': {}, 'by_name': {'a program': IDLE_CORES}}
         for start, end, readings in self.events:
             if start <= now < end:
                 look.update(readings)
@@ -77,6 +77,7 @@ class FalseMachine:
             self.known_to['card'], self.card_failed = now, None
         elif look['span_s'] and self.card_failed is None:
             self.card_failed = now
+        look['card_works'] = alone and look['card_works']       # beside a program of ours it says nothing
         look['card_silent_s'] = 0.0 if self.card_failed is None else now - self.card_failed
         look['known_to'], self.asked = dict(self.known_to), now
         if look['span_s']:      # otherwise it did not count the loads, and the next look has them
@@ -317,6 +318,19 @@ class SessionTests(unittest.TestCase):
         self.assertEqual([p['why'] for p in bench.record()['pauses']], ['another program on the card'])
         self.assertEqual(bench.record()['largest_of_others'], {'card': SOME_CARD, 'cores': IDLE_CORES})
 
+    def test_a_cuda_program_that_is_alone_on_the_card(self):
+        """The counters do not show it. Nothing starts beside it, at the start and after a pause, and the record says why."""
+        bench = self.bench()
+        bench.machine.events = [(1000.0, 1200.0, {'card_works': True}), (1300.0, 1304.0, {'card': A_GAME}),
+                                (1300.0, 1500.0, {'card_works': True})]
+        self.assertTrue(bench.go())
+        record = bench.record()
+        self.assertGreaterEqual(bench.starts[0][0], 1255.0)     # a quiet minute after it
+        self.assertEqual([start for start, *_ in bench.starts if 1305.0 < start < 1555.0], [])
+        self.assertEqual((len(record['pauses']), len(record['waits'])), (1, 2))
+        for wait in record['waits']:
+            self.assertIn('the card does CUDA work, and nothing of ours runs', wait['why'])
+
     def test_three_samples_lost_by_one_look_each_are_no_pause(self):
         bench = self.bench()
         # Samples of 12 s from 1060 s on, with looks after 5, 10 and 12 s: the first look of three samples
@@ -502,6 +516,16 @@ class SessionTests(unittest.TestCase):
         self.assertEqual([p['why'] for p in bench.record()['pauses']], [quiet.CARD_SILENT])
         self.assertEqual([len(bench.record()['samples']), sum(s['counts'] for s in bench.record()['samples'])], [40, 16])
 
+    def test_the_cards_last_answer_within_a_sample_that_has_ended(self):
+        """Samples of 12 s: the last answer at 1077 s lies in the second, which ends at 1084 s, the next comes at 1089 s."""
+        bench = self.bench()
+        bench.lasts = 12.0
+        bench.machine.events = [(1081.0, 1085.0, {'card': None}), (1088.0, 1090.0, {'card': SOME_CARD})]
+        self.assertTrue(bench.go())
+        record = bench.record()
+        self.assertEqual([i for i, s in enumerate(record['samples']) if s['why']], [1, 2])
+        self.assertEqual((record['pauses'], sum(s['counts'] for s in record['samples'])), ([], 16))
+
     def test_open_looks_do_not_count_towards_three_in_a_row(self):
         bench = self.bench()
         bench.machine.events = [(self.DURING, self.DURING + 30, {'card': None})]
@@ -536,6 +560,30 @@ class SessionTests(unittest.TestCase):
         self.assertTrue(bench.go([('agreement', bench.session.agreement), *bench.rounds()]))
         self.assertEqual(sum(s['counts'] for s in bench.record()['samples']), 16)
         self.assertLess(bench.clock.now(), 2000.0)
+
+    def test_what_is_no_sample_waits_for_dockers_answer_to_its_last_open_look(self):
+        """An evaluation of 12 s with open looks at 1065, 1070 and 1072 s. The answer at 1077 s is about 1066 s, the one at 1082 s
+        about 1073 s, and only that one can say whether somebody was there at the end."""
+        for found, again in (([], False), (['of-somebody'], True)):
+            with self.subTest(found), tempfile.TemporaryDirectory() as folder:
+                bench = Bench(folder)
+                bench.lasts, look = 12.0, bench.machine.look
+
+                def slow(*args, **options):
+                    one = look(*args, **options)
+                    if 1064.0 < one['at'] < 1074.0:
+                        one['containers'], one['known_to']['containers'] = None, 1060.0
+                    elif 1074.0 < one['at'] < 1079.0:
+                        one['known_to']['containers'] = 1066.0
+                    elif 1079.0 < one['at'] < 1084.0:
+                        one['containers'], one['known_to']['containers'] = found, 1073.0
+                    return one
+                bench.machine.look = slow
+                self.assertTrue(bench.go([('agreement', bench.session.agreement)]))
+                self.assertEqual(bench.starts[0][0], 1060.0)
+                self.assertGreaterEqual(bench.starts[1][0], 1082.0)
+                self.assertEqual(bench.starts[0][1:] == bench.starts[1][1:], again)
+                self.assertEqual([d['why'] for d in bench.record()['disturbed']], [[quiet.CONTAINER]] if again else [])
 
     def test_an_open_look_during_the_agreement(self):
         """What is no sample is settled before the next program starts; the first evaluation ends at 1064 s."""
@@ -914,7 +962,7 @@ class SessionTests(unittest.TestCase):
 
 class DecisionTests(unittest.TestCase):
     LOOK = {'at': 2000.0, 'span_s': 5.0, 'idle_s': 5000.0, 'cores': IDLE_CORES, 'card': IDLE_CARD, 'containers': [],
-            'clock': True, 'log': True, 'docker_silent_s': 0.0, 'card_silent_s': 0.0, 'driver_lost': None, 'hap_paused': True,
+            'clock': True, 'card_works': False, 'log': True, 'docker_silent_s': 0.0, 'card_silent_s': 0.0, 'driver_lost': None, 'hap_paused': True,
             'stop': None}
     FACTS = {'P3 gone': True, 'CP2K': False, 'card memory': IDLE_MEMORY, 'game': ''}
 
@@ -927,7 +975,7 @@ class DecisionTests(unittest.TestCase):
                             ('game', 'x (1): 40%')):
             self.assertIsNotNone(quiet.may_start({**self.FACTS, name: value}, self.looks()), name)
         for name, value in (('containers', ['x']), ('idle_s', 899.0), ('cores', quiet.START_CORES),
-                            ('card', quiet.START_CARD_PERCENT), ('hap_paused', False)):
+                            ('card', quiet.START_CARD_PERCENT), ('card_works', True), ('hap_paused', False)):
             self.assertIsNotNone(quiet.may_start(self.FACTS, self.looks(**{name: value})), name)
         self.assertIsNotNone(quiet.may_start(self.FACTS, self.looks(11)))       # 55 s
 
@@ -940,9 +988,10 @@ class DecisionTests(unittest.TestCase):
             self.assertEqual(action, quiet.UNKNOWN if name in ('card', 'containers') else quiet.SPOILT)
             self.assertIn('no answer', why)
         # A gap within the minute is no quiet minute either
-        looks = self.looks()
-        looks[5]['cores'] = None
-        self.assertIsNotNone(quiet.may_start(self.FACTS, looks))
+        for name in ('cores', 'card', 'card_works'):
+            looks = self.looks()
+            looks[5][name] = None
+            self.assertIsNotNone(quiet.may_start(self.FACTS, looks), name)
         for said in ('', 'samples 0', 'samples', 'game (12): 80%'):
             with self.assertRaises(quiet.NoAnswer):
                 quiet.game(said)
@@ -1014,6 +1063,15 @@ class DecisionTests(unittest.TestCase):
         engines = quiet.EngineLoad.__new__(quiet.EngineLoad)
         engines.ask, engines.query, engines.counter = ask, None, None
         self.assertEqual(engines.raw(), {'pid_7_a': (5, 1000), 'pid_8_a': (7, 1000)})
+
+    def test_an_empty_first_array_of_the_counters(self):
+        """The next one is then the first: otherwise no later one would ever give a share."""
+        engines = quiet.EngineLoad.__new__(quiet.EngineLoad)
+        engines.before, readings = {}, [{}, {'pid_7_a': (5, 1000)}, {'pid_7_a': (105, 2000)}]
+        engines.raw = lambda: readings.pop(0)
+        for _ in range(2):
+            self.assertRaises(quiet.NoAnswer, engines.read)
+        self.assertEqual(engines.read(), {(7, 'a'): 10.0})
 
     def test_the_counters_after_a_reading_that_failed(self):
         """The next one is then about all the time since the last that was answered."""
@@ -1147,7 +1205,7 @@ class MachineTests(unittest.TestCase):
         machine.docker = SimpleNamespace(turn=lambda: ('own-1\n', 0.0), answered=None)
         machine.events = SimpleNamespace(turn=lambda: ('', 0.0))
         machine.card = SimpleNamespace(state=lambda: (2760, 10251, 95, 60))
-        machine.engines = SimpleNamespace(read=lambda: dict(self.load))
+        machine.engines = SimpleNamespace(read=lambda lives: dict(self.load))
         for name, reading in (('processes', lambda: {pid: {'parent': 1, 'created': 1, 'cpu_s': cpu_s, 'name': names[pid]}
                                                      for pid, cpu_s in self.cpu.items()}),
                               ('seconds_since_input', lambda: 1000.0)):
@@ -1181,6 +1239,25 @@ class MachineTests(unittest.TestCase):
             self.cpu[0] = 114.0
             self.assertEqual(self.look(5.0)[1], 0.0)                # beside a program of ours nothing can be said
 
+    def test_a_program_that_is_alone_on_the_card(self):
+        """The counters mostly miss one of CUDA then. With nothing of ours the load of the whole card is that of others."""
+        # Beside a lone stranger and on the idle desktop, 2026-12-30; the desktop of 2026-11-22 at a load of 30 %
+        for state, busy in (((2775, 10251, 99, 52), True), ((2760, 10251, 90, 57), True), ((2760, 10251, 20, 57), True),
+                            ((2760, 10251, 19, 57), False), ((2760, 10501, 0, 53), False), ((210, 405, 0, 44), False),
+                            ((1110, 810, 30, 37), False)):
+            self.machine.card.state = lambda: state
+            self.machine.clock.sleep(5.0)
+            self.cpu[0] += 5.0 * os.cpu_count()     # idle
+            look = self.machine.look(alone=True)
+            self.assertEqual((look['card_works'], quiet.calm(look)), (busy, not busy), state)
+            self.assertIs(self.machine.look()['card_works'], False)     # beside a program of ours it says nothing
+        self.machine.card.state = unittest.mock.Mock(side_effect=quiet.NoAnswer('3'))
+        self.machine.clock.sleep(5.0)
+        self.cpu[0] += 5.0 * os.cpu_count()
+        look = self.machine.look(alone=True)
+        self.assertEqual((look['card_works'], look['clock'], quiet.calm(look)), (None, None, False))
+        self.assertIs(self.machine.look()['card_works'], False)
+
     def test_the_answer_of_the_card_after_open_looks(self):
         """It is about all the time since the last one, so the programs of all that time are told apart."""
         start = self.machine.clock.now()
@@ -1195,7 +1272,7 @@ class MachineTests(unittest.TestCase):
         self.machine.clock.sleep(0.5)
         look = self.machine.look()      # too soon to ask again
         self.assertEqual((look['span_s'], look['card'], look['card_silent_s']), (0.0, None, 10.5))
-        self.machine.engines.read = lambda: {(40, '3D'): 80.0, (50, '3D'): 3.0}
+        self.machine.engines.read = lambda lives: {(40, '3D'): 80.0, (50, '3D'): 3.0}
         del self.cpu[50]                # it has ended meanwhile
         self.machine.clock.sleep(4.5)
         look = self.machine.look()
@@ -1266,6 +1343,45 @@ class MachineTests(unittest.TestCase):
                     table[pid] = (1, 9)         # of nobody we know
                     self.assertEqual(self.look(5.0)[2], None)
                     self.assertEqual(self.look(5.0)[2:], (83.0 if ran == 70 else 90.0, pid))
+
+    def test_an_instance_that_one_reading_leaves_out(self):
+        """It is not taken for a new program with the running time of its whole life when it comes back."""
+        def reading(clock, **ran):
+            return {'pid_7_3D': (0, clock), **{f'pid_{name[1:]}_3D': (value, clock) for name, value in ran.items()}}
+        same, other = (1, 1), (1, 9)
+        for what, readings, shares in (
+                ('left out once', [(reading(1000), same), (reading(2000, p50=9010), same), (reading(3000, p50=9030), same)], [0, 0.5, 2]),
+                ('left out twice', [(reading(1000), same), (reading(2000), same), (reading(3000, p50=9030), same)], [0, 0, 1]),
+                # Not cut: running time that is entered late is that of a program that works
+                ('entered late', [(reading(1000, p50=9000), same), (reading(2000, p50=10800), same)], [0, 180]),
+                # Its program has ended, and another one has the id
+                ('another program', [(reading(1000), None), (reading(2000, p50=9900), other)], [0, 990]),
+                ('another at once', [(reading(1000), other), (reading(2000, p50=9900), other)], [0, 990]),
+                ('no answer between', [(None, same), (reading(2000), same), (reading(3000, p50=9030), same)], [None, 0, 1]),
+                # Shorter running time than before: since the last reading, not since the kept value
+                ('from zero again', [(reading(1000), same), (reading(2000, p50=800), same)], [0, 80]),
+                # More than before, but it fits into the time since the last reading: not spread over the time it was away
+                ('from zero again after long', [(reading(1000, p50=100), same), (reading(2000), same), (reading(3000), same),
+                                                (reading(4000, p50=1000), same)], [10, 0, 0, 100]),
+                ('from zero again, entered late', [(reading(1000), same), (reading(2000, p50=1800), same)], [0, 180]),
+                # A kept value is of no use for another program with the id
+                ('another after a hole', [(reading(1000), same), (reading(2000, p50=9900), other)], [0, 990]),
+                ('another in a gap', [(None, other), (reading(2000), other), (reading(3000, p50=9900), other)], [None, 0, 990])):
+            with self.subTest(what):
+                machine, table = self.machine, {os.getpid(): (1, 1), 7: (1, 1), 50: same}
+                machine.engines = quiet.EngineLoad.__new__(quiet.EngineLoad)
+                machine.engines.before = reading(0, p50=9000)
+                machine.engines.raw = unittest.mock.Mock(side_effect=[quiet.NoAnswer('0x1') if r is None else r for r, _ in readings])
+                with unittest.mock.patch.object(quiet, 'processes', lambda: {
+                        p: {'parent': of, 'created': at, 'cpu_s': 0.0, 'name': 'x'} for p, (of, at) in table.items()}):
+                    machine.known, machine.counted_at = quiet.processes(), machine.clock.now()
+                    machine.forget()
+                    found = []
+                    for _, program in readings:
+                        table.pop(50, None)
+                        table.update({50: program} if program else {})
+                        found.append(self.look(5.0)[2])
+                self.assertEqual(found, shares)
 
     def test_a_program_of_ours_with_the_id_of_another(self):
         """A small program of Windows had it a look before."""
@@ -1547,8 +1663,10 @@ class PlanTests(unittest.TestCase):
     def test_ten_minutes_of_the_idle_desktop(self):
         clock = FalseClock()
         machine = FalseMachine(clock)
-        machine.events = [(1100.0, 1101.0, {'cores': None, 'card': SOME_CARD})]
+        machine.events = [(1100.0, 1101.0, {'cores': None, 'card': SOME_CARD}), (1200.0, 1201.0, {'card_works': True}),
+                          (1300.0, 1301.0, {'card_works': None})]
         found = turn.idle(machine, clock)
+        self.assertEqual(found['card_works'], {'no answer': 1, 'least': False, 'median': False, 'largest': True})
         self.assertEqual(found['card'], {'no answer': 0, 'least': IDLE_CARD, 'median': IDLE_CARD, 'largest': SOME_CARD})
         self.assertEqual((found['cores']['no answer'], found['cores']['largest']), (1, IDLE_CORES))
         self.assertEqual(found['card memory']['median'], IDLE_MEMORY)

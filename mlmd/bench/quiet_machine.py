@@ -12,6 +12,7 @@ Nothing here ends a program. `Program` starts one and looks at it, and can do no
 more; a question to another program that gets no answer stays open, and is not
 asked a second time beside itself.
 """
+import collections
 import ctypes
 import itertools
 import math
@@ -86,9 +87,15 @@ def trailing(looks, holds):
     return seconds
 
 
+def works(state):
+    """Whether the card does CUDA work, by the readings of `Card.state`."""
+    _, memory_mhz, load, _ = state
+    return load >= WORKS_PERCENT and memory_mhz == WORKS_MEMORY_MHZ
+
+
 def calm(look):
     return (look['cores'] is not None and look['cores'] < START_CORES
-            and look['card'] is not None and look['card'] < START_CARD_PERCENT)
+            and look['card'] is not None and look['card'] < START_CARD_PERCENT and look['card_works'] is False)
 
 
 def heavy(look):
@@ -131,6 +138,8 @@ def may_start(facts, looks):
         return 'a container runs'
     if look['idle_s'] < START_IDLE_S:
         return 'a key or the mouse within the last 15 minutes'
+    if look['card_works']:
+        return 'the card does CUDA work, and nothing of ours runs'
     if trailing(looks, calm) < START_WINDOW_S:
         return 'other programs have not been quiet for a minute'
     if facts['card memory'] >= START_MEMORY_BYTES:
@@ -200,7 +209,7 @@ def card_faults(readings, omnimd):
     loads the card by a third at 192 atoms in float32 with se_e2_a and with the hybrid without se_e3, and the card then
     runs slower by itself."""
     good = [r for r in readings if r is not None]
-    working = [mhz for mhz, memory_mhz, load, _ in good if load >= WORKS_PERCENT and memory_mhz == WORKS_MEMORY_MHZ]
+    working = [r[0] for r in good if works(r)]
     summary = {'readings': len(readings), 'working': len(working),
                'mhz_median': statistics.median(working) if working else None,
                'celsius_max': max((r[3] for r in good), default=None)}
@@ -257,12 +266,14 @@ def cores_not_idle(before, now, seconds, processors):
 def shares(before, now):
     """{(process id, engine): percent} from two raw readings {instance: (running time, clock)}. An instance that is not in the
     first is younger than that reading, and all its running time came after it; so is one whose running time went back, since
-    its process id was given again."""
+    its process id was given again. A value of the first may be older than that reading (`EngineLoad.read`)."""
     load, began = {}, max((clock for _, clock in before.values()), default=math.inf)
     for name, (ran, clock) in now.items():
         match, (ran_before, clock_before) = re.match(r'pid_(\d+)_(.+)', name), before.get(name, (0, began))
+        if ran < ran_before:
+            ran_before, clock_before = 0, began
         if match and clock > clock_before:
-            load[int(match[1]), match[2]] = 100.0 * (ran - ran_before if ran >= ran_before else ran) / (clock - clock_before)
+            load[int(match[1]), match[2]] = 100.0 * (ran - ran_before) / (clock - clock_before)
     return load
 
 
@@ -433,6 +444,7 @@ class EngineLoad:
     the 40 readings after the last, the formatted array failed as a whole (0xc0000bba) in 14 of 229 on 2026-12-30 and the raw
     one, of the same moments, in none. Where both answered, the shares were the same. The raw one also has the load of a program
     that is younger than the reading before."""
+    kept = frozenset()      # the instances whose value in `before` is older than the last answered reading
 
     class Item(ctypes.Structure):       # PDH_RAW_COUNTER_ITEM_W; the time stamp is two halves
         _fields_ = [('name', ctypes.c_wchar_p), ('status', ctypes.c_uint32), ('low', ctypes.c_uint32), ('high', ctypes.c_uint32),
@@ -462,12 +474,28 @@ class EngineLoad:
         items = ctypes.cast(buffer, ctypes.POINTER(self.Item))
         return {items[i].name: (items[i].ran, items[i].clock) for i in range(count.value) if items[i].status in (0, 1)}
 
-    def read(self):
+    def read(self, lives=()):
+        """The shares since the last answer. `lives` are the ids whose program has been the same since then."""
+        def alive(name):
+            return (match := re.match(r'pid_(\d+)_', name)) and int(match[1]) in lives
+
         now = self.raw()
-        load = shares(self.before, now)
+        last = max((clock for _, clock in self.before.values()), default=math.inf)
+
+        def began_again(name):
+            # All its running time fits into the time since the last answer. A kept value would spread it over the whole absence
+            ran, clock = now.get(name, (0, math.inf))
+            return ran <= clock - last
+        load = shares({name: value for name, value in self.before.items()
+                       if name not in self.kept or alive(name) and not began_again(name)}, now)
         if not load:
+            self.before = self.before or now        # an empty first array would give no share to any later one
             raise NoAnswer('the counters gave no samples')
-        self.before = now       # not without an answer: the next one is then about this time too
+        # An instance that this reading leaves out keeps its last value while its program lives: it would come back as a new
+        # one, with the running time of its whole life in one look
+        left_out = {name: value for name, value in self.before.items() if name not in now and alive(name)}
+        self.kept = frozenset(left_out)
+        self.before = {**left_out, **now}       # not without an answer: the next one is then about this time too
         return load
 
 
@@ -559,16 +587,19 @@ class Machine:
             self.unread_ours |= {(pid, some[pid]['created']) for pid in own if pid in some}
         last = dict(sorted(self.unread))
         ours = {pid for pid, created in last.items() if (pid, created) in self.unread_ours}
-        self.loads['card'], self.loads['card_pid'] = card_of_others(self.engines.read(), last, ours)
+        programs = collections.Counter(pid for pid, _ in self.unread)
+        lives = {pid for pid in known if programs[pid] == 1}
+        self.loads['card'], self.loads['card_pid'] = card_of_others(self.engines.read(lives), last, ours)
         self.known_to['card'], self.unread, self.unread_ours = now, set(), set()
 
     def look(self, container=False, alone=False):
         """One look; `container` says whether a container of ours has run since the last, `alone` that no program of ours
-        has, so that all work is that of others. The loads are means since they were last counted; after less than a
+        has, so that all work is that of others: also that of the whole card, for the counters mostly miss a CUDA program that
+        is alone on it. The loads are means since they were last counted; after less than a
         second they are not counted anew, for one drawing of the desktop would be a load, and stand as they were."""
         now = self.clock.now()
         look = {'at': now, 'span_s': 0.0, 'stop': self.stopped(), 'driver_lost': None, 'logging_errors': 0, 'idle_s': None,
-                'clock': None, 'hap_paused': (self.locks / 'HAP-PAUSED').exists(), 'missing': {}}
+                'clock': None, 'card_works': None if alone else False, 'hap_paused': (self.locks / 'HAP-PAUSED').exists(), 'missing': {}}
         self.container |= container     # also for the look that counts next
         if now - self.counted_at >= LEAST_SPAN_S:
             look['span_s'], self.loads = now - self.counted_at, dict(self.NOTHING)
@@ -587,8 +618,8 @@ class Machine:
         except Exception as error:  # noqa: BLE001
             look['missing']['input'] = repr(error)
         try:
-            self.card.state()
-            look['clock'] = True
+            state = self.card.state()
+            look['clock'], look['card_works'] = True, alone and works(state)
         except DriverLost as error:
             look['driver_lost'] = str(error)
         except Exception as error:  # noqa: BLE001
