@@ -5,13 +5,16 @@ clock of their own (`test_timings_in_turn.py`). The second part reads, on Window
 only: the last key or mouse, the load of the graphics card by process id, the
 processor time of all programs, the card's memory, clocks and temperature, the
 driver's events and Docker's containers. A reading that fails is None, and None
-is never "quiet".
+is never "quiet". While a session runs, no answer of the card's counters or of Docker leaves
+the look open: the next answer says what became of the samples since the last one.
 
 Nothing here ends a program. `Program` starts one and looks at it, and can do no
 more; a question to another program that gets no answer stays open, and is not
 asked a second time beside itself.
 """
 import ctypes
+import itertools
+import math
 import os
 import re
 import statistics
@@ -33,7 +36,7 @@ RUN_CARD_PERCENT = 15.0         # R of the rule: 15 until it is set, from the fi
 RUN_CARD_AT_ONCE = 30.0
 LOAD_CORES = 1.5                # never below START_CORES, or a session that may start would lose its samples at once
 LOAD_S = 10.0
-DOCKER_SILENT_S = 60.0
+SILENT_S = 60.0                 # no answer for so long: Docker ends the session, the card pauses it
 LEAST_SPAN_S = 1.0              # not in the rule: over less than this a load says nothing
 # Section 6
 LEAST_MHZ = 2700                # for omniMD only
@@ -42,11 +45,19 @@ MOST_CELSIUS = 80
 # showed loads of 30 % too, at a low clock, but then the memory ran at 405, 810, 5,001 or 10,501 MHz
 WORKS_PERCENT, WORKS_MEMORY_MHZ = 20, 10251
 
+# Without the card, 21 containers that did nothing brought all others above 1.5 processors for 15 s on 2026-12-30, and to at
+# most 1.20 without Docker Desktop.exe and com.docker.backend.exe
+DOCKER = re.compile(r'vmmem|vmwp|Docker Desktop|com\.docker\.', re.IGNORECASE)
+
 WATCHER_MASK = 0xFFFF0000       # the efficiency cores of an i9-14900K, logical processors 16 to 31
 
 GO, UNKNOWN, SPOILT, PAUSE, END = range(5)
 LOAD = 'other programs above 1.5 cores for 10 s'
 CARD = 'other programs on the card in one look'
+CARD_PAUSE, CARD_SILENT = 'another program on the card', f'no answer of the card for {SILENT_S:.0f} s'
+CONTAINER = 'another container'
+# What an answer after an open look can bring, and whose answer it is: it is about all the time since the last one
+ANSWERS = {CARD: 'card', CARD_PAUSE: 'card', CARD_SILENT: 'card', CONTAINER: 'containers'}
 
 
 class NoAnswer(Exception):
@@ -60,9 +71,10 @@ class DriverLost(Exception):
 # --- decisions ---------------------------------------------------------------------------------
 # A look is a dictionary: at, span_s (since the look before), idle_s (since the last key or mouse), cores and card
 # (what other programs take, in processors and in percent), containers (names of other people's), clock (True: the card
-# told its clock), log (True: the System log was read), each of them None without an answer; docker_silent_s, driver_lost
-# (None or why), logging_errors (harmless entries of the driver so far), hap_paused, stop (what the STOP file says, None
-# without one).
+# told its clock), log (True: the System log was read), each of them None without an answer; card_silent_s and
+# docker_silent_s, driver_lost (None or why), logging_errors (harmless entries of the driver so far), hap_paused, stop (what
+# the STOP file says, None without one); known_to: until when the answers of the card and of Docker reach, those of this
+# look among them.
 
 def trailing(looks, holds):
     """For how many seconds up to the last look every look `holds`."""
@@ -79,9 +91,27 @@ def calm(look):
             and look['card'] is not None and look['card'] < START_CARD_PERCENT)
 
 
+def heavy(look):
+    return look['cores'] is not None and look['cores'] > LOAD_CORES
+
+
 def loaded(looks):
     """For how many seconds up to the last look other programs have taken more than LOAD_CORES processors."""
-    return trailing(looks, lambda look: look['cores'] is not None and look['cores'] > LOAD_CORES)
+    return trailing(looks, heavy)
+
+
+def loaded_by(looks, count=3):
+    """[(name, processors)] of those that took most in the seconds of `loaded`."""
+    cpu_s, seconds = {}, loaded(looks)
+    for look in itertools.takewhile(heavy, reversed(looks)):
+        for name, cores in look['by_name'].items():
+            cpu_s[name] = cpu_s.get(name, 0.0) + cores * look['span_s']
+    return [(name, used / seconds) for name, used in sorted(cpu_s.items(), key=lambda one: -one[1])[:count]]
+
+
+def open_since(looks):
+    """From when on the samples are not final: up to there both the card and Docker have answered."""
+    return min(looks[-1]['known_to'].values())
 
 
 def may_start(facts, looks):
@@ -116,7 +146,7 @@ def ends(look):
         return f'the STOP file: {look["stop"] or "it gives no reason"}'
     if look['driver_lost']:
         return f'the driver is lost: {look["driver_lost"]}'
-    if look['docker_silent_s'] >= DOCKER_SILENT_S:
+    if look['docker_silent_s'] >= SILENT_S:
         return 'Docker is silent'
     return None
 
@@ -129,24 +159,30 @@ def verdict(looks, began):
         return END, why
     if not look['hap_paused']:
         return PAUSE, 'HAP goes on'
-    # A look that did not count the loads repeats those of the look before; it is no second look at them
-    before, now = ([0.0, 0.0] + [one['card'] or 0.0 for one in looks if one['span_s'] > 0])[-2:]
+    # A look that did not count the loads repeats those of the look before; it is no second look at them. One without an
+    # answer is none either: the next one covers its time too
+    counted = [one['card'] for one in looks if one['span_s'] > 0]
+    before, now = ([0.0, 0.0] + [card for card in counted if card is not None])[-2:]
+    if counted and counted[-1] is None:
+        before = now = 0.0
     if now > RUN_CARD_AT_ONCE or min(before, now) > RUN_CARD_PERCENT:
-        return PAUSE, 'another program on the card'
+        return PAUSE, CARD_PAUSE
     if look['containers']:
-        return PAUSE, 'another container'
+        return PAUSE, CONTAINER
+    if look['card_silent_s'] >= SILENT_S:
+        return PAUSE, CARD_SILENT
     if look['idle_s'] is not None and look['idle_s'] < look['at'] - began:
         return PAUSE, 'key or mouse'
     if loaded(looks) >= LOAD_S:         # first, because it takes the most samples
         return SPOILT, LOAD
-    missing = [name for name in ('idle_s', 'cores', 'card', 'clock', 'log') if look[name] is None]
+    missing = [name for name in ('idle_s', 'cores', 'clock', 'log') if look[name] is None]
     if missing:
         return SPOILT, 'no answer: ' + ', '.join(missing)
     if now > RUN_CARD_PERCENT:
         return SPOILT, CARD
-    if look['containers'] is None:
-        # Docker has 60 s to answer, so this alone does not count towards the three in a row
-        return UNKNOWN, 'no answer: containers'
+    if missing := [name for name in ('card', 'containers') if look[name] is None]:
+        # The look is open: nothing is lost yet, and this does not count towards the three in a row
+        return UNKNOWN, 'no answer: ' + ', '.join(missing)
     return GO, None
 
 
@@ -183,8 +219,9 @@ def card_faults(readings, omnimd):
 # A process is a dictionary: parent, name, created, cpu_s.
 
 def family(processes, root, with_docker=False):
-    """The process ids of `root` and of everything below it; with Docker's virtual machine if asked. That machine is
-    nobody's child, and only its name tells it."""
+    """The process ids of `root` and of everything below it; with Docker's if asked: its virtual machine and its programs on
+    the Windows side, whose work for a container is a part of what running it costs. They are nobody's children, and only
+    their names tell them."""
     ours, new = {root}, {root}
     while new:
         # A parent's id may have been given to a younger program since
@@ -192,23 +229,41 @@ def family(processes, root, with_docker=False):
                and p['created'] >= processes.get(p['parent'], p)['created']}
         ours |= new
     if with_docker:
-        ours |= {pid for pid, p in processes.items() if re.match('vmmem|vmwp', p['name'], re.IGNORECASE)}
+        ours |= {pid for pid, p in processes.items() if DOCKER.match(p['name'])}
     return ours
 
 
-def cores_of_others(before, now, ours, seconds):
-    """Processors that the programs not in `ours` kept busy. One that began and ended between the two is not seen."""
-    used = 0.0
+def cores_by_name(before, now, ours, seconds):
+    """{name: processors} of the programs not in `ours`. One that began and ended between the two is not seen."""
+    used = {}
     for pid, p in now.items():
         if pid and pid not in ours:     # 0 is the idle process
             old = before.get(pid)
-            used += p['cpu_s'] - (old['cpu_s'] if old and old['created'] == p['created'] else 0.0)
-    return used / seconds
+            cpu_s = p['cpu_s'] - (old['cpu_s'] if old and old['created'] == p['created'] else 0.0)
+            used[p['name']] = used.get(p['name'], 0.0) + cpu_s / seconds
+    return used
+
+
+def cores_of_others(before, now, ours, seconds):
+    """Processors that the programs not in `ours` kept busy."""
+    return sum(cores_by_name(before, now, ours, seconds).values())
 
 
 def cores_not_idle(before, now, seconds, processors):
     """Processors that were not idle: also the work of programs that began and ended between the two, but ours too."""
     return processors - (now[0]['cpu_s'] - before[0]['cpu_s']) / seconds
+
+
+def shares(before, now):
+    """{(process id, engine): percent} from two raw readings {instance: (running time, clock)}. An instance that is not in the
+    first is younger than that reading, and all its running time came after it; so is one whose running time went back, since
+    its process id was given again."""
+    load, began = {}, max((clock for _, clock in before.values()), default=math.inf)
+    for name, (ran, clock) in now.items():
+        match, (ran_before, clock_before) = re.match(r'pid_(\d+)_(.+)', name), before.get(name, (0, began))
+        if match and clock > clock_before:
+            load[int(match[1]), match[2]] = 100.0 * (ran - ran_before if ran >= ran_before else ran) / (clock - clock_before)
+    return load
 
 
 def card_of_others(load, known, ours):
@@ -281,6 +336,7 @@ class Question:
     def __init__(self, command, stem, clock, start=Program):
         self.command, self.stem, self.clock, self.start = command, stem, clock, start
         self.program = self.answer = self.since = None
+        self.asked = self.answered = None       # when the last question was asked, and when that of the last answer
 
     def collect(self):
         if self.program is not None and (code := self.program.poll()) is not None:
@@ -288,8 +344,12 @@ class Question:
             if code == 0:
                 with open(self.program.out, encoding='utf-8', errors='replace') as file:
                     self.answer = file.read()
-                self.since = None
+                self.since, self.answered = None, self.asked
             self.program = None
+
+    def ask(self):
+        self.asked = self.clock.now()
+        self.program = self.start(self.command, f'{self.stem}.out', f'{self.stem}.err')
 
     def turn(self):
         """(the last answer or None, seconds for which there has been none); then asks again."""
@@ -298,7 +358,7 @@ class Question:
             silent = 0.0 if self.since is None else self.clock.now() - self.since
             if self.since is None:
                 self.since = self.clock.now()
-            self.program = self.start(self.command, f'{self.stem}.out', f'{self.stem}.err')
+            self.ask()
             return self.answer, silent
         return self.answer, self.clock.now() - self.since
 
@@ -309,7 +369,7 @@ class Question:
         asked = self.clock.now()
         if self.program is None:
             self.since = asked
-            self.program = self.start(self.command, f'{self.stem}.out', f'{self.stem}.err')
+            self.ask()
         while self.program is not None and self.clock.now() - asked < patience_s:
             self.clock.sleep(0.2)
             self.collect()
@@ -368,18 +428,22 @@ def seconds_since_input():
 
 
 class EngineLoad:
-    """The load of every engine of the graphics cards by process id, the mean since the last reading (the counters
-    of gpu_busy.ps1, of all engines and not of 3D alone)."""
+    """The load of every engine of the graphics cards by process id, the mean since the last reading that was answered (the
+    counters of gpu_busy.ps1, of all engines and not of 3D alone). Read raw: while 300 programs of ours began and ended, and in
+    the 40 readings after the last, the formatted array failed as a whole (0xc0000bba) in 14 of 229 on 2026-12-30 and the raw
+    one, of the same moments, in none. Where both answered, the shares were the same. The raw one also has the load of a program
+    that is younger than the reading before."""
 
-    class Item(ctypes.Structure):
-        _fields_ = [('name', ctypes.c_wchar_p), ('status', ctypes.c_ulong), ('value', ctypes.c_double)]
+    class Item(ctypes.Structure):       # PDH_RAW_COUNTER_ITEM_W; the time stamp is two halves
+        _fields_ = [('name', ctypes.c_wchar_p), ('status', ctypes.c_uint32), ('low', ctypes.c_uint32), ('high', ctypes.c_uint32),
+                    ('ran', ctypes.c_int64), ('clock', ctypes.c_int64), ('count', ctypes.c_uint32)]
 
     def __init__(self):
         self.pdh, self.query, self.counter = ctypes.WinDLL('pdh'), ctypes.c_void_p(), ctypes.c_void_p()
         self.ask('PdhOpenQueryW', None, ctypes.c_size_t(0), ctypes.byref(self.query))
         self.ask('PdhAddEnglishCounterW', self.query, r'\GPU Engine(*)\Utilization Percentage', ctypes.c_size_t(0),
                  ctypes.byref(self.counter))
-        self.ask('PdhCollectQueryData', self.query)
+        self.before = self.raw()
 
     def ask(self, name, *args, allowed=()):
         function = getattr(self.pdh, name)
@@ -388,23 +452,22 @@ class EngineLoad:
         if status and status not in allowed:
             raise NoAnswer(f'{name} {status:#x}')
 
-    def read(self):
+    def raw(self):
+        """{instance: (running time, clock)}, both in units of 100 ns."""
         self.ask('PdhCollectQueryData', self.query)
-        size, count, as_double, more = ctypes.c_ulong(0), ctypes.c_ulong(0), 0x200, 0x800007D2
-        self.ask('PdhGetFormattedCounterArrayW', self.counter, as_double, ctypes.byref(size), ctypes.byref(count),
-                 None, allowed=(more,))
+        size, count, more = ctypes.c_ulong(0), ctypes.c_ulong(0), 0x800007D2
+        self.ask('PdhGetRawCounterArrayW', self.counter, ctypes.byref(size), ctypes.byref(count), None, allowed=(more,))
         buffer = ctypes.create_string_buffer(max(size.value, 1))
-        self.ask('PdhGetFormattedCounterArrayW', self.counter, as_double, ctypes.byref(size), ctypes.byref(count),
-                 buffer)
+        self.ask('PdhGetRawCounterArrayW', self.counter, ctypes.byref(size), ctypes.byref(count), buffer)
         items = ctypes.cast(buffer, ctypes.POINTER(self.Item))
-        load = {}
-        for i in range(count.value):
-            # Without a valid status: a program younger than the last reading; the next one has its load
-            match = re.match(r'pid_(\d+)_(.+)', items[i].name)
-            if match and items[i].status in (0, 1):
-                load[int(match[1]), match[2]] = items[i].value
+        return {items[i].name: (items[i].ran, items[i].clock) for i in range(count.value) if items[i].status in (0, 1)}
+
+    def read(self):
+        now = self.raw()
+        load = shares(self.before, now)
         if not load:
             raise NoAnswer('the counters gave no samples')
+        self.before = now       # not without an answer: the next one is then about this time too
         return load
 
 
@@ -467,19 +530,37 @@ class Machine:
                                 f"TimeCreated[@SystemTime>='{since}']]]"], str(work / 'driver-events'), clock)
         self.card, self.engines = Card(), EngineLoad()
         self.known, self.counted_at = processes(), clock.now()
-        self.loads, self.container = {'cores': None, 'card': None, 'card_pid': None}, False
+        self.loads, self.container = dict(self.NOTHING), False
+        self.forget()
+
+    NOTHING = {'cores': None, 'card': None, 'card_pid': None, 'by_name': {}}
+
+    def forget(self):
+        """Nothing is known yet of the card and of Docker."""
+        self.known_to, self.card_failed = {'card': self.counted_at, 'containers': -math.inf}, None
+        self.unread, self.unread_ours = set(), set()        # the programs since the card's last answer: (process id, created)
 
     def count(self, now, alone):
         """The loads of other programs since they were last counted."""
         before, known, seconds, container = self.known, processes(), now - self.counted_at, self.container
         self.known, self.counted_at, self.container = known, now, False
-        ours = family(known, os.getpid(), container) | family(before, os.getpid(), container)
-        cores = cores_of_others(before, known, ours, seconds)
+        families = [(some, family(some, os.getpid(), container)) for some in (before, known)]
+        ours = families[0][1] | families[1][1]
+        self.loads['by_name'] = cores_by_name(before, known, ours, seconds)
+        cores = sum(self.loads['by_name'].values())
         if alone:
             own = cores_of_others(before, known, set(known) - ours, seconds)
             cores = max(cores, cores_not_idle(before, known, seconds, os.cpu_count()) - own)
         self.loads['cores'] = cores
-        self.loads['card'], self.loads['card_pid'] = card_of_others(self.engines.read(), {**before, **known}, ours)
+        # The counters tell of all the time since their last answer, so the programs of that time are needed. An id is that of
+        # the last program that had it
+        for some, own in families:
+            self.unread |= {(pid, p['created']) for pid, p in some.items()}
+            self.unread_ours |= {(pid, some[pid]['created']) for pid in own if pid in some}
+        last = dict(sorted(self.unread))
+        ours = {pid for pid, created in last.items() if (pid, created) in self.unread_ours}
+        self.loads['card'], self.loads['card_pid'] = card_of_others(self.engines.read(), last, ours)
+        self.known_to['card'], self.unread, self.unread_ours = now, set(), set()
 
     def look(self, container=False, alone=False):
         """One look; `container` says whether a container of ours has run since the last, `alone` that no program of ours
@@ -490,12 +571,17 @@ class Machine:
                 'clock': None, 'hap_paused': (self.locks / 'HAP-PAUSED').exists(), 'missing': {}}
         self.container |= container     # also for the look that counts next
         if now - self.counted_at >= LEAST_SPAN_S:
-            look['span_s'], self.loads = now - self.counted_at, {'cores': None, 'card': None, 'card_pid': None}
+            look['span_s'], self.loads = now - self.counted_at, dict(self.NOTHING)
             try:
                 self.count(now, alone)
             except Exception as error:  # noqa: BLE001  whatever fails is no answer
                 look['missing']['programs'] = repr(error)
+            if self.loads['card'] is not None:
+                self.card_failed = None
+            elif self.card_failed is None:
+                self.card_failed = now
         look.update(self.loads)
+        look['card_silent_s'] = 0.0 if self.card_failed is None else now - self.card_failed
         try:
             look['idle_s'] = seconds_since_input()
         except Exception as error:  # noqa: BLE001
@@ -513,7 +599,7 @@ class Machine:
             events, silent = None, 0.0
             look['missing']['log'] = repr(error)
         # An older answer will do: an event stays in the log
-        look['log'] = True if events is not None and silent < DOCKER_SILENT_S else None
+        look['log'] = True if events is not None and silent < SILENT_S else None
         if events and events.strip():
             faults, look['logging_errors'] = driver_entries(events)
             if faults:
@@ -525,7 +611,11 @@ class Machine:
             answer, look['docker_silent_s'] = self.docker.turn()
         except Exception as error:  # noqa: BLE001
             look['missing']['docker'] = repr(error)
-            look['docker_silent_s'] = self.clock.now() - self.docker.since
+            # The next question could not be asked, but the last one may just have been answered
+            answer, look['docker_silent_s'] = self.docker.answer, self.clock.now() - self.docker.since
+        if self.docker.answered is not None:        # an answer is about the time of its question
+            self.known_to['containers'] = max(self.known_to['containers'], self.docker.answered)
+        look['known_to'] = dict(self.known_to)
         # An answer older than a look says nothing of now
         fresh = answer is not None and look['docker_silent_s'] < LOOK_S
         look['containers'] = [n for n in answer.split() if not n.startswith(self.own)] if fresh else None

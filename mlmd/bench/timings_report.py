@@ -44,7 +44,8 @@ NOT_ALIKE = """- In A and B LAMMPS holds the atoms and never rebuilds its neighb
   runs on Windows, held to the performance cores.
 - The desktop's own programs kept about one processor busy (median 1.04 in ten minutes of the idle desktop, 2026-12-30).
   Only more than 1.5 for 10 s takes a sample away. What such a load does to the times of each program was not measured.
-  The largest one of the session is in the record, beside the samples it took.
+  The largest one of the session is in the record, beside the samples it took. Docker's own programs on Windows are not
+  counted as others while a container of DeePMD-kit runs: they are a part of what running it in Docker costs.
 - The least clock of the card, 2,700 MHz, is asked of omniMD's samples only. At 192 atoms in float32 DeePMD-kit loads
   the card by a third with se_e2_a and with the hybrid without se_e3, and the card then runs slower by itself; those
   samples count.
@@ -244,7 +245,10 @@ def report(record, before):
     lines += listed(f'{case}: {item["why"]}' for case, item in summary.items() if not item['measured'])
     lines += ['', '## All starts, the trials included', '', *listed(record['starts'])]
     lines += ['', f'Entries of the driver in the System log that end nothing ("FECS Exception: Logging error"): '
-              f'{record["driver_logging_errors"]}.']
+              f'{record["driver_logging_errors"]}.',
+              f'Looks without an answer: the card {record["looks_without_answer"]["card"]}, Docker '
+              f'{record["looks_without_answer"]["containers"]}. A later answer settled what ran meanwhile, unless none came for '
+              '60 s: then the card paused the session and Docker ended it.']
     return lines + ['', '## Not alike', '', NOT_ALIKE]
 
 
