@@ -33,7 +33,7 @@ START_WINDOW_S = 60.0           # both for so long
 START_MEMORY_BYTES = 3e9        # of the card in use (the desktop alone held 2.5e9 on 2026-11-22)
 # Section 5, while it runs
 LOOK_S = 5.0
-RUN_CARD_PERCENT = 15.0         # R of the rule: 15 until it is set, from the first dry run and before the freeze (5 to 15)
+RUN_CARD_PERCENT = 5.0          # R of the rule: twice the largest load of the first dry run (0.0 %, 2026-12-30), at least 5, at most 15
 RUN_CARD_AT_ONCE = 30.0
 LOAD_CORES = 1.5                # never below START_CORES, or a session that may start would lose its samples at once
 LOAD_S = 10.0
