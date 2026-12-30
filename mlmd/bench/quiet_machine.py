@@ -49,6 +49,9 @@ WORKS_PERCENT, WORKS_MEMORY_MHZ = 20, 10251
 # Without the card, 21 containers that did nothing brought all others above 1.5 processors for 15 s on 2026-12-30, and to at
 # most 1.20 without Docker Desktop.exe and com.docker.backend.exe
 DOCKER = re.compile(r'vmmem|vmwp|Docker Desktop|com\.docker\.', re.IGNORECASE)
+# Windows' own process `System` always has this id. Beside the old evaluator it worked once in a run, on a copy engine at 12,288
+# atoms: 7.5 % of a look of 1 s, and 1.5 % at 192 atoms (2026-12-30)
+SYSTEM, COPY = 4, 'engtype_Copy'
 
 WATCHER_MASK = 0xFFFF0000       # the efficiency cores of an i9-14900K, logical processors 16 to 31
 
@@ -277,12 +280,14 @@ def shares(before, now):
     return load
 
 
-def card_of_others(load, known, ours):
+def card_of_others(load, known, ours, beside=False):
     """(percent, process id): the load of the busiest engine without ours, and who takes most of it. `load` maps
-    (process id, engine) to percent; an id that no look knows began and ended since the last one."""
+    (process id, engine) to percent; an id that no look knows began and ended since the last one. `beside`: the session
+    went in that time. What Windows copies on the card is then a part of what our programs cost; a stranger's own work stands
+    under his own id. While nothing of ours runs, and on every other engine, it is that of others."""
     engines = {}
     for (pid, engine), percent in load.items():
-        if pid in known and pid not in ours:
+        if pid in known and pid not in ours and not (beside and pid == SYSTEM and COPY in engine):
             engines.setdefault(engine, []).append((percent, pid))
     if not engines:
         return 0.0, None
@@ -567,6 +572,7 @@ class Machine:
         """Nothing is known yet of the card and of Docker."""
         self.known_to, self.card_failed = {'card': self.counted_at, 'containers': -math.inf}, None
         self.unread, self.unread_ours = set(), set()        # the programs since the card's last answer: (process id, created)
+        self.beside = False     # whether a look since then was not `alone`
 
     def count(self, now, alone):
         """The loads of other programs since they were last counted."""
@@ -589,8 +595,8 @@ class Machine:
         ours = {pid for pid, created in last.items() if (pid, created) in self.unread_ours}
         programs = collections.Counter(pid for pid, _ in self.unread)
         lives = {pid for pid in known if programs[pid] == 1}
-        self.loads['card'], self.loads['card_pid'] = card_of_others(self.engines.read(lives), last, ours)
-        self.known_to['card'], self.unread, self.unread_ours = now, set(), set()
+        self.loads['card'], self.loads['card_pid'] = card_of_others(self.engines.read(lives), last, ours, self.beside)
+        self.known_to['card'], self.unread, self.unread_ours, self.beside = now, set(), set(), False
 
     def look(self, container=False, alone=False):
         """One look; `container` says whether a container of ours has run since the last, `alone` that no program of ours
@@ -601,6 +607,7 @@ class Machine:
         look = {'at': now, 'span_s': 0.0, 'stop': self.stopped(), 'driver_lost': None, 'logging_errors': 0, 'idle_s': None,
                 'clock': None, 'card_works': None if alone else False, 'hap_paused': (self.locks / 'HAP-PAUSED').exists(), 'missing': {}}
         self.container |= container     # also for the look that counts next
+        self.beside |= not alone        # and until the card answers
         if now - self.counted_at >= LEAST_SPAN_S:
             look['span_s'], self.loads = now - self.counted_at, dict(self.NOTHING)
             try:

@@ -1157,6 +1157,14 @@ class DecisionTests(unittest.TestCase):
         load = {(11, '3D'): 90.0, (20, '3D'): 4.0, (13, '3D'): 3.0, (20, 'copy'): 5.0, (99, '3D'): 50.0}
         self.assertEqual(quiet.card_of_others(load, now, ours), (7.0, 20))
         self.assertEqual(quiet.card_of_others({}, now, ours), (0.0, None))
+        # What Windows copies beside a program of ours; its other engines, and the copying of anybody else, stay
+        now[4] = process(0, 1, 0.0, 'System')
+        copy, other = 'luid_0x0_0x1_phys_0_eng_3_engtype_Copy', 'luid_0x0_0x1_phys_0_eng_0_engtype_3D'
+        for load, beside, found in (({(4, copy): 60.0}, True, (0.0, None)), ({(4, copy): 60.0}, False, (60.0, 4)),
+                                    ({(4, other): 60.0}, True, (60.0, 4)), ({(20, copy): 60.0}, True, (60.0, 20)),
+                                    ({(4, copy): 60.0, (20, copy): 7.0}, True, (7.0, 20)),
+                                    ({(4, copy): 60.0, (4, other): 3.0}, True, (3.0, 4))):
+            self.assertEqual(quiet.card_of_others(load, now, ours, beside), found)
 
     def test_the_clock_counts_only_while_the_card_works(self):
         # Readings of 2026-11-22: the idle desktop, omniMD's first sample of a slot (192 atoms, float64), and DeePMD-kit at
@@ -1198,7 +1206,7 @@ class MachineTests(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         me = os.getpid()
         self.cpu, self.load = {0: 100.0, me: 1.0, 40: 5.0, 50: 5.0}, {}
-        names = {0: '', me: 'python.exe', 40: 'vmmemWSL', 50: 'another.exe'}
+        names = self.names = {0: '', me: 'python.exe', 40: 'vmmemWSL', 50: 'another.exe'}
         machine = self.machine = quiet.Machine.__new__(quiet.Machine)
         machine.clock, machine.own, machine.locks = FalseClock(), 'own-', Path(folder.name)
         machine.stop = machine.locks / 'STOP'
@@ -1278,6 +1286,24 @@ class MachineTests(unittest.TestCase):
         look = self.machine.look()
         self.assertEqual((look['card'], look['card_pid'], look['card_silent_s'], look['known_to']['card']), (3.0, 50, 0.0, look['at']))
         self.assertEqual(self.look(5.0)[2:], (80.0, 40))    # no longer ours, and 50 is no longer known
+
+    def test_what_windows_copies_beside_a_program_of_ours(self):
+        copying = {(4, 'eng_3_engtype_Copy'): 40.0, (50, 'eng_0_engtype_3D'): 1.0}
+        self.cpu[4], self.names[4], self.load = 1.0, 'System', copying
+        self.assertEqual(self.look(5.0, alone=True)[2:], (40.0, 4))     # nothing of ours has run yet
+        self.assertEqual(self.look(5.0)[2:], (1.0, 50))
+        self.assertEqual(self.look(5.0, alone=True)[2:], (40.0, 4))
+        # A look that comes too soon to count: the end of a program of ours is still in the next one
+        self.look(0.5)
+        self.assertEqual(self.look(4.5, alone=True)[2:], (1.0, 50))
+        self.assertEqual(self.look(5.0, alone=True)[2:], (40.0, 4))
+        # An answer after open looks is about all the time since the last, in which a program of ours ran for a part
+        self.machine.engines.read = unittest.mock.Mock(side_effect=quiet.NoAnswer('0xc0000bba'))
+        self.assertEqual(self.look(5.0)[2], None)
+        self.assertEqual(self.look(5.0, alone=True)[2], None)
+        self.machine.engines.read = lambda lives: dict(copying)
+        self.assertEqual(self.look(5.0, alone=True)[2:], (1.0, 50))
+        self.assertEqual(self.look(5.0, alone=True)[2:], (40.0, 4))
 
     def test_until_when_dockers_answer_reaches(self):
         """An answer settles an open look only if its question was asked after that look."""
