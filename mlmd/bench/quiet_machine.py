@@ -138,6 +138,8 @@ def may_start(facts, looks):
         return 'a container runs'
     if look['idle_s'] < START_IDLE_S:
         return 'a key or the mouse within the last 15 minutes'
+    if look['card_works']:
+        return 'the card does CUDA work, and nothing of ours runs'
     if trailing(looks, calm) < START_WINDOW_S:
         return 'other programs have not been quiet for a minute'
     if facts['card memory'] >= START_MEMORY_BYTES:
@@ -264,12 +266,14 @@ def cores_not_idle(before, now, seconds, processors):
 def shares(before, now):
     """{(process id, engine): percent} from two raw readings {instance: (running time, clock)}. An instance that is not in the
     first is younger than that reading, and all its running time came after it; so is one whose running time went back, since
-    its process id was given again."""
+    its process id was given again. A value of the first may be older than that reading (`EngineLoad.read`)."""
     load, began = {}, max((clock for _, clock in before.values()), default=math.inf)
     for name, (ran, clock) in now.items():
         match, (ran_before, clock_before) = re.match(r'pid_(\d+)_(.+)', name), before.get(name, (0, began))
+        if ran < ran_before:
+            ran_before, clock_before = 0, began
         if match and clock > clock_before:
-            load[int(match[1]), match[2]] = 100.0 * (ran - ran_before if ran >= ran_before else ran) / (clock - clock_before)
+            load[int(match[1]), match[2]] = 100.0 * (ran - ran_before) / (clock - clock_before)
     return load
 
 
@@ -440,6 +444,7 @@ class EngineLoad:
     the 40 readings after the last, the formatted array failed as a whole (0xc0000bba) in 14 of 229 on 2026-12-30 and the raw
     one, of the same moments, in none. Where both answered, the shares were the same. The raw one also has the load of a program
     that is younger than the reading before."""
+    kept = frozenset()      # the instances whose value in `before` is older than the last answered reading
 
     class Item(ctypes.Structure):       # PDH_RAW_COUNTER_ITEM_W; the time stamp is two halves
         _fields_ = [('name', ctypes.c_wchar_p), ('status', ctypes.c_uint32), ('low', ctypes.c_uint32), ('high', ctypes.c_uint32),
@@ -471,15 +476,18 @@ class EngineLoad:
 
     def read(self, lives=()):
         """The shares since the last answer. `lives` are the ids whose program has been the same since then."""
+        def alive(name):
+            return (match := re.match(r'pid_(\d+)_', name)) and int(match[1]) in lives
+
         now = self.raw()
-        load = shares(self.before, now)
+        load = shares({name: value for name, value in self.before.items() if name not in self.kept or alive(name)}, now)
         if not load:
             self.before = self.before or now        # an empty first array would give no share to any later one
             raise NoAnswer('the counters gave no samples')
         # An instance that this reading leaves out keeps its last value while its program lives: it would come back as a new
         # one, with the running time of its whole life in one look
-        left_out = {name: value for name, value in self.before.items()
-                    if name not in now and (match := re.match(r'pid_(\d+)_', name)) and int(match[1]) in lives}
+        left_out = {name: value for name, value in self.before.items() if name not in now and alive(name)}
+        self.kept = frozenset(left_out)
         self.before = {**left_out, **now}       # not without an answer: the next one is then about this time too
         return load
 

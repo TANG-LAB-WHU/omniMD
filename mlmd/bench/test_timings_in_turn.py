@@ -77,6 +77,7 @@ class FalseMachine:
             self.known_to['card'], self.card_failed = now, None
         elif look['span_s'] and self.card_failed is None:
             self.card_failed = now
+        look['card_works'] = alone and look['card_works']       # beside a program of ours it says nothing
         look['card_silent_s'] = 0.0 if self.card_failed is None else now - self.card_failed
         look['known_to'], self.asked = dict(self.known_to), now
         if look['span_s']:      # otherwise it did not count the loads, and the next look has them
@@ -316,6 +317,19 @@ class SessionTests(unittest.TestCase):
         self.assertTrue(bench.go())
         self.assertEqual([p['why'] for p in bench.record()['pauses']], ['another program on the card'])
         self.assertEqual(bench.record()['largest_of_others'], {'card': SOME_CARD, 'cores': IDLE_CORES})
+
+    def test_a_cuda_program_that_is_alone_on_the_card(self):
+        """The counters do not show it. Nothing starts beside it, at the start and after a pause, and the record says why."""
+        bench = self.bench()
+        bench.machine.events = [(1000.0, 1200.0, {'card_works': True}), (1300.0, 1304.0, {'card': A_GAME}),
+                                (1300.0, 1500.0, {'card_works': True})]
+        self.assertTrue(bench.go())
+        record = bench.record()
+        self.assertGreaterEqual(bench.starts[0][0], 1255.0)     # a quiet minute after it
+        self.assertEqual([start for start, *_ in bench.starts if 1305.0 < start < 1555.0], [])
+        self.assertEqual((len(record['pauses']), len(record['waits'])), (1, 2))
+        for wait in record['waits']:
+            self.assertIn('the card does CUDA work, and nothing of ours runs', wait['why'])
 
     def test_three_samples_lost_by_one_look_each_are_no_pause(self):
         bench = self.bench()
@@ -1344,6 +1358,10 @@ class MachineTests(unittest.TestCase):
                 ('another program', [(reading(1000), None), (reading(2000, p50=9900), other)], [0, 990]),
                 ('another at once', [(reading(1000), other), (reading(2000, p50=9900), other)], [0, 990]),
                 ('no answer between', [(None, same), (reading(2000), same), (reading(3000, p50=9030), same)], [None, 0, 1]),
+                # Shorter running time than before: since the last reading, not since the kept value
+                ('from zero again', [(reading(1000), same), (reading(2000, p50=800), same)], [0, 80]),
+                # A kept value is of no use for another program with the id
+                ('another after a hole', [(reading(1000), same), (reading(2000, p50=9900), other)], [0, 990]),
                 ('another in a gap', [(None, other), (reading(2000), other), (reading(3000, p50=9900), other)], [None, 0, 990])):
             with self.subTest(what):
                 machine, table = self.machine, {os.getpid(): (1, 1), 7: (1, 1), 50: same}
