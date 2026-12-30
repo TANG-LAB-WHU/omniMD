@@ -1442,7 +1442,7 @@ impl<P: Scalar> Part<P> {
             .or(one_net.map(|_| DescriptorKind::SeE2A));
         let Some(kind) = kind else {
             return Err(Error(format!(
-                "{context}the GPU trainer supports the se_e2_a, se_e2_r and se_e3 descriptors and hybrids of them, not {}",
+                "{context}the GPU trainer supports the se_e2_a, se_e2_r and se_e3 descriptors, hybrids of them, and dpa1 as the only descriptor of a model, not {}",
                 d.kind
             )));
         };

@@ -4,8 +4,8 @@ This guide covers the MLIP workspace in `mlmd/`. Read the
 [versioned feature matrix](FEATURE_MATRIX.md) before selecting a model. There
 are four ways to evaluate one: the native CPU reference (the default), the
 official DeepMD runtime through its C API, the bounded native CUDA path of
-October 2026, and the GPU runtime, which takes models of any network size, runs
-MD and trains (step 28). The last three are selected explicitly.
+October 2026, and the GPU runtime, which has none of the network-size bounds of
+that path, runs MD and trains (step 28). The last three are selected explicitly.
 
 The guide was tested at integrated runtime 9b8d184 (2026-10-16; native source
 b6b7aa7 and C API source 1aee39c), when it had steps 1 to 8. Those steps have
@@ -49,8 +49,10 @@ cd omniMD
 git rev-parse HEAD
 ```
 
-See [release status](archive/RELEASE.md). Existing contributors should keep their
-current worktree rather than cloning or resetting over existing work.
+The [plan](PLAN.md) says where the work stands, the
+[feature matrix](FEATURE_MATRIX.md) what is supported; the
+[publication history](archive/RELEASE.md) ends on 2026-10-16. Existing contributors
+should keep their current worktree rather than cloning or resetting over existing work.
 
 ```sh
 rustc --version
@@ -133,7 +135,9 @@ python mlmd/native/tools/convert_deepmd.py /absolute/model.dp /absolute/new-nati
 Use an existing Python environment with `h5py` for `.dp` or `PyYAML` for safe YAML.
 For a source using dpmodel geometry, select `--geometry dpmodel`. The TensorFlow
 mode reproduces float32 operator cutoff attributes while keeping weights and
-arithmetic f64; choose according to the source backend. Review
+arithmetic f64; choose according to the source backend. The converter takes
+`tensorflow` for se_e2_a alone: it refuses se_e2_r (`se_r`), se_e3, hybrid and
+dpa1 models unless `--geometry dpmodel` is given. Review
 [conversion restrictions](native/CONVERSION.md), including normalization, offset,
 architecture and version checks. This is not a generic `.pth`/pickle importer.
 
@@ -204,16 +208,21 @@ cargo build --release --locked --manifest-path mlmd/Cargo.toml -p omnimd-deepmd 
 Replace the ordered type map with the model's actual chemical symbols. Explicit
 units assert the model's training convention. The wrapper cannot discover that
 convention or upgrade float32 weights by passing double buffers. Spin remains
-unsupported. Engine requests still use the parameter-free shared E/F/V contract;
-parameterized models need the adapter-local interface described next. See
+unsupported. A model with frame or atomic parameters runs in the engine on the
+CPU, in `batch-eval` and in `run`/`check` with fixed parameters (step 12), or in
+the standalone evaluator described next. See
 [C API runtime/error contract](deepmd/README.md).
 
 ### C. Standalone C API batches, parameters and atomic outputs
 
 The integrated `omnimd-deepmd` executable additionally exposes explicit homogeneous
-batches, parameter arrays and optional atomic energy/virial outputs. Its 21 focused
-Rust tests pass; new real-runtime numerical validation remains pending. These
-options do not extend `omnimd-mlmd` MD/dataset schemas or native inference.
+batches, parameter arrays and optional atomic energy/virial outputs. On the CPU
+they passed [comparisons with the official runtime](deepmd/BACKEND_VALIDATION.md)
+on small TensorFlow and PyTorch fixtures (batches with TensorFlow only); on a
+GPU they have not been validated.
+Of these options `omnimd-mlmd` has the parameters only, for C API models (step 12).
+Native inference has neither parameters nor atomic outputs; its batches on the GPU
+runtime are another path (step 5).
 
 Create `options.cpu.json` containing the C API `options` object from above
 **without** its outer `options` key, then query dimensions:
@@ -260,8 +269,9 @@ omnimd-mlmd import-deepmd import.request.json new-dataset.jsonl
 The supported subset requires `type_map.raw`, `type.raw`, C-order float64
 coordinates and periodic boxes; E/F/V labels are optional. `NonPeriodic` requires
 the explicit `nopbc` convention and no conflicting boxes. Mixed-type arrays,
-parameters, object/pickle arrays and unsupported shapes/dtypes fail. No automatic
-set selection, physical unit conversion or splitting occurs.
+parameters without a `parameter_layout` (step 12), object/pickle arrays and
+unsupported shapes/dtypes fail. No automatic set selection, physical unit
+conversion or splitting occurs.
 
 A DeepMD data set of several systems is imported one system at a time and then
 merged. Two optional fields make the results mergeable: `"id_prefix": "bulk"`
@@ -323,7 +333,7 @@ Without `gpu_runtime` (CPU, native CUDA and C API models) the engine evaluates
 one frame at a time and retains the model; a native model with `gpu_runtime` on
 `cuda:N` takes up to 64 frames or 8192 atoms per device pass, with the same
 predictions in the same order (see
-[the engine README](engine/README.md#the-omnimd-gpu-se_e2_a-runtime)).
+[the engine README](engine/README.md#the-omnimd-gpu-runtime)).
 The last `completed` record contains metrics over actual supplied labels;
 missing labels never become zeros. A failed process or missing completion is not
 successful assessment. The integrated adapter-level multi-frame call is available
@@ -486,8 +496,11 @@ or data is needed for this tutorial.
 ## 9. Compare models on the same dataset
 
 Use [the model-deviation workflow](engine/MODEL_DEVIATION.md) to load 2..16 models
-once and stream absolute E/F/virial population deviations on CPU. Start with an
-inspected dataset, explicit member IDs and identical ordered type maps/units.
+once and stream absolute E/F/virial population deviations, on the CPU or, when
+every member has `gpu_runtime` and the same `cuda:N`,
+[on the GPU runtime](engine/MODEL_DEVIATION.md#6-on-the-gpu-runtime-all-members-in-one-pass).
+Start with an inspected dataset, explicit member IDs and identical ordered type
+maps/units.
 For the frames of an MD run, `import-trajectory` writes that dataset from the
 trajectory (request format in the same document). Runs that carried the
 members along (`deviation` in `run` or `run-replicas`) need no second pass:
@@ -1492,11 +1505,12 @@ cover it. The public fit still fails scientific model-quality acceptance, and it
 43 validation frames are diagnostic, not an untouched final test. Faster training
 does not change that conclusion.
 
-## 28. Run se_e2_a on the GPU runtime and compute dataset statistics
+## 28. Run models on the GPU runtime and compute dataset statistics
 
 This step uses the `omnimd-gpu` runtime, which is separate from the bounded
 `cuda` feature of steps 7 and 13 to 27. It covers inference of a native se_e2_a
-model with any network size, standalone or behind the engine's dynamics,
+model, without the network-size bounds of that feature (a descriptor
+whose kernels need more than 48 KiB of shared memory is refused), standalone or behind the engine's dynamics,
 minimization, batch evaluation and model deviation, and a trainer and a
 label test of their own (below). The `train-native` trainers do not use it.
 A model with the radial descriptor se_e2_r
@@ -1635,7 +1649,7 @@ existing request, for example:
  "gpu_runtime":{"precision":"float32","compress_min_distance":0.5}}
 ```
 
-[The engine README](engine/README.md#the-omnimd-gpu-se_e2_a-runtime) lists the
+[The engine README](engine/README.md#the-omnimd-gpu-runtime) lists the
 fields. All other request fields, outputs, checkpoints and restart rules are
 unchanged.
 
@@ -1681,7 +1695,7 @@ To score a native model against the labels of a dataset (the counterpart of
 omnimd-native-gpu-test MODEL.json DATASET.jsonl [--precision float64|float32] > report.json
 ```
 
-To train a model of any network size on the GPU, write a request with the
+To train a model on the GPU, write a request with the
 `model`, `learning_rate`, `loss` and `training` sections of a DeePMD input
 script plus `dataset` and `output` paths, and run:
 

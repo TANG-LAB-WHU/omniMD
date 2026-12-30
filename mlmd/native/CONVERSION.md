@@ -237,7 +237,8 @@ model was checked and evaluates as its `.pth` does. Two others, whose fitting
 nets have residuals that the TensorFlow backend leaves out (see the faults
 below), are off by 0.33 and 0.27 eV per atom; the exporter warns of them.
 LAMMPS has not been run with an exported dpa1 model. The exporter says at
-the end of every such export that compression is out and the `.pb` unchecked.
+the end of every such export that compression is out and that the `.pb` has
+been checked for a few small models only, not all of them right.
 And DeePMD-kit evaluates, without a message, frames with the exported model that
 omniMD refuses on the CPU and reports on the GPU runtime: those in which an atom
 has more neighbors than `sel`. That DeePMD-kit refuses to compress was tried;

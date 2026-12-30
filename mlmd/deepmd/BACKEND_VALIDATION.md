@@ -98,6 +98,8 @@ object containing `options` and `frames`. Output publication requires hard links
 
 Parameterized or atomic MD needs a later shared-contract extension. For now use
 the adapter-local methods or standalone CLI; parameter-free MD retains
-`Potential::eval`. This remains delegated official DeepMD inference and does not
+`Potential::eval`. (Since then the engine takes frame and atom parameters on the
+CPU: [PARAMETERS.md](../engine/PARAMETERS.md); atomic outputs it does not.)
+This remains delegated official DeepMD inference and does not
 imply native-backend parity or implement Rust training. See the
 [backend guide](BACKEND_GUIDE.md) for request examples and error handling.

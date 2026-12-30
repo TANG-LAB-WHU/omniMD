@@ -26,6 +26,43 @@ with executable commands; pending branch work is not counted as integrated.
 - Public-model C API/Python parity and independent integration comparison;
   synthetic native invariance/gradient checks. See mlmd/validation/VALIDATION.md for limits.
 
+Since November 2026:
+
+- Native se_e2_r, se_e3, hybrids of se_e2_a, se_e2_r and se_e3, and dpa1 (DPA-1
+  without attention layers), on the CPU and on the GPU runtime. dpa1 was checked
+  against DeePMD-kit on small untrained models only. The bounded CUDA path and
+  the bounded trainers refuse all of these; a hybrid in a hybrid is refused too.
+- [GPU runtime](mlmd/gpu/README.md) for se_e2_a and these models, without the
+  network-size bounds of the CUDA path (a descriptor whose kernels
+  need more than 48 KiB of shared memory is refused): networks in float64 or
+  float32, exact or as embedding tables, large frames in chunks, several frames or several models of one architecture in one pass. It
+  uses one GPU. Forces differ in the last digits from run to run. Neighbors beyond
+  `sel` are dropped with a report. Its
+  [Linux record](mlmd/validation/LINUX_CUDA_VALIDATION.md) is of eb1bde0 under WSL2,
+  before dpa1.
+- [GPU trainer](mlmd/native/GPU_TRAINING.md) for the same models, with DeePMD-kit's
+  `ener` loss and learning-rate schedule, snapshots and restart. It builds tanh
+  networks only. One GPU, one frame at a time, at most 10,000 frames and 128 MiB; no fine-tuning
+  controls, frame or atom parameters. What it was accepted on is
+  [below](#training-and-acceleration). No whole training of dpa1 has been run.
+- Dataset statistics (`omnimd-native-stat`: neighbor statistics, se_e2_a input
+  statistics and energy bias) and errors of a model against labels
+  (`omnimd-native-gpu-test`, GPU runtime only).
+- Constant-pressure dynamics ([NPT](mlmd/engine/README.md#configuration-and-units))
+  with stochastic cell rescaling: isotropic, semi-isotropic, per-axis or fully
+  flexible cell, the isotropic and the per-axis one also with fixed axes; no
+  surface-tension coupling.
+- [Replicas](mlmd/engine/README.md#several-runs-at-once): 1 to 1,024 independent runs
+  of one model advanced together. Only the GPU runtime gains from it; frame and
+  atom parameters are not carried.
+- [Model deviation](mlmd/engine/MODEL_DEVIATION.md) on the GPU runtime and along a run,
+  and `collect-candidates`, `import-trajectory`, `merge-datasets` and `export-xyz`.
+  They are separate commands; no driver loops over them.
+- [Export](mlmd/native/CONVERSION.md#back-to-deepmd-kit) of native models to DeePMD-kit
+  3.1.3, whose own commands make the frozen model that LAMMPS loads. No training
+  checkpoint and no embedding tables; of dpa1 only the frozen `.pth`, not run in
+  LAMMPS.
+
 ## Model interchange
 
 - Implemented strict conversion of the supported DeepMD 3.1.3 .dp/safe-YAML subset
@@ -35,7 +72,8 @@ with executable commands; pending branch work is not counted as integrated.
 - Implemented two audited frozen-graph profiles with complete offsets and strict
   topology checks; public and synthetic native/C API parity passed. Arbitrary .pb
   graphs remain unsupported; hybrids of se_e2_a, se_e2_r and se_e3, including the
-  HAP project's earlier se_e2_a with se_e3, convert from .dp/YAML.
+  HAP project's earlier se_e2_a with se_e3, convert from .dp/YAML, and so does
+  dpa1 without attention layers.
 
 ## Next simulation milestones
 
@@ -93,7 +131,7 @@ with executable commands; pending branch work is not counted as integrated.
   216-atom timing was 1.155x faster; small cases were about 8.4x slower.
   (These are October's figures of the bounded path. The GPU runtime came later
   and is much faster: its times against DeepMD-kit are in the
-  [README](README.md#gpu-se_e2_a-inference-compression-and-dataset-statistics),
+  [README](README.md#gpu-runtime-inference-compression-and-dataset-statistics),
   its history in the [benchmark summary](mlmd/bench/results/SUMMARY.md).)
   The unified CLI passed CPU routing/build checks and a short same-model NVE
   CPU/GPU comparison with exact checkpoint continuation. Broader GPU simulation
@@ -387,9 +425,10 @@ does not validate v9; integration adds no new experiment or feature.
 Supported bounded `train-native` training remains tanh se_e2_a with fixed
 normalization, atomic offsets, selection, cutoffs and type map. CUDA accepts at
 most 2048 parameters, width 32 and 64 selected slots. (The separate GPU runtime
-trainer, mlmd/native/GPU_TRAINING.md, has no network-size limit, trains se_e2_r,
+trainer, mlmd/native/GPU_TRAINING.md, has none of these bounds (but
+a descriptor whose kernels need more than 48 KiB of shared memory is refused), trains se_e2_r,
 se_e3, hybrids and dpa1 without attention layers, computes its statistics and ties one-side embeddings; it is
-likewise tanh-only, runs on one GPU one frame at a time and reads at most
+likewise limited to tanh in the networks it builds, runs on one GPU one frame at a time and reads at most
 10,000 frames and 128 MiB.) Frames default to 64 atoms; explicit reverse
 tiling admits up to 256 only when unchanged resource budgets permit it. Requested
 tile ceilings of 32 frames/1024 aggregate atoms can shrink under work/payload
@@ -515,7 +554,7 @@ what #58 left.
    trained with the nearest neighbors. The contract now has an answer per
    member and frame (dropped, not dropped, not known), the four commands and
    runs with model deviation report it
-   ([engine](mlmd/engine/README.md#the-omnimd-gpu-se_e2_a-runtime)), and the
+   ([engine](mlmd/engine/README.md#the-omnimd-gpu-runtime)), and the
    trainer names the first such frame and counts them, for training and
    validation frames ([its limits](mlmd/native/GPU_TRAINING.md#limits)). The
    DeePMD-kit C API still cannot tell, and the records say so with null.

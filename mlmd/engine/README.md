@@ -35,11 +35,13 @@ are never replaced. DeepMD inference uses a fresh device-isolated worker and one
 trusted official model handle. CPU requests disable GPU visibility. Native CPU
 inference needs no DeepMD, Python, GPU or LibTorch installation.
 
-## The omnimd-gpu se_e2_a runtime
+## The omnimd-gpu runtime
 
 A second, independent GPU path runs native se_e2_a, se_e2_r and se_e3 models,
 hybrids of these descriptors, and dpa1 models (DPA-1 without attention layers),
-of any network size entirely on the device (see [guide step 28](../GETTING_STARTED.md#28-run-se_e2_a-on-the-gpu-runtime-and-compute-dataset-statistics)).
+entirely on the device and without the network-size bounds of the `native-cuda`
+path (a descriptor whose kernels need more than 48 KiB of shared memory is
+refused; see [guide step 28](../GETTING_STARTED.md#28-run-models-on-the-gpu-runtime-and-compute-dataset-statistics)).
 Build the engine with it:
 
     cargo build --release --locked --manifest-path mlmd/Cargo.toml -p omnimd-mlmd --features native-gpu --bin omnimd-mlmd
@@ -473,7 +475,7 @@ missing DeepMD functions.
 `omnimd-mlmd run-replicas REPLICAS.json NEW_DIRECTORY` advances several
 independent systems under one model in step. Every step asks the model for all
 of them in one batch, and once more for the systems whose barostat moves the
-cell at that step. On the [GPU runtime](#the-omnimd-gpu-se_e2_a-runtime) a
+cell at that step. On the [GPU runtime](#the-omnimd-gpu-runtime) a
 batch is one pass over the device, so several small systems cost little more
 than one; other backends evaluate the systems one after the other and gain
 nothing.

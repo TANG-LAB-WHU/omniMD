@@ -10,8 +10,8 @@ the legacy classical engine; see [Outside mlmd](#outside-mlmd).
 
 - [GETTING_STARTED.md](GETTING_STARTED.md): steps 1 to 9 build the workspace,
   connect a model, import data, evaluate, train, minimize, run MD and diagnose
-  failures; step 28 runs se_e2_a on the GPU runtime. Steps 10 to 27 are opt-in
-  features, most of them the bounded CUDA trainers.
+  failures; step 28 runs and trains native models on the GPU runtime. Steps 10
+  to 27 are opt-in features, most of them the bounded CUDA trainers.
 - [FEATURE_MATRIX.md](FEATURE_MATRIX.md): DeepMD feature coverage against
   reference version 3.1.3, backend by backend.
 - [CONTRACT.md](CONTRACT.md): the shared contract: `Frame`, `Evaluation`, the
@@ -38,9 +38,10 @@ the legacy classical engine; see [Outside mlmd](#outside-mlmd).
   [CONVERSION](native/CONVERSION.md), [FROZEN](native/FROZEN.md),
   [TRAINING](native/TRAINING.md) (final readout),
   [FULL_TRAINING](native/FULL_TRAINING.md) (full supported network),
-  [GPU_TRAINING](native/GPU_TRAINING.md) (se_e2_a, se_e2_r, se_e3 and dpa1 on
-  the GPU runtime), [TRAINING_NEXT](native/TRAINING_NEXT.md) (scope and
-  remaining work; it does not mention GPU training of se_e3, hybrids or dpa1).
+  [GPU_TRAINING](native/GPU_TRAINING.md) (se_e2_a, se_e2_r, se_e3,
+  hybrids of them and dpa1 on the GPU runtime),
+  [TRAINING_NEXT](native/TRAINING_NEXT.md) (scope and remaining work of the
+  bounded trainers).
 - gpu: [README](gpu/README.md).
 - deepmd: [README](deepmd/README.md), [BACKEND_GUIDE](deepmd/BACKEND_GUIDE.md).
 
@@ -120,4 +121,6 @@ in October 2026:
   `examples/`, `tests/`, `tutorials/`, the Sphinx manual in `doc/`, `scripts/`)
   is unchanged since 761b248 apart from `TODO.md`. `scripts/ci/` holds Travis
   scripts that no workflow runs.
-- [ROADMAP.md](../ROADMAP.md) at the root holds the plan and the open findings.
+- [ROADMAP.md](../ROADMAP.md) at the root holds what was delivered,
+  the open findings and how changes are published; the plan is
+  [PLAN.md](PLAN.md).

@@ -384,8 +384,8 @@ def main():
               'do not convert this model to .pb', file=sys.stderr)
     script = data['model_def_script']['descriptor']
     if script['type'] == 'dpa1':
-        print('note: dp compress 3.1.3 takes no dpa1 model with tebd_input_mode "concat", and the .pb of such a model '
-              'has not been checked: use the frozen .pth', file=sys.stderr)
+        print('note: dp compress 3.1.3 takes no dpa1 model with tebd_input_mode "concat", and the .pb has been '
+              'checked for a few small models only, not all of them right: use the frozen .pth', file=sys.stderr)
     elif any(part['resnet_dt'] for part in script.get('list', [script])):
         print('warning: the embedding nets have timesteps (resnet_dt), which dp --pt compress 3.1.3 leaves out without a word: '
               'do not compress this model', file=sys.stderr)

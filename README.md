@@ -85,13 +85,16 @@ assessment. CPU remains the default; see [the bounds and checkpoint rules](mlmd/
 The recorded 3.46x ratio concerns a warmed 64-atom gradient stage only; the tiny
 complete training case was slower. This follow-up is published on shawn_dev.
 
-## GPU se_e2_a inference, compression and dataset statistics
+## GPU runtime: inference, compression and dataset statistics
 
-The `gpu` feature of `omnimd-native` evaluates se_e2_a energy, forces and virial
+The `gpu` feature of `omnimd-native` evaluates the energy, forces and virial of
+se_e2_a, se_e2_r, se_e3, hybrid and dpa1 models (DPA-1 without attention layers)
 on one NVIDIA GPU (the host bins the atoms, unless the frame is one periodic
 system of at least 3,072 atoms, which the device bins; the host also forms the
 frame sums of passes below 576 centers and reads back the results) through the `omnimd-gpu` crate (cudarc,
-NVRTC kernels with a disk cache, cuBLAS). It has no network-size limits, selects
+NVRTC kernels with a disk cache, cuBLAS). It has none of the network-size
+bounds of the CUDA path (a descriptor whose kernels need more than 48 KiB of
+shared memory is refused), selects
 neighbors like DeepMD-kit 3, and splits large frames into chunks sized from free
 device memory.
 Networks run in float64 or float32; geometry, reductions, forces and virial stay
@@ -364,7 +367,7 @@ and 1.6 to 2 times the time to evaluate; alone to 4 angstrom it reaches 0.13.
 `omnimd-native-stat` computes DeepMD-style dataset statistics: `dp neighbor-stat`,
 the se_e2_a input statistics `davg`/`dstd` and the per-type energy bias. They
 match DeepMD-kit 3.1.3 to 1e-8 on the recorded fixture; the GPU trainer applies
-them when it starts from a DeepMD `model` section. Commands are in [guide step 28](mlmd/GETTING_STARTED.md#28-run-se_e2_a-on-the-gpu-runtime-and-compute-dataset-statistics).
+them when it starts from a DeepMD `model` section. Commands are in [guide step 28](mlmd/GETTING_STARTED.md#28-run-models-on-the-gpu-runtime-and-compute-dataset-statistics).
 
 ## Stepwise setup and current feature coverage
 
@@ -404,6 +407,15 @@ command and executable tutorial are published; the
   architecture subset is accepted.
 - **Model conversion:** bounded DeepMD 3.1.3 .dp/safe-YAML conversion and two
   audited frozen .pb graph profiles. Unsupported models fail explicitly.
+- **Export to DeepMD-kit 3.1.3:** [`export_deepmd.py`](mlmd/native/CONVERSION.md#back-to-deepmd-kit)
+  writes a native model, trained by omniMD or converted before, as a `.dp`/YAML
+  file. DeepMD-kit's own commands make of it the frozen model that LAMMPS loads
+  with `pair_style deepmd`; omniMD has no pair style of its own. An exported
+  se_e2_a model was checked in LAMMPS. Of a dpa1 model only the frozen `.pth` is
+  to be used, and none has been run in LAMMPS. What DeepMD-kit cannot express is
+  refused; training checkpoints (`.pt`) and embedding tables are not written.
+  Which file and which neighbor skin LAMMPS needs is in the
+  [faults to know about](mlmd/native/CONVERSION.md#faults-of-deepmd-kit-313-to-know-about).
 - **Parameterized CPU models:** explicit frame/atom data, opt-in model-stored frame
   defaults, v2 dataset/NPY import and fixed-context MD/checkpoint v3 through C API.
   [Stepwise parameter guide](mlmd/engine/PARAMETERS.md) records strict ordering and
@@ -480,7 +492,8 @@ see [DeepMD setup and limits](mlmd/deepmd/README.md).
   CUDA inference is available within the separate scopes above; training
   retains CPU stages.
 - The GPU trainer (se_e2_a, se_e2_r, se_e3 and hybrids of them, and dpa1 without attention layers) takes one frame at a time on one GPU
-  (`training.batch_size` frames per step; the recorded runs use 1) and has no fine-tuning controls; a
+  (`training.batch_size` frames per step; the recorded comparisons with DeepMD-kit
+  use 1, 4 and 7). It builds tanh networks only, takes at most 10,000 training frames and 128 MiB (validation frames likewise), and has no fine-tuning controls; a
   frame of an se_e3 descriptor, whose rows go with the square of an atom's neighbors, must fit the
   device in one piece. The bounded `train-native` trainers do not use the GPU runtime, and the
   engine passes each frame through the host.

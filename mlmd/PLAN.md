@@ -57,13 +57,12 @@ the machine; the order within omniMD is the assistant's, *provisional*):
 1. P3 is over since 2026-12-29; its result is in the [table](#milestones-from-here)
    below.
 2. Units 8 and 7 below: they need a quiet machine.
-3. The parts of P4 that need the GPU: evaluation, then training. Its parts
+3. What is left of P4: a whole training compared with DeePMD-kit's. Its parts
    for the CPU are merged: conversion, evaluation, export, the parameter
    gradient and the input statistics (#74 to #76). The evaluation and the
-   training on the GPU are written, and their tests passed on the card on
-   2026-12-29 and 30 (#78, #81). What is left is a whole training compared with
-   DeePMD-kit's. DPA-1 with attention layers is not begun; whether P4 needs it
-   is for the maintainer to decide.
+   training on the GPU are merged since 2026-12-30 (#78, #81); their tests
+   passed on the card on 2026-12-29 and 30. DPA-1 with attention layers is not
+   begun; whether P4 needs it is for the maintainer to decide.
 
 The numbered units, of which 7 and 8 are open:
 

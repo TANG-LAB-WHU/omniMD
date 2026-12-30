@@ -1,4 +1,4 @@
-# Native Rust se_e2_a: CPU/CUDA inference and bounded training
+# Native Rust models: CPU/CUDA inference and training
 
 `omnimd-native` implements the shared `omnimd_ml_contract::Potential` interface
 with float64 energy, analytic forces and strain-gradient virial in one call.
@@ -62,7 +62,9 @@ python mlmd/native/tools/convert_deepmd.py model.dp native.json \
 python mlmd/native/tools/export_frozen.py model.pb native.json --units EvAngstrom
 ```
 
-Use `--geometry dpmodel` only when that is the intended source geometry;
+The converter takes `tensorflow` for se_e2_a alone; se_e2_r (`se_r`), se_e3, hybrid
+and dpa1 models need `--geometry dpmodel`. For se_e2_a use `--geometry dpmodel`
+only when that is the intended source geometry;
 TensorFlow environment cutoff attributes have distinct float32 storage semantics.
 Do not choose geometry mode to minimize an observed error. Output must be new.
 The exporter does not execute the supplied graph. Read the linked exact profile

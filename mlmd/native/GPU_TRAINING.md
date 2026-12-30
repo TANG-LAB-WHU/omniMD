@@ -2,7 +2,7 @@
 
 `omnimd-native-gpu-train` trains a native se_e2_a, se_e2_r or se_e3 model, a
 hybrid of such descriptors, or a dpa1 model (DPA-1 without attention layers),
-of any network size on one NVIDIA GPU, with
+on one NVIDIA GPU, with
 DeePMD-kit's `ener` loss, learning-rate schedule and Adam settings. It is
 separate from the bounded CPU/CUDA trainers behind `omnimd-mlmd
 train-native`, which are limited to small se_e2_a networks.
@@ -10,7 +10,7 @@ train-native`, which are limited to small se_e2_a networks.
 **The tests of dpa1 have passed on a device, but no whole training of it has
 been run or compared with DeePMD-kit.** See [dpa1](#dpa1-what-is-there).
 
-Build (same runtime requirements as [guide step 28](../GETTING_STARTED.md#28-run-se_e2_a-on-the-gpu-runtime-and-compute-dataset-statistics)):
+Build (same runtime requirements as [guide step 28](../GETTING_STARTED.md#28-run-models-on-the-gpu-runtime-and-compute-dataset-statistics)):
 
 ```sh
 cargo build --release --locked --manifest-path mlmd/Cargo.toml -p omnimd-native --features gpu --bin omnimd-native-gpu-train
@@ -445,6 +445,9 @@ training has not been measured.
   and an energy fitting net. No type embedding (`se_e3_tebd`; of `se_atten` see
   [dpa1](#dpa1-what-is-there)), excluded type pairs, fparam/aparam, atomic
   energies or force-only prefactors (`pref_pf`, `pref_gf`).
+- A descriptor whose kernels need more than 48 KiB of shared memory per block
+  is refused, by the potential as well. The need grows with the embedding width
+  and the neighbor slots.
 - An se_e3 descriptor has a row of its embedding nets for every pair of an
   atom's neighbors, and a step holds the rows of a whole frame with their
   recorded intermediates: with nets of [10, 20, 40] a row takes 3.2 kB in

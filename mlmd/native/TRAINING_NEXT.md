@@ -27,9 +27,11 @@ current staircase schedule does not implement warmup, continuous decay, a rate
 floor, adaptive scheduling or scheduled loss weights.
 
 The separate [GPU runtime trainer](GPU_TRAINING.md) is not bound by this list:
-it trains models of any network size from fresh networks, computes the
+it trains models without these size bounds from fresh networks, computes the
 normalization statistics and energy offsets from the data, keeps one-side
-embedding nets tied and also trains the se_e2_r descriptor.
+embedding nets tied and also trains the se_e2_r and se_e3 descriptors, hybrids
+of se_e2_a, se_e2_r and se_e3, and dpa1 without attention layers. The tests of
+dpa1 have passed on a device, but no whole training of it has been run.
 
 This is not full DeepMD training-system compatibility. Converted native-v1 models
 can initialize a new optimizer only when they satisfy the documented subset and
