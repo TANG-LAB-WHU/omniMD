@@ -92,7 +92,8 @@ omnimd-native-gpu-train REQUEST.json [REQUEST.json ...]
   parameters, in a shuffled order of their own. Training is the same with and
   without them.
 - `training.save_freq` (optional) writes a snapshot every that many steps:
-  `<output>.step-N`, the model, and `<output>.step-N.adam`, the optimizer state.
+  `<output>.step-N`, the model, and then `<output>.step-N.adam`, the optimizer
+  state, which holds the SHA-256 of that model file.
 - `training.profile_stages` (optional, default false) times every stage of a
   step and adds `stages_ms_per_step` to the summary. The device is then
   synchronized after each stage, so the run is slower and the stages add up to
@@ -115,6 +116,15 @@ To continue a stopped run, give the snapshot as `model` and its `.adam` file as
 `disp_file` names. The run resumes at the snapshot's step with the same
 schedule and Adam state. Its frame order is drawn afresh, so it is not
 identical to the uninterrupted run.
+
+The two files belong together. A state that was written with another model
+file, or that is damaged or cut short, is refused before anything is trained;
+so is one given with a `model` section, which starts a fresh model. The file
+as a whole counts, so a model that was edited or only written again is another
+one. If that was on purpose, leave out `training.optimizer_state`: the run then
+starts at step 0, with a fresh Adam state and `start_lr`. State files written
+before this was checked (they begin with `OMDADAM1`, the present ones with
+`OMDADAM2`) do not name their model; they are still read, with a warning.
 
 ## What happens
 
