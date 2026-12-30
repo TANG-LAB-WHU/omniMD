@@ -269,7 +269,8 @@ Desktop's Linux VM on the same card, with the atoms held in place; "tables" are
   within 300 s.
 - Scope: one GPU, se_e2_a or se_e2_r with one embedding net per type pair or
   per neighbor type, se_e3, a hybrid of these descriptors, or dpa1 (DPA-1
-  without attention layers; not run on a device yet). The engine can
+  without attention layers; checked against DeePMD-kit on small untrained
+  models only). The engine can
   select it for dynamics, minimization, batch evaluation and model deviation
   (`gpu_runtime` in the model options). It has a trainer of its own (below); the
   bounded `train-native` trainers do not use it.
