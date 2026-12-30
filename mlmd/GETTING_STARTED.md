@@ -1512,10 +1512,14 @@ A hybrid model, with several of these descriptors side by side (DeePMD-kit's
 same commands as well, with tables for every descriptor if asked. The
 trainer trains a hybrid of any of the three descriptors.
 A DPA-1 model without attention layers (DeePMD-kit's `dpa1` with `attn_layer`
-0; [format](native/README.md#dpa-1-without-attention-layers)) is not evaluated
-by this runtime yet, only on the CPU (`"device":"cpu"`), which refuses a frame
-in which an atom has more neighbors than `sel`; DeePMD-kit leaves out the
-farthest there without a message.
+0; [format](native/README.md#dpa-1-without-attention-layers)) is evaluated by
+the same commands too, with tables if asked. The GPU trainer takes it, but no
+whole training of one has been run yet ([state](native/GPU_TRAINING.md#dpa1-what-is-there)). Its `sel`
+is one number for neighbors of any type. A frame in which an atom has more
+neighbors than that is refused by the CPU (`"device":"cpu"`), while this
+runtime evaluates it with the nearest `sel` and reports it: energy and forces
+then jump whenever another atom becomes the last neighbor kept, so choose a
+`sel` that no atom exceeds.
 
 Requirements: an NVIDIA GPU with a current driver, and the CUDA 12 runtime
 libraries for NVRTC and cuBLAS on the library path (`%CUDA_PATH%\bin` on Windows,
@@ -1599,7 +1603,8 @@ omnimd-native-gpu-eval MODEL.json [--precision float64|float32] [--compress RMIN
   automatically; `--chunk ATOMS` overrides the chunk size.
 - A warning is printed when an atom has more neighbors than `sel`. The runtime
   then keeps the nearest `sum(sel)` neighbors of any type and at most `sel[t]` of
-  each type, like DeepMD-kit 3. The CPU `omnimd-native-eval` rejects such frames.
+  each type, like DeepMD-kit 3; for a dpa1 model, whose `sel` is one number, the
+  nearest `sel` of any type. The CPU `omnimd-native-eval` rejects such frames.
 - `--batch FRAMES` evaluates that many frames in one pass over the device (the
   frames need not be alike). The output is the same; small systems cost a third
   to a quarter per frame in batches of sixteen and more, because the passes of
@@ -1687,8 +1692,10 @@ omnimd-native-gpu-train REQUEST.json
 The descriptor of the `model` section is `se_e2_a`, or `se_e2_r` (also
 written `se_r`) without `axis_neuron`; with `"type_one_side": true` either
 has one embedding net per neighbor type instead of one per pair of types.
-`{"type": "hybrid", "list": [...]}` puts several such descriptors side by
-side, each with its own cutoffs, `sel`, nets and seed, as in a DeePMD input
+The three-body `se_e3` and `dpa1` with `"attn_layer": 0` are trained as well
+(for [dpa1](native/GPU_TRAINING.md#dpa1-what-is-there) no whole training has
+been run yet). `{"type": "hybrid", "list": [...]}` puts several of these
+descriptors, but not `dpa1`, side by side, each with its own cutoffs, `sel`, nets and seed, as in a DeePMD input
 script; every descriptor of the list then gets its own `sel` and
 normalization from the data.
 

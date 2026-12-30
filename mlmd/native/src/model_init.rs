@@ -14,9 +14,14 @@
 //! A hybrid (`{"type": "hybrid", "list": [...]}`) has the descriptors of its
 //! list side by side: each with its own cutoffs, selection, nets, seed and
 //! normalization, and fitting nets that take the components of all of them.
+//!
+//! A dpa1 model has other nets and another file ([`Dpa1Model`]), and so a
+//! section ([`Dpa1ModelSpec`]) and an initialization ([`initialize_dpa1`]) of
+//! its own; [`ModelSection`] is either.
 use crate::{
+    dpa1::{Dpa1Descriptor, Dpa1Model, INPUT_MODE},
     Activation, Descriptor, DescriptorKind, Layer, Model, Network, Normalization, Residual,
-    HYBRID_FORMAT, HYBRID_KIND, MAX_HYBRID_PARTS,
+    DPA1_FORMAT, DPA1_KIND, HYBRID_FORMAT, HYBRID_KIND, MAX_HYBRID_PARTS,
 };
 use omnimd_ml_contract::{Error, Result, Units};
 use serde::Deserialize;
@@ -106,8 +111,11 @@ pub struct FittingSpec {
     #[serde(default)]
     pub seed: u64,
     /// The energy bias of every type, in the order of the type map, to use
-    /// instead of the one fitted to the training energies (DeePMD's
-    /// `atom_ener`, here for all types or none).
+    /// instead of the one fitted to the training energies; for all types or
+    /// none. Only the name is DeePMD-kit's: for this key its PyTorch backend
+    /// subtracts the net's output at zero input from the energy of an atom,
+    /// and it never uses the numbers as the bias. So a section with a dpa1
+    /// descriptor that has it is refused.
     #[serde(default)]
     pub atom_ener: Option<Vec<f64>>,
 }
@@ -188,6 +196,11 @@ impl<'de> Deserialize<'de> for DescriptorSection {
                     "descriptor.list[{number}]: a hybrid cannot hold another hybrid"
                 )));
             }
+            if names_dpa1(&entry) {
+                return Err(D::Error::custom(format!(
+                    "descriptor.list[{number}]: only se_e2_a, se_e2_r and se_e3 descriptors can be in a hybrid, not dpa1 (se_atten)"
+                )));
+            }
             list.push(
                 serde_json::from_value(entry)
                     .map_err(|e| D::Error::custom(format!("descriptor.list[{number}]: {e}")))?,
@@ -206,6 +219,289 @@ pub struct ModelSpec {
     pub type_map: Vec<String>,
     pub descriptor: DescriptorSection,
     pub fitting_net: FittingSpec,
+}
+
+/// `sel` of a dpa1 section: slots for neighbors of any type, as one number.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Dpa1Sel {
+    Slots(usize),
+    /// The factor of `"auto"` (1.1) or `"auto:FACTOR"`.
+    Auto(f64),
+}
+
+impl<'de> Deserialize<'de> for Dpa1Sel {
+    fn deserialize<D: serde::Deserializer<'de>>(
+        deserializer: D,
+    ) -> std::result::Result<Self, D::Error> {
+        use serde::de::Error as _;
+        let value = serde_json::Value::deserialize(deserializer)?;
+        if value.is_array() {
+            return Err(D::Error::custom(format!(
+                "sel {value}: dpa1 has slots for neighbors of any type, so sel is one number; DeePMD-kit 3.1.3 takes the first entry of a list and not its sum"
+            )));
+        }
+        if let Some(slots) = value.as_u64().filter(|slots| *slots > 0) {
+            return usize::try_from(slots)
+                .map(Self::Slots)
+                .map_err(D::Error::custom);
+        }
+        let auto = SelSpec::Auto(value.as_str().unwrap_or_default().into());
+        match auto.auto_factor() {
+            Ok(Some(factor)) => Ok(Self::Auto(factor)),
+            _ => Err(D::Error::custom(format!(
+                "sel must be one positive number, \"auto\" or \"auto:FACTOR\", got {value}"
+            ))),
+        }
+    }
+}
+
+/// The `descriptor` section of type `dpa1`, also `se_atten`, with the keys,
+/// aliases and defaults of DeePMD-kit 3.1.3 (`descrpt_se_atten_args`). What
+/// is not built is refused by its name when the section is read, and only
+/// what is left stands here.
+///
+/// `attn_layer` must be written as 0: left out it means 2. The options of
+/// the attention layers are then read by nothing in DeePMD-kit, and what
+/// they say is ignored here too.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Dpa1Spec {
+    pub sel: Dpa1Sel,
+    pub rcut: f64,
+    pub rcut_smth: f64,
+    pub neuron: Vec<usize>,
+    pub axis_neuron: usize,
+    pub resnet_dt: bool,
+    pub type_one_side: bool,
+    pub concat_output_tebd: bool,
+    /// Numbers in the embedding of a type.
+    pub tebd_dim: usize,
+    pub use_tebd_bias: bool,
+    pub seed: u64,
+}
+
+/// The options of the attention layers. `smooth_type_embedding` is read for
+/// `tebd_input_mode` `"strip"` too, which is refused.
+const ATTENTION_KEYS: [&str; 9] = [
+    "attn",
+    "attn_dotr",
+    "ln_eps",
+    "normalize",
+    "scaling_factor",
+    "smooth_type_embdding",
+    "smooth_type_embedding",
+    "temperature",
+    "trainable_ln",
+];
+
+/// The other keys of the section but `type`.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, default)]
+struct Dpa1Keys {
+    sel: Dpa1Sel,
+    rcut: f64,
+    rcut_smth: f64,
+    neuron: Vec<usize>,
+    #[serde(alias = "n_axis_neuron")]
+    axis_neuron: usize,
+    activation_function: String,
+    resnet_dt: bool,
+    type_one_side: bool,
+    precision: String,
+    trainable: bool,
+    seed: Option<u64>,
+    exclude_types: Vec<serde_json::Value>,
+    env_protection: f64,
+    attn_layer: Option<i64>,
+    attn_mask: bool,
+    stripped_type_embedding: Option<bool>,
+    set_davg_zero: bool,
+    tebd_dim: usize,
+    use_econf_tebd: bool,
+    use_tebd_bias: bool,
+    tebd_input_mode: String,
+    concat_output_tebd: bool,
+}
+
+impl Default for Dpa1Keys {
+    fn default() -> Self {
+        Self {
+            sel: Dpa1Sel::Auto(1.1),
+            rcut: 6.0,
+            rcut_smth: 0.5,
+            neuron: vec![10, 20, 40],
+            axis_neuron: 4,
+            activation_function: tanh_name(),
+            resnet_dt: false,
+            type_one_side: false,
+            precision: default_precision(),
+            trainable: true,
+            seed: None,
+            exclude_types: Vec::new(),
+            env_protection: 0.0,
+            // Not DeePMD-kit's 2: whether it was written is what matters.
+            attn_layer: None,
+            attn_mask: false,
+            stripped_type_embedding: None,
+            set_davg_zero: true,
+            tebd_dim: 8,
+            use_econf_tebd: false,
+            use_tebd_bias: false,
+            tebd_input_mode: INPUT_MODE.into(),
+            concat_output_tebd: true,
+        }
+    }
+}
+
+impl Dpa1Keys {
+    /// What is wrong with the first option that is not built, by its name.
+    fn not_built(&self) -> Option<&'static str> {
+        // The older key for the mode decides where it is given.
+        let strip = match self.stripped_type_embedding {
+            Some(strip) => strip,
+            None => self.tebd_input_mode != INPUT_MODE,
+        };
+        let asked = [
+            (
+                self.attn_layer.is_none(),
+                "attn_layer must be written as 0: left out it means 2 in DeePMD-kit, and attention layers are not built",
+            ),
+            (
+                self.attn_layer != Some(0),
+                "attn_layer: only 0 is built; there are no attention layers",
+            ),
+            (
+                self.attn_mask,
+                "attn_mask: true is not built; DeePMD-kit's PyTorch backend refuses it too",
+            ),
+            (
+                strip,
+                "tebd_input_mode: only \"concat\" is built (stripped_type_embedding true asks for \"strip\")",
+            ),
+            (
+                !self.set_davg_zero,
+                "set_davg_zero: false is not built; the means are zero",
+            ),
+            (
+                self.use_econf_tebd,
+                "use_econf_tebd: true is not built; the type embedding is made of the types alone",
+            ),
+            (
+                !self.exclude_types.is_empty(),
+                "exclude_types: pairs of types cannot be excluded",
+            ),
+            (
+                self.env_protection != 0.0,
+                "env_protection: only 0, the default, is built",
+            ),
+            (
+                !self.trainable,
+                "trainable: false is not built; every net is trained",
+            ),
+            (
+                self.activation_function != "tanh",
+                "activation_function: only \"tanh\" is built",
+            ),
+            (
+                !is_float64(&self.precision),
+                "precision: the parameters are float64; the precision of the request chooses that of the networks",
+            ),
+        ];
+        let first = asked.into_iter().find(|(asked, _)| *asked);
+        first.map(|(_, option)| option)
+    }
+}
+
+impl<'de> Deserialize<'de> for Dpa1Spec {
+    fn deserialize<D: serde::Deserializer<'de>>(
+        deserializer: D,
+    ) -> std::result::Result<Self, D::Error> {
+        use serde::de::Error as _;
+        let mut value = serde_json::Value::deserialize(deserializer)?;
+        if !names_dpa1(&value) {
+            return Err(D::Error::custom(
+                "descriptor: type must be \"dpa1\" or \"se_atten\"",
+            ));
+        }
+        if let Some(section) = value.as_object_mut() {
+            section.remove("type");
+            for key in ATTENTION_KEYS {
+                section.remove(key);
+            }
+        }
+        let keys: Dpa1Keys = serde_json::from_value(value)
+            .map_err(|e| D::Error::custom(format!("descriptor: {e}")))?;
+        if let Some(option) = keys.not_built() {
+            return Err(D::Error::custom(format!("descriptor: {option}")));
+        }
+        Ok(Self {
+            sel: keys.sel,
+            rcut: keys.rcut,
+            rcut_smth: keys.rcut_smth,
+            neuron: keys.neuron,
+            axis_neuron: keys.axis_neuron,
+            resnet_dt: keys.resnet_dt,
+            type_one_side: keys.type_one_side,
+            concat_output_tebd: keys.concat_output_tebd,
+            tebd_dim: keys.tebd_dim,
+            use_tebd_bias: keys.use_tebd_bias,
+            seed: keys.seed.unwrap_or(0),
+        })
+    }
+}
+
+/// Whether a `descriptor` section is of DeePMD-kit's type `dpa1`, by either
+/// of its names.
+fn names_dpa1(descriptor: &serde_json::Value) -> bool {
+    let kind = descriptor.get("type").and_then(serde_json::Value::as_str);
+    matches!(kind, Some("dpa1" | "se_atten"))
+}
+
+/// The `model` section of a DeePMD input script with a dpa1 descriptor and
+/// an energy fitting net.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Dpa1ModelSpec {
+    pub type_map: Vec<String>,
+    pub descriptor: Dpa1Spec,
+    pub fitting_net: FittingSpec,
+}
+
+/// The `model` section of a DeePMD input script, read by the type of its
+/// descriptor.
+#[derive(Clone, Debug)]
+pub enum ModelSection {
+    PerType(ModelSpec),
+    Dpa1(Dpa1ModelSpec),
+}
+
+impl ModelSection {
+    pub fn type_map(&self) -> &[String] {
+        match self {
+            Self::PerType(spec) => &spec.type_map,
+            Self::Dpa1(spec) => &spec.type_map,
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for ModelSection {
+    fn deserialize<D: serde::Deserializer<'de>>(
+        deserializer: D,
+    ) -> std::result::Result<Self, D::Error> {
+        let value = serde_json::Value::deserialize(deserializer)?;
+        let dpa1 = value.get("descriptor").is_some_and(names_dpa1);
+        let energies = value.pointer("/fitting_net/atom_ener");
+        // Null and an empty list ask for nothing.
+        if dpa1 && energies.is_some_and(|e| !e.is_null() && *e != serde_json::json!([])) {
+            return Err(serde::de::Error::custom(
+                "fitting_net: atom_ener is not built for dpa1: DeePMD-kit's PyTorch backend subtracts the net's output at zero input for it and never uses the numbers as the energy bias; without it the bias is fitted to the training energies",
+            ));
+        }
+        match dpa1 {
+            true => serde_json::from_value(value).map(Self::Dpa1),
+            false => serde_json::from_value(value).map(Self::PerType),
+        }
+        .map_err(serde::de::Error::custom)
+    }
 }
 
 /// What the training data give one descriptor: its neighbor selection (the
@@ -262,6 +558,42 @@ fn layer(rng: &mut Rng, input: usize, output: usize, hidden: bool, resnet_dt: bo
     }
 }
 
+/// Hidden layers of the widths `neuron` and, if there is an `output`, a
+/// linear layer of that width after them.
+fn network(
+    rng: &mut Rng,
+    mut input: usize,
+    neuron: &[usize],
+    resnet_dt: bool,
+    output: Option<usize>,
+) -> Network {
+    let mut layers = Vec::with_capacity(neuron.len() + 1);
+    for &width in neuron {
+        layers.push(layer(rng, input, width, true, resnet_dt));
+        input = width;
+    }
+    if let Some(output) = output {
+        layers.push(layer(rng, input, output, false, false));
+    }
+    Network { layers }
+}
+
+/// One independent stream per network, derived from the section's seed.
+/// The descriptors of a hybrid may carry the same seed: the place of a
+/// descriptor in the list enters, so that their nets still differ. The
+/// first one draws what the same descriptor draws alone.
+fn stream(seed: u64, part: usize, index: usize) -> Rng {
+    Rng(
+        (seed.wrapping_mul(0x2545_f491_4f6c_dd1d) ^ ((index as u64 + 1) << 32))
+            .wrapping_add((part as u64).wrapping_mul(0xd6e8_feb8_6659_fd93)),
+    )
+}
+
+/// The stream of a fitting net.
+fn fitting_stream(f: &FittingSpec, index: usize) -> Rng {
+    stream(f.seed ^ 0x5eed, 0, index)
+}
+
 /// The descriptor a spec names: `se_e2_a`, or `se_e2_r` or `se_e3` under
 /// any of DeePMD-kit's names for them.
 fn spec_kind(descriptor: &DescriptorSpec) -> Option<DescriptorKind> {
@@ -280,6 +612,12 @@ const SHAPES: &str = "model needs a type map, one sel per type and nonempty posi
 /// native model has.
 fn is_float64(precision: &str) -> bool {
     precision == "default" || precision == "float64"
+}
+
+fn fitting_supported(f: &FittingSpec) -> bool {
+    f.activation_function == "tanh"
+        && f.kind.as_deref().is_none_or(|k| k == "ener")
+        && is_float64(&f.precision)
 }
 
 /// One descriptor of the script with the selection it gets, for `ntypes`
@@ -329,10 +667,7 @@ pub fn initialize(
     let parts = section.parts();
     let ntypes = spec.type_map.len();
     let f = &spec.fitting_net;
-    let fitting_supported = f.activation_function == "tanh"
-        && f.kind.as_deref().is_none_or(|k| k == "ener")
-        && is_float64(&f.precision);
-    if !fitting_supported {
+    if !fitting_supported(f) {
         return Err(Error(UNSUPPORTED.into()));
     }
     if section.is_hybrid() && !(1..=MAX_HYBRID_PARTS).contains(&parts.len()) {
@@ -363,31 +698,6 @@ pub fn initialize(
     if f.neuron.is_empty() || f.neuron.contains(&0) {
         return Err(Error(SHAPES.into()));
     }
-    let network = |rng: &mut Rng,
-                   mut input: usize,
-                   neuron: &[usize],
-                   resnet_dt: bool,
-                   output: Option<usize>| {
-        let mut layers = Vec::with_capacity(neuron.len() + 1);
-        for &width in neuron {
-            layers.push(layer(rng, input, width, true, resnet_dt));
-            input = width;
-        }
-        if let Some(output) = output {
-            layers.push(layer(rng, input, output, false, false));
-        }
-        Network { layers }
-    };
-    // One independent stream per network, derived from the section's seed.
-    // The descriptors of a hybrid may carry the same seed: the place of a
-    // descriptor in the list enters, so that their nets still differ. The
-    // first one draws what the same descriptor draws alone.
-    let stream = |seed: u64, part: usize, index: usize| {
-        Rng(
-            (seed.wrapping_mul(0x2545_f491_4f6c_dd1d) ^ ((index as u64 + 1) << 32))
-                .wrapping_add((part as u64).wrapping_mul(0xd6e8_feb8_6659_fd93)),
-        )
-    };
     let mut features = 0;
     let mut descriptors = Vec::with_capacity(parts.len());
     for (number, ((d, input), kind)) in parts
@@ -449,7 +759,7 @@ pub fn initialize(
     let fitting = (0..ntypes)
         .map(|i| {
             network(
-                &mut stream(f.seed ^ 0x5eed, 0, i),
+                &mut fitting_stream(f, i),
                 features,
                 &f.neuron,
                 f.resnet_dt,
@@ -493,6 +803,104 @@ pub fn initialize(
         atom_energy_bias,
     };
     model.validate()?;
+    Ok(model)
+}
+
+/// Builds a dpa1 model with freshly drawn parameters, by the distributions
+/// of [`initialize`] and from the same generator, each net with a stream of
+/// its own. `sel` is the resolved number of slots for neighbors of any type;
+/// `normalization` and `atom_energy_bias` have one entry per type.
+///
+/// The type embedding is linear and has never a timestep, but like every
+/// hidden layer it adds its inputs where the widths allow it. Its bias is
+/// drawn with `use_tebd_bias` only and otherwise stays zero.
+pub fn initialize_dpa1(
+    spec: &Dpa1ModelSpec,
+    sel: usize,
+    normalization: Vec<Normalization>,
+    atom_energy_bias: Vec<f64>,
+) -> Result<Dpa1Model> {
+    let (d, f) = (&spec.descriptor, &spec.fitting_net);
+    let ntypes = spec.type_map.len();
+    if !fitting_supported(f) {
+        return Err(Error(
+            "dpa1: only an ener fitting net with tanh activations and float64 parameters can be initialized"
+                .into(),
+        ));
+    }
+    let widths = [&d.neuron, &f.neuron];
+    if ntypes == 0
+        || sel == 0
+        || d.tebd_dim == 0
+        || widths.iter().any(|w| w.is_empty() || w.contains(&0))
+    {
+        return Err(Error(
+            "dpa1 needs a type map, a positive sel and tebd_dim and nonempty positive neuron lists"
+                .into(),
+        ));
+    }
+    let width = *d.neuron.last().unwrap();
+    if d.axis_neuron == 0 || d.axis_neuron > width {
+        return Err(Error(
+            "dpa1 needs 0 < axis_neuron <= the embedding width".into(),
+        ));
+    }
+    if normalization.len() != ntypes || atom_energy_bias.len() != ntypes {
+        return Err(Error(format!(
+            "expected {ntypes} normalizations and energy biases, got {} and {}",
+            normalization.len(),
+            atom_energy_bias.len()
+        )));
+    }
+    let sides = if d.type_one_side { 1 } else { 2 };
+    let inputs = 1 + sides * d.tebd_dim;
+    let embedding = network(
+        &mut stream(d.seed, 0, 0),
+        inputs,
+        &d.neuron,
+        d.resnet_dt,
+        None,
+    );
+    let mut types = layer(&mut stream(d.seed, 0, 1), ntypes, d.tebd_dim, true, false);
+    types.activation = Activation::Linear;
+    if !d.use_tebd_bias {
+        types.bias.fill(0.0);
+    }
+    let own_type = if d.concat_output_tebd { d.tebd_dim } else { 0 };
+    let fitting = network(
+        &mut fitting_stream(f, 0),
+        width * d.axis_neuron + own_type,
+        &f.neuron,
+        f.resnet_dt,
+        Some(1),
+    );
+    let model = Dpa1Model {
+        format: DPA1_FORMAT.into(),
+        version: 1,
+        precision: "float64".into(),
+        units: Units::EvAngstrom,
+        type_map: spec.type_map.clone(),
+        descriptor: Dpa1Descriptor {
+            kind: DPA1_KIND.into(),
+            attn_layer: 0,
+            tebd_input_mode: INPUT_MODE.into(),
+            rcut: d.rcut,
+            rcut_smth: d.rcut_smth,
+            sel: vec![sel],
+            axis_neuron: d.axis_neuron,
+            normalization,
+            type_one_side: d.type_one_side,
+            concat_output_tebd: d.concat_output_tebd,
+            use_tebd_bias: d.use_tebd_bias,
+            type_embedding: Network {
+                layers: vec![types],
+            },
+            embedding,
+        },
+        fitting,
+        atom_energy_bias,
+    };
+    model.folded()?;
     Ok(model)
 }
 

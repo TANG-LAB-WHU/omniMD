@@ -1,16 +1,18 @@
-"""DeePMD-kit's parameter gradients for `tests/dpa1_gradient.rs`.
+"""DeePMD-kit's parameter gradients for `tests/dpa1_gradient.rs` and `tests/gpu_dpa1.rs`.
 
 Run in the DeePMD-kit image from `mlmd`:
 
-    python native/tools/make_dpa1_gradient_fixture.py native/fixtures NEW.json
+    python native/tools/make_dpa1_gradient_fixture.py native/fixtures NEW.json [OLD]
 
-Reads two files of the folder: the frames, the labels and the weights of
-`dpa1-gradient-deepmd-reference.json`, and the slots of every model from
-`dpa1-deepmd-reference.json`. Builds the models of `make_dpa1_fixture.py`
-again and writes NEW.json, the first file with the loss and the gradients that
-PyTorch has for them (CPU, float64). It overwrites nothing. The labels are the
-values of the model plus fixed random numbers. The loss is written out here,
-without DeePMD-kit's loss class, so that a test can repeat it:
+Reads two files of the folder: the frames, the labels and the weights of OLD,
+which is `dpa1-gradient-deepmd-reference.json` if left out (the other one is
+`dpa1-cut-gradient-deepmd-reference.json`, whose atoms have more neighbors than
+slots), and the slots of every model from `dpa1-deepmd-reference.json`. Builds
+the models of `make_dpa1_fixture.py` again and writes NEW.json, the first file
+with the loss and the gradients that PyTorch has for them (CPU, float64). It
+overwrites nothing. The labels are the values of the model plus fixed random
+numbers. The loss is written out here, without DeePMD-kit's loss class, so that
+a test can repeat it:
 
     a (dE/N)^2 + b mean(dF^2) + c mean((dV/N)^2)
 
@@ -96,7 +98,8 @@ def main():
     folder, path = Path(sys.argv[1]), Path(sys.argv[2])
     if path.exists():
         sys.exit(f'{path} exists')
-    old = json.loads((folder / 'dpa1-gradient-deepmd-reference.json').read_text())
+    given = sys.argv[3] if len(sys.argv) > 3 else 'dpa1-gradient-deepmd-reference.json'
+    old = json.loads((folder / given).read_text())
     models = json.loads((folder / 'dpa1-deepmd-reference.json').read_text())
     sel = {case['model']: case['sel'] for case in models['cases']}
     cases = [gradient(case, sel[case['model']], old['weights']) for case in old['cases']]

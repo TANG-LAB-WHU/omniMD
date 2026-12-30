@@ -404,6 +404,61 @@ fn frames_with_more_neighbors_than_sel_are_named() {
     work.done();
 }
 
+/// A dpa1 file, whose shared nets the program folds. The one here has fewer
+/// slots than the frames of its reference have neighbors: DeePMD-kit's
+/// numbers are those of the nearest, and the program names the frames.
+#[test]
+fn a_dpa1_file_and_its_frames_with_more_neighbors_than_sel() {
+    if !omnimd_gpu::testing::device_or_skip() {
+        return;
+    }
+    let work = Workspace::new("dpa1");
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures");
+    let path = fixtures.join("dpa1-tight-model.native.json");
+    let path = path.to_str().unwrap();
+    let text = std::fs::read_to_string(fixtures.join("dpa1-deepmd-reference.json")).unwrap();
+    let reference: Value = serde_json::from_str(&text).unwrap();
+    let cases: Vec<&Value> = reference["cases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|case| case["model"] == "dpa1-tight-model.native.json")
+        .collect();
+    assert_eq!(cases.len(), 2);
+    // Between the two a frame with fewer atoms than the model has slots.
+    let mut few: Frame = serde_json::from_value(cases[1]["frame"].clone()).unwrap();
+    few.positions.truncate(8);
+    few.species.truncate(8);
+    let few_line = serde_json::to_string(&few).unwrap();
+    let input = format!("{}\n{few_line}\n{}\n", cases[0]["frame"], cases[1]["frame"]);
+    let model = NativePotential::load(path).unwrap().model().clone();
+    let of_few = on_cpu(&model, &[few]).remove(0);
+    let of_case = |case: &Value| Evaluation {
+        energy: case["energy"].as_f64().unwrap(),
+        forces: serde_json::from_value(case["forces"].clone()).unwrap(),
+        virial: serde_json::from_value(case["virial"].clone()).unwrap(),
+        units: of_few.units,
+    };
+    let expected = [of_case(cases[0]), of_few.clone(), of_case(cases[1])];
+    for batch in ["1", "3"] {
+        let (out, notes) = work.lines(&input, &[path, "--batch", batch]);
+        assert_eq!(out.len(), 3);
+        for (line, expected) in out.iter().zip(&expected) {
+            let (energy, others) = apart(&evaluation(line), expected);
+            assert!(
+                energy < 1e-12 && others < 1e-10,
+                "batches of {batch}: {energy} {others}"
+            );
+        }
+        let named: Vec<&String> = notes.iter().filter(|l| l.starts_with("warning")).collect();
+        let warning = |line: usize| {
+            format!("warning: frame {line} has more neighbors than sel; nearest kept")
+        };
+        assert_eq!(named, [&warning(1), &warning(3)], "batches of {batch}");
+    }
+    work.done();
+}
+
 /// A frame that is none ends the program with its line; the evaluations of
 /// the batches before it are written.
 #[test]

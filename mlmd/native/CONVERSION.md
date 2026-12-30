@@ -130,8 +130,9 @@ stored means must all be zero; the flag `set_davg_zero` is not taken as proof
 of it. Only the sum of `sel` counts: it is the number of slots for neighbors of
 any type. It is converted with `--geometry dpmodel` only. **DeePMD-kit evaluates an atom with more neighbors
 than that with the nearest ones and gives no message; the native CPU evaluator
-refuses the frame.** So a converted model can fail on a frame that DeePMD-kit
-evaluates.
+refuses the frame, and the GPU runtime evaluates it as DeePMD-kit does and
+reports it.** So a converted model can fail on the CPU on a frame that
+DeePMD-kit evaluates.
 `tools/make_dpa1_fixture.py` builds four such models in the DeePMD-kit image,
 converts them and records DeePMD's energy, forces and virial, against which
 `tests/dpa1.rs` compares. `tools/test_convert_dpa1.py` runs without
@@ -139,7 +140,11 @@ DeePMD-kit, in CI too: two of the files DeePMD-kit wrote against their native
 models, and the refusals. `tests/dpa1_gradient.rs` compares the parameter
 gradient of a loss with DeePMD-kit's. That fixture was made by another script
 with the same arithmetic; `tools/make_dpa1_gradient_fixture.py` gives the same
-numbers (run in the image on 2026-12-28).
+numbers (run in the image on 2026-12-28). `tests/gpu_dpa1.rs` compares the GPU
+trainer with these numbers and with those of two frames that have more
+neighbors than slots (`fixtures/dpa1-cut-gradient-deepmd-reference.json`, also
+made by the other script and given again by the tool, with that name as its
+third argument).
 
 This interchange converter does **not** consume `.pb`, `.pth`, checkpoint
 folders, or pickle. A separate [frozen-graph exporter](FROZEN.md) now supports
@@ -227,13 +232,16 @@ What a model does not get back after DeePMD-kit → native → DeePMD-kit:
 
 **A dpa1 model goes to a frozen `.pth` only.** `dp compress` refuses it, because
 DeePMD-kit compresses the mode `"strip"` alone. For the `.pb`, DeePMD-kit
-refuses a model with `concat_output_tebd` false; one with true has not been
-checked, and the warning about the residuals of the fitting net holds for it
-too. LAMMPS has not been run with an exported dpa1 model. The exporter says at
+refuses a model with `concat_output_tebd` false. Of those with true, one small
+model was checked and evaluates as its `.pth` does. Two others, whose fitting
+nets have residuals that the TensorFlow backend leaves out (see the faults
+below), are off by 0.33 and 0.27 eV per atom; the exporter warns of them.
+LAMMPS has not been run with an exported dpa1 model. The exporter says at
 the end of every such export that compression is out and the `.pb` unchecked.
-And DeePMD-kit evaluates frames with the exported model that omniMD refuses,
-those in which an atom has more neighbors than `sel`. What DeePMD-kit refuses
-was read in its sources, not tried.
+And DeePMD-kit evaluates, without a message, frames with the exported model that
+omniMD refuses on the CPU and reports on the GPU runtime: those in which an atom
+has more neighbors than `sel`. That DeePMD-kit refuses to compress was tried;
+that it refuses the `.pb` was read in its sources.
 
 ### Faults of DeePMD-kit 3.1.3 to know about
 
@@ -317,10 +325,12 @@ GRAPH-COMPRESS.pth`). `lammps` allows no difference from omniMD but rounding;
 for a compressed model `--exact` names the uncompressed one, and what the two
 differ by on the frame is allowed at step 0.
 
-**For dpa1 none of this has been run yet**: that DeePMD-kit reads an exported dpa1
-model and evaluates it like the source is still to be shown. `repository` has
-the checks for it: the round trip, the frozen model, the refusal to compress,
-other options of the absent attention layers, and the `.pb`.
+**For dpa1 only `repository` has been run**, on 2026-12-28 with DeePMD-kit 3.1.3
+on the CPU: five small untrained models of DeePMD-kit, converted, exported and
+frozen, have the energy, forces and virial of their sources with no difference
+at all, also with other options of the absent attention layers, and DeePMD-kit
+refuses to compress them. Not done yet: `model`, `errors` and `lammps`, and any
+check of a dpa1 model that omniMD trained.
 
 Results of 2026-12-21 (DeePMD-kit 3.1.3, PyTorch 2.10), all in float64, the
 largest differences over all frames and components:

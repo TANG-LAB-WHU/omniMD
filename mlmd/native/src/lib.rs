@@ -22,6 +22,7 @@ mod least_squares;
 pub mod minibatch;
 mod model;
 pub mod model_init;
+mod native_model;
 mod neighbor;
 mod network;
 pub mod readout;
@@ -33,6 +34,7 @@ pub use model::{
     Activation, Descriptor, DescriptorKind, Layer, Model, Network, Normalization, Residual,
     DPA1_FORMAT, DPA1_KIND, HYBRID_FORMAT, HYBRID_KIND, MAX_HYBRID_PARTS,
 };
+pub use native_model::NativeModel;
 use neighbor::Neighbor;
 /// The rule by which device tests skip, for the engine's.
 #[cfg(feature = "gpu")]
@@ -52,12 +54,10 @@ impl NativePotential {
     /// Reads the file of any native model. That of a dpa1 model has shared
     /// nets; the potential has them folded ([`dpa1::Dpa1Model::folded`]).
     pub fn from_json(json: &str) -> Result<Self> {
-        let failed = |e| Error(format!("native model JSON: {e}"));
-        if is_dpa1(json) {
-            let model: dpa1::Dpa1Model = serde_json::from_str(json).map_err(failed)?;
-            return Self::new(model.folded()?);
+        match NativeModel::parse(json)? {
+            NativeModel::PerType(model) => Self::new(model),
+            NativeModel::Dpa1(model) => Self::new(model.folded()?),
         }
-        Self::new(serde_json::from_str::<Model>(json).map_err(failed)?)
     }
 
     pub fn load(path: impl AsRef<Path>) -> Result<Self> {
@@ -134,16 +134,6 @@ impl NativePotential {
         }
         Ok(())
     }
-}
-
-/// Whether the file says it is a dpa1 model. False for a text that is no
-/// native model: reading it as one then says what is wrong with it.
-fn is_dpa1(json: &str) -> bool {
-    #[derive(serde::Deserialize)]
-    struct Format {
-        format: String,
-    }
-    serde_json::from_str::<Format>(json).is_ok_and(|model| model.format == DPA1_FORMAT)
 }
 
 /// A slot of the environment of an atom: the neighbor type it is for, its

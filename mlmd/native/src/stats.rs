@@ -2,6 +2,8 @@
 //!
 //! - [`neighbor_stat`]: `dp neighbor-stat` — the smallest neighbor distance
 //!   and the largest neighbor count per type within `rcut`.
+//! - [`neighbor_stat_any_type`]: the same with the count of all types
+//!   together, for dpa1.
 //! - [`env_mat_stat`]: descriptor input statistics (`davg`, `dstd`), like
 //!   DeePMD's `EnvMatStatSe` for se_e2_a: sums over every neighbor slot of
 //!   every atom of a center type, empty slots included as zeros.
@@ -68,7 +70,8 @@ pub struct NeighborStat {
     /// Smallest distance between two atoms within `rcut` (infinite when no
     /// frame has a pair that close).
     pub min_nbor_dist: f64,
-    /// Largest number of neighbors of each type around any atom.
+    /// Largest number of neighbors of each type around any atom; of
+    /// [`neighbor_stat_any_type`] one number, that of all types together.
     pub max_nbor_size: Vec<usize>,
 }
 
@@ -84,27 +87,54 @@ impl NeighborStat {
 }
 
 pub fn neighbor_stat(frames: &[&Frame], type_map: &[String], rcut: f64) -> Result<NeighborStat> {
+    let per_type = |groups: &[Vec<Neighbor>]| groups.iter().map(Vec::len).collect();
+    count_neighbors(frames, type_map, rcut, type_map.len(), per_type)
+}
+
+/// [`neighbor_stat`] for a descriptor whose `sel` is one number, the slots
+/// for neighbors of any type (dpa1): `max_nbor_size` has one entry, the most
+/// neighbors of all types together around any atom, as DeePMD-kit counts
+/// them for such a descriptor. The sum of the largest counts per type can be
+/// more, because they may be those of different atoms.
+pub fn neighbor_stat_any_type(
+    frames: &[&Frame],
+    type_map: &[String],
+    rcut: f64,
+) -> Result<NeighborStat> {
+    let together = |groups: &[Vec<Neighbor>]| vec![groups.iter().map(Vec::len).sum()];
+    count_neighbors(frames, type_map, rcut, 1, together)
+}
+
+/// The nearest pair, and the largest of each of the `entries` numbers that
+/// `counts` makes of the neighbors of an atom, which it gets per type.
+fn count_neighbors(
+    frames: &[&Frame],
+    type_map: &[String],
+    rcut: f64,
+    entries: usize,
+    counts: impl Fn(&[Vec<Neighbor>]) -> Vec<usize> + Sync,
+) -> Result<NeighborStat> {
     check_cutoff(rcut)?;
     let ntypes = type_map.len();
     let per_frame = map_frames(frames, |frame| {
         let types = type_ids(frame, type_map)?;
         let geometry = Geometry::new(frame, rcut)?;
         let mut nearest = f64::INFINITY;
-        let mut largest = vec![0usize; ntypes];
+        let mut largest = vec![0usize; entries];
         for center in 0..types.len() {
             let groups = geometry.all_neighbors(frame, &types, center, ntypes)?;
-            for (most, group) in largest.iter_mut().zip(&groups) {
-                *most = (*most).max(group.len());
-                if let Some(first) = group.first() {
-                    nearest = nearest.min(first.distance);
-                }
+            for (most, count) in largest.iter_mut().zip(counts(&groups)) {
+                *most = (*most).max(count);
+            }
+            for first in groups.iter().filter_map(|group| group.first()) {
+                nearest = nearest.min(first.distance);
             }
         }
         Ok((nearest, largest))
     })?;
     let mut stat = NeighborStat {
         min_nbor_dist: f64::INFINITY,
-        max_nbor_size: vec![0; ntypes],
+        max_nbor_size: vec![0; entries],
     };
     for (nearest, largest) in per_frame {
         stat.min_nbor_dist = stat.min_nbor_dist.min(nearest);
