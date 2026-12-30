@@ -27,7 +27,8 @@ current staircase schedule does not implement warmup, continuous decay, a rate
 floor, adaptive scheduling or scheduled loss weights.
 
 The separate [GPU runtime trainer](GPU_TRAINING.md) is not bound by this list:
-it trains models without these size bounds from fresh networks, computes the
+it trains models without the parameter, width and slot bounds of the `cuda`
+feature, from fresh networks, computes the
 normalization statistics and energy offsets from the data, keeps one-side
 embedding nets tied and also trains the se_e2_r and se_e3 descriptors, hybrids
 of se_e2_a, se_e2_r and se_e3, and dpa1 without attention layers. The tests of
