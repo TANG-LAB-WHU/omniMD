@@ -318,7 +318,8 @@ That model is not qualified for production either.
 size, hybrids of them, and dpa1 models without attention layers (tested, but no
 whole training run yet), on the GPU with DeepMD-kit's `ener` loss, learning-rate schedule and Adam settings,
 from a DeepMD `model` section or an existing native model, with one embedding
-net per pair of types or per neighbor type (`type_one_side`), with snapshots
+net per pair of types or per neighbor type (`type_one_side`; a dpa1 model has
+one for all types), with snapshots
 and restart. On the
 frames and with the settings of that pipeline's iteration-0 DeepMD training (171
 frames, 300,000 steps per model), four models train at once in 30 minutes with

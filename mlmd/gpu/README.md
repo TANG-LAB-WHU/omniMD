@@ -556,8 +556,9 @@ the tests skip: cargo counts them as passed, but each writes a line
 failure; with a device, anything else that goes wrong (no NVRTC, a kernel that
 does not compile) always is one. The exception is a cuBLAS older than 12.5,
 which has no grouped products: `grouped_network_matches_cpu_value_and_gradient`
-then skips on a device too, whatever the variable says, and some checks of
-`omnimd-native`'s `gpu_parity.rs` compare the same path twice (item 10 of the
+then skips on a device too, whatever the variable says, some checks of
+`omnimd-native`'s `gpu_parity.rs` compare the same path twice, and those of
+`gpu_dpa1.rs` leave out the grouped products without a message (item 10 of the
 [open items](../../ROADMAP.md#open-items)).
 
 That the kernels compile needs no device, only the NVRTC library: on the
