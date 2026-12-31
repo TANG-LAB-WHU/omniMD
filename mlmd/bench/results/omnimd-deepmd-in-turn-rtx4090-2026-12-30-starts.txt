@@ -1,0 +1,24 @@
+2026-12-30T05:18:14 trial trial-1.json, manifest sha256 ad42ba7b1e8534c8f63786c40be45937eb312f34d76ec038578516692ebf9990
+trial trial-1.json got as far as samples
+trial trial-1.json ended: complete; cost of the watcher: new -0.38% (error 0.29%, 10 pairs), deepmd +0.44% (error 0.93%, 10 pairs)
+2026-12-30T05:32:16 dry dry-1.json, manifest sha256 ad42ba7b1e8534c8f63786c40be45937eb312f34d76ec038578516692ebf9990
+dry dry-1.json got as far as samples
+dry dry-1.json ended: complete
+2026-12-30T05:51:51 dry dry-1b.json, manifest sha256 ad42ba7b1e8534c8f63786c40be45937eb312f34d76ec038578516692ebf9990
+dry dry-1b.json got as far as samples
+dry dry-1b.json ended: complete
+2026-12-30T11:14:39 trial trial-1c.json, manifest sha256 0ccf32ea7dc5c4d443175c0eeb2dbc20ad09ed4267a790ce50e96fe549ede06a
+trial trial-1c.json got as far as samples
+trial trial-1c.json ended: complete; cost of the watcher: new -0.11% (error 0.22%, 10 pairs), deepmd -0.40% (error 0.54%, 10 pairs)
+2026-12-30T11:27:33 dry dry-1c.json, manifest sha256 0ccf32ea7dc5c4d443175c0eeb2dbc20ad09ed4267a790ce50e96fe549ede06a
+dry dry-1c.json got as far as samples
+dry dry-1c.json ended: complete
+2026-12-30T12:52:59 dry dry-1d.json, manifest sha256 ee7764187d9675e5ab7020df9c01becc3043e28b7279aeaac8beff76795fe1ff
+dry dry-1d.json got as far as samples
+dry dry-1d.json ended: complete
+2026-12-30T14:31:32 dry unit8-dry-2.json, manifest sha256 910f79a73b32c68c94ad16cf84e18427dd4adc8fc3b398e0b18438b772df25d0
+dry unit8-dry-2.json got as far as samples
+dry unit8-dry-2.json ended: complete
+2026-12-30T23:30:29 run unit8-run-1.json, manifest sha256 910f79a73b32c68c94ad16cf84e18427dd4adc8fc3b398e0b18438b772df25d0
+run unit8-run-1.json got as far as samples
+run unit8-run-1.json ended: complete
