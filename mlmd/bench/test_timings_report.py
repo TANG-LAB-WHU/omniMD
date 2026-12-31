@@ -142,8 +142,8 @@ class ReportTests(unittest.TestCase):
         said = ' '.join(' '.join(self.report()).split())
         openmp, intra, inter = (variable.split('=')[1] for variable in turn.lammps_case.HAP_THREADS)
         for point in ('reaches out to 8 angstrom (LAMMPS\' default skin of 2 angstrom; no other was tried there)',
-                      'sums energy and virial in float64; omniMD keeps geometry and the sums that give forces and virial in float64, '
-                      'and runs the networks, the stored environment rows and the descriptor with its sums over the neighbors in float32',
+                      'sums energy and virial in float64; omniMD keeps geometry and the sums that give energy, forces and virial in '
+                      'float64, and runs the networks, the stored environment rows and the descriptor with its sums over the neighbors in float32',
                       f'defaults in A and B; in C {openmp} of OpenMP, {intra} within and {inter} between operations',
                       'backend is PyTorch in A and B and TensorFlow in C',
                       'in every step with a skin of 0, as in the HAP runs, and when an atom has moved 1 angstrom with its '

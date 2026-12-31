@@ -111,8 +111,9 @@ Measured on one RTX 4090 with the water se_e2_a benchmark model (sel [46, 92],
 embedding [25, 50, 100], fitting [240, 240, 240]). The weights are untrained, so
 these numbers show throughput and same-model agreement, not physical accuracy.
 Milliseconds per energy/force/virial evaluation, the least of five samples of
-each engine (three for the other descriptors below), the two taking turns in
-one session in the night of 2026-12-30
+each engine (three for the other descriptors below), omniMD at baa9db4
+(after #81) and DeepMD-kit taking turns in one session in the night of
+2026-12-30
 ([summary](mlmd/bench/results/SUMMARY.md#omnimd-and-deepmd-kit-timed-in-turn-2026-12-30),
 [record](mlmd/bench/results/omnimd-deepmd-in-turn-rtx4090-2026-12-30.json),
 [report](mlmd/bench/results/omnimd-deepmd-in-turn-rtx4090-2026-12-30-report.md)
@@ -142,11 +143,14 @@ DeepMD-kit's time over omniMD's:
 - Docker's VM is held to no cores, omniMD to the performance cores.
 - The median clock of the card at 192 atoms was 2,760 MHz for omniMD in
   float64 and in float32, 2,775 MHz for DeepMD-kit in float64 and 2,520 MHz in
-  float32, where it does not load the card enough to keep the clock up.
+  float32, where it does not load the card enough to keep the clock up. With
+  tables in float32 DeepMD-kit's was 2,520 MHz at 1,536 atoms too.
 - At 192 atoms most of a DeepMD-kit step does not depend on the number of
-  atoms, so the ratios there say little about the arithmetic. Over the sizes of
-  the table they are 4.5 to 36 with the exact networks and 3.7 to 42 with
-  tables; at 12,288 atoms 4.5 and 8.4 with the networks in float64 and float32,
+  atoms, so the ratios there say little about the arithmetic; from 192 to 1,536
+  atoms its float32 step grows by only 29% with the networks and 9% with
+  tables, so the float32 ratios at 1,536 atoms still carry some of this. Over
+  the sizes of the table they are 4.5 to 36 with the exact networks and 3.7 to
+  42 with tables; at 12,288 atoms 4.5 and 8.4 with the networks in float64 and float32,
   and 3.7 and 10.7 with tables.
 - At 98,304 atoms DeepMD-kit was not run again. On 2026-11-22 every run (se_e2_a
   in float64 and float32 and the hybrid below in float32, each with and without
@@ -154,13 +158,14 @@ DeepMD-kit's time over omniMD's:
   allocate 115.96 GiB" from PyTorch: the PyTorch backend on one MPI rank, as run
   there.
 - The build of omniMD that the comparison of 2026-11-22 had timed ran beside
-  the new one. By the limits of the rule the new build is faster in 23 of the
-  40 cases of this table and of the descriptors below, no change is shown in 17,
+  the one of the table. By the limits of the rule the new build is faster in 23
+  of the 40 cases of this table and of the descriptors below, no change is shown in 17,
   and it is slower in none: with se_e2_a and tables in float32 24.7% less time
   at 12,288 atoms and 26.6% less at 98,304. The older build and DeepMD-kit took
   less time than on 2026-11-22 too. That is what the day and the changed
-  protocol do together, with the same version of NVIDIA's driver on both days; which
-  of them it was is not known, so times of the two days are not to be held against each other.
+  protocol do together, with the same version of NVIDIA's driver on both days;
+  which of them it was is not known, so times of the two days are not to be held
+  against each other.
 - Agreement with DeepMD-kit CPU float64 at 192 and 1,536 atoms: the float64
   energy is identical with and without tables, and forces differ by at most
   2e-17 eV/angstrom with the networks and 2e-14 with tables; float32 forces are
@@ -169,8 +174,8 @@ DeepMD-kit's time over omniMD's:
   computes geometry, networks and forces in float32 and sums energy and virial
   in float64; omniMD runs the networks of the float64 model, the stored
   environment rows, the descriptor with its sums over the neighbors and their
-  adjoints in float32; geometry and the sums that give forces and virial stay
-  float64 (the report of the session says "sums" without this distinction).
+  adjoints in float32; geometry and the sums that give energy, forces and virial
+  stay float64 (the report of the session says "sums" without this distinction).
   DeepMD-kit's tables have uniform steps, omniMD's are pieces of uneven length
   within a tolerance of each network, few of them for these untrained networks.
   DeepMD-kit was run in one way only (this backend, the default skin, the
@@ -296,10 +301,10 @@ DeepMD-kit's time over omniMD's:
   0.412 ms at 192 atoms and 2.45 ms at 1,536 in float32 (DeepMD-kit: 11.2 and
   32.9 ms, 27.1 and 13.4 times as long), 0.231 and 0.797 ms with tables, and
   16.8 ms at 12,288 atoms (4.08 with tables), where DeepMD-kit's held runs of
-  2026-11-16 gave no result within 300 s. What is said of the ratios
-  at 192 atoms and of the two sides under the table holds for both hybrids too;
-  the lower clock of DeepMD-kit in float32 there is that of the first, not of the
-  one with se_e3 (2,775 MHz).
+  2026-11-16 gave no result within 300 s. What is said of the
+  two sides under the table holds for se_e3 and both hybrids too, what is said
+  of the ratios at 192 atoms for the hybrids only; the lower clock of DeepMD-kit
+  in float32 there is that of the first hybrid, not of the one with se_e3 (2,775 MHz).
 - Scope: one GPU, se_e2_a or se_e2_r with one embedding net per type pair or
   per neighbor type, se_e3, a hybrid of these descriptors, or dpa1 (DPA-1
   without attention layers; checked against DeePMD-kit on small untrained

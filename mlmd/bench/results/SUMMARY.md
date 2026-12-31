@@ -2,7 +2,8 @@
 
 Unit 8 of the [plan](../../PLAN.md#next-units): the comparison with DeePMD-kit again, since that of
 [2026-11-22](#omnimd-and-deepmd-kit-timed-in-one-session-2026-11-22) predates #43 to #52, and for the first time the dynamics of a trained
-model in the same session. The rule was closed by its hash before the session. It set no bar: the new numbers replace those of the
+model in the same session. The rule was closed by its hash before the session. The assistant wrote it and "the lead" accepted it;
+both are sessions of the coding assistant. The maintainer has not reviewed it. It set no bar: the new numbers replace those of the
 top-level README whichever way they go.
 
 | | |
@@ -67,7 +68,10 @@ thrown away for the reasons of the rule and no other, never for its time. "Faste
 | hybrid_e3 | 12,288 | float32 | tables | - | 4.08 (4.09) | - | 4.79 (4.81) | -14.9%, faster |
 
 - **Ratios.** A: 4.5 to 36 with the nets, 3.7 to 42 with tables. B: 7.4 to 38. At 192 atoms most of a DeePMD-kit step with se_e2_a and with the two hybrids does not depend on the
-  number of atoms, so the largest of these say little about the arithmetic (with se_e3 alone nearly all of the step grows with them). There is no one number for "omniMD".
+  number of atoms, so the largest of these say little about the arithmetic (with se_e3 alone nearly all of the step grows with them).
+  From 192 to 1,536 atoms DeePMD-kit's float32 step grows by 29% with the nets and 9% with tables for se_e2_a, 26 and 15% for the hybrid without se_e3, so the ratios there still carry some of this.
+  The card also ran slower under DeePMD-kit in float32 with these two models: 2,520 MHz at 192 atoms and for se_e2_a with tables at 1,536, about 2,670 for that hybrid with tables at 1,536, against 2,760 under omniMD.
+  There is no one number for "omniMD".
 - **The new build against the older one:** faster in 23 of the 40 cases, no change shown in 17, slower in none.
 - **Against 2026-11-22** the older build took 5.3 to 11.9% less time in all 40 cases, and DeePMD-kit 2.4 to 12.0% less in its 23 (for one of them that is no change by the
   limits). That is what the day, the driver and the changed protocol do together (NVIDIA's driver has the same version, 617.42, on both days; the program that takes the times is a new one): a container for each case, about 5 s of steps for DeePMD-kit, a sample thrown away at the head of each slot, the watcher.
@@ -95,20 +99,23 @@ thrown away for the reasons of the rule and no other, never for its time. "Faste
 - The ratio is that of the row of DeePMD-kit that is faster by the least, as the rule fixed before any number of the unit: skin 2 at all three sizes.
 - DeePMD-kit runs the frozen TensorFlow graph with float64 nets. It can compress such a graph, which was neither timed nor checked, so C compares nets with nets and is
   not DeePMD-kit's fastest possible setting; omniMD's rows with tables or in float32 have no counterpart and no ratio.
-- No sampled frame left the tables. Of the skins only 0, as in the HAP runs, and 2 angstrom, LAMMPS' default, were timed.
+- In the one run of each size that was looked at (float64 with tables, 221 frames, every 50th step) no frame left the tables. The other runs, all those in float32 among them, were not looked at,
+  and the engine does not say when a step leaves them. Of the skins only 0, as in the HAP runs, and 2 angstrom, LAMMPS' default, were timed.
 
-**The checks.** Before the times, the new and the older build and DeePMD-kit's own runs on the card met the limits of the rule against DeePMD-kit's CPU float64
-result: the new build's float64 forces are within 2.5e-16 eV/angstrom with the nets and 3.0e-13 with tables on water, and within 5.5e-13 and 7.8e-11 over 83 frames of HAP; in float32 within
-4.0e-8 and 6.5e-6. The controls lay between -0.9% and +1.2%. A median was at most 4.8% above its least.
+**The checks.** Before the times, both builds met the limits of the rule in energy and forces against DeePMD-kit's CPU float64 result on water at 192 and 1,536 atoms (se_e3 at 192 only), and the new build
+over 83 frames of HAP too. DeePMD-kit's own runs on the card met them in the total energy that LAMMPS prints, at the same sizes of water and for the three frames of C; their forces were not compared.
+For 12,288 and 98,304 atoms, and for se_e3 at 1,536, there is no such reference. The new build's float64 forces are within 2.5e-16 eV/angstrom with the nets and 3.0e-13 with tables on water, and within 5.5e-13 and 7.8e-11 on HAP; in float32 within
+4.0e-8 on water and 6.5e-6 on HAP. The controls lay between -0.9% and +1.2%. A median was at most 4.8% above its least.
 
 **What was thrown away.** 699 of 755 samples count. 54 were thrown away as planned, at the head of a slot or of a repeat. Two more were lost
 because other programs took more than 1.5 processors for 10 s (C, round 1, skin 2, 88 atoms; C, round 3, new build, 224 atoms, float32 with tables) and repeated once, with
 success; one of the 54 fell into the second of these loads. The one pause and three disturbed runs belong to the pilot, before the first sample. Docker gave no answer in 14 looks, and each time a later answer showed nothing.
 
-**Times seen before the session.** The rule wanted none seen before it was closed, and that did not hold. On 2026-12-30 logs of the preparation had the clock at lines behind which stands a fixed
+**Times seen before the session.** The rule wanted none seen before it was closed, and that did not hold. On 2026-12-30 logs and notes of the preparation had the clock, or the number or the load of looks, beside a fixed
 amount of work, so coarse bounds of times followed from them. The lead session took one (omniMD at 88 atoms, float64 nets), and the assistant one of a
 whole look, start of the program included (se_e2_a, 98,304 atoms, float64 nets, both builds together), and was given that and one for DeePMD-kit at 12,288 atoms by a model it had asked to review.
-Cases, rounds and ratios were fixed before; the changes to the watcher of that day came after such logs and hold for all programs alike. The head of the rule and the amendments tell it in full. After the session, and before the report was made,
+Cases, rounds and ratios were fixed before; the changes to the watcher of that day came after such logs, and the condition that decided the third amendment was set by the lead after it had taken its bound; it rests on the load of Windows' own
+process `System` alone. All of them hold for all programs alike. The head of the rule and the amendments tell it in full. After the session, and before the report was made,
 the lead session opened the record through a program that prints counts and no times.
 
 **Not alike,** beside what stands above: the list is in the [report](omnimd-deepmd-in-turn-rtx4090-2026-12-30-report.md), last section. The points that weigh most:
@@ -117,16 +124,17 @@ the lead session opened the record through a program that prints counts and no t
   too are not shown to be its fastest setting. The newer 3.2.0 was not timed.
 - omniMD's tables are short for the untrained nets of A and B: 178 pieces in float32 for A against 5,659 for the model of C. No ratio with tables exists for a trained model.
 - In C the thermostats differ (Nose-Hoover, CSVR), and omniMD writes a frame every 50 steps where LAMMPS writes one line.
-- **The two float32.** DeePMD-kit computes geometry, networks and forces in float32 and sums energy and virial in float64. omniMD keeps geometry and the sums that give forces and virial in float64; its networks, the
-  stored environment rows and the descriptor, whose sums over the neighbors are part of it, are float32. The rule and the report say that omniMD keeps "sums" in float64, which is too wide.
+- **The two float32.** DeePMD-kit computes geometry, networks and forces in float32 and sums energy and virial in float64. omniMD keeps geometry and the sums that give energy, forces and virial in float64; its networks, the
+  stored environment rows and the descriptor, whose sums over the neighbors are part of it, are float32. The rule, the report and the section of 2026-11-22 below say that omniMD keeps "sums" in float64, which is too wide.
 
 **To print the report again:** `python mlmd/bench/timings_report.py mlmd/bench/results/omnimd-deepmd-in-turn-rtx4090-2026-12-30.json` at 80d2da3, the commit of #94 that brings the record; its programs are those of 9ce8412,
-which printed the report. The checkout needs CRLF line ends (`core.autocrlf=true`), since the hashes in the manifest are of such files; with LF the program refuses the record. So does every later one: the sentence on
+which printed the report. The programs need CRLF line ends, as in a fresh clone made with `git clone -c core.autocrlf=true`, since the hashes in the manifest are of such files; setting it in a clone that has LF does not rewrite the files already there.
+With LF the program refuses the record. So does every later one: the sentence on
 the two float32 has been corrected in it since. In the repository the files have LF line ends, and the rule is a copy in which
-two passages that have to do with the user's use of the computer have been replaced and marked. The originals have these sha256 (those of record, manifest and report, with
-CRLF, are of the files before that change): record 2fc306b5a01158c88dddd55ac175c9fd805366c6990d2b566a382152bc3ff3c3, manifest 910f79a73b32c68c94ad16cf84e18427dd4adc8fc3b398e0b18438b772df25d0, report
+two passages that have to do with the user's use of the computer have been replaced and marked. The originals have these sha256 (record, manifest and report with
+CRLF, amendments and starts with LF; that of the rule is of the closed original): record 2fc306b5a01158c88dddd55ac175c9fd805366c6990d2b566a382152bc3ff3c3, manifest 910f79a73b32c68c94ad16cf84e18427dd4adc8fc3b398e0b18438b772df25d0, report
 687afae920bb1f1d95838d50892a24731552048451713a46e70e5f1f4ffb9677, rule 92d8000ee064445a166d3c473435327e2ce554d67c9357bc886f3dd510f3ce27, amendments 358cc9378232e5d5c628e5644522a79d7eee7e44b7f1463dbff7ef250a238362, starts 8b81807ea0a0d0677305644a59d07b42deab9aeb41ee8d8a5ef7958be1c3366e.
-The folders that rule and amendments name (`lead-review-...`, `failed-readings/`, `session/`) are not in the repository.
+Of what rule and amendments name, only the files linked above and the programs, documents and results under `mlmd/` are in the repository; the notes, logs and scripts of the preparation, the case files and the HAP model are not.
 
 # 1 ns of HAP in LAMMPS and in the native engine: the same ensemble by the rule, the O-H stretch open, 2026-12-29
 
