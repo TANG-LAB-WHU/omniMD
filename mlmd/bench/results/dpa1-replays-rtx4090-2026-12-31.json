@@ -1,0 +1,3109 @@
+{
+ "date": "2026-12-31",
+ "what": "replays in omniMD of six dpa1 trainings (without attention layers) by DeePMD-kit, three cases with two seeds each: from DeePMD-kit's start model, in its order of the frames",
+ "device": "one RTX 4090; no time measured here is a result, so none is given",
+ "who": "The assistant wrote the rule, the scripts and this record. \"The lead\" accepted the rule before anything ran on the card and released both parts. Both are sessions of the coding assistant. The maintainer has not reviewed it. That the prefactors of the loss stay in float64 is the maintainer's decision of 2026-12-22.",
+ "rule": {
+  "file": "dpa1-replays-rtx4090-2026-12-31-rule.md",
+  "sha256": "83748bf78ae73836b8bd78e47b415c0a7d3e3312ec83924b7ee0212bd608980a"
+ },
+ "builds": {
+  "omnimd": {
+   "commit": "8b652a8ffcca50cac25e4fa455d2a61a1b803a0d",
+   "rule": "83748bf78ae73836b8bd78e47b415c0a7d3e3312ec83924b7ee0212bd608980a",
+   "at": "2026-12-31 01:25:13",
+   "sha256": {
+    "omnimd-native-gpu-train": "e8ac35cf2dabc0ebf72c04e30d4cacbc3565dfc19cb97d7437298021dc08e1b9",
+    "omnimd-native-gpu-test": "5a4eab42c58334d4ea1fca3084840035b2868e395c92e435919c90a4ab64e347"
+   }
+  },
+  "deepmd_kit": "3.1.3 (3.1.3_cuda129)",
+  "deepmd_kit_image": "sha256:452bf3f7bb47b6f21f64f6b735b2a1500037b379d0620b3ef040b20bbf7ea319",
+  "scripts_sha256": {
+   "mlmd/bench/deepmd_train.py": "291f0a4cd6664fc09163786d82abf0240d0e296e99f572f0b91dae721b5a3ce2",
+   "mlmd/bench/deepmd_replay.py": "d2911dba665648804bebdbebe8474619b1c6967df3dba65c5e2b44858dda6c00",
+   "mlmd/bench/step_one_gradient.py": "a35f27fb3ed2befcdee5498460a8aa9f743d13b67a564ac73d0135746eeba8af",
+   "mlmd/bench/dataset_to_deepmd.py": "630e1a9e00a0366aeaba622adeb5499b1df973184fb9d2dbe8e758c8a2b1e984",
+   "mlmd/native/tools/export_deepmd.py": "8bfa3296fca2829ee31c761f8c284abf747d934822fd3b82fd6e73f393e58796",
+   "mlmd/native/tools/check_export_deepmd.py": "78eb9c74ada9fce6480d4d444ac86e9656e941f84bdb79f8fdbdb102a95be059",
+   "mlmd/native/tools/convert_deepmd.py": "8f2bc4e54eab20021e18ba798f469a199deab9f0a40be61e400dee71a738da1d"
+  },
+  "scripts_note": "The scripts are those of commit 8b652a8. The hashes are of the files as they ran, with CRLF line ends, as in a clone made with core.autocrlf=true; in git they have LF."
+ },
+ "steps": {
+  "W": 40000,
+  "H": 20000,
+  "C": 5000,
+  "build": "90d60d6c8d8ee2c06250c61936b567dcdaa62abcb79739be02a76025f1e022d8"
+ },
+ "steps_note": "This is lengths.json as it is; `build` in it is the sha256 of bin/BUILD.json.",
+ "said_of_them": "The training of dpa1 without attention layers follows DeePMD-kit's, from its start model and in its order of the frames, in the three cases of the rule. Section 7 of the rule says what this does not show.",
+ "result": {
+  "W": {
+   "verdict": "met",
+   "by_section_6": "met",
+   "errors": [
+    {
+     "seed": 1,
+     "error": "energy_rmse_per_atom",
+     "deepmd": 0.001681006884138292,
+     "omnimd": {
+      "same": 0.0016810072206282628,
+      "up14": 0.0016810072207761768,
+      "up12": 0.0016810072263602502
+     },
+     "changed_starts_not_finite": [],
+     "omnimd_over_deepmd": 1.0000002001716792,
+     "spread": 3.409852844526995e-09,
+     "deepmd_beyond_all_three": true,
+     "said": "within the bar"
+    },
+    {
+     "seed": 1,
+     "error": "force_rmse",
+     "deepmd": 0.12764098197522883,
+     "omnimd": {
+      "same": 0.12764097015315737,
+      "up14": 0.12764097014715448,
+      "up12": 0.1276409699287825
+     },
+     "changed_starts_not_finite": [],
+     "omnimd_over_deepmd": 0.9999999073802843,
+     "spread": 1.7578594135869707e-09,
+     "deepmd_beyond_all_three": true,
+     "said": "within the bar"
+    },
+    {
+     "seed": 2,
+     "error": "energy_rmse_per_atom",
+     "deepmd": 0.0015043091037651088,
+     "omnimd": {
+      "same": 0.0015036667309638696,
+      "up14": 0.001503666686626238,
+      "up12": 0.0015036625051903744
+     },
+     "changed_starts_not_finite": [],
+     "omnimd_over_deepmd": 0.9995729781867094,
+     "spread": 2.8103204545715244e-06,
+     "deepmd_beyond_all_three": true,
+     "said": "within the bar"
+    },
+    {
+     "seed": 2,
+     "error": "force_rmse",
+     "deepmd": 0.14366781065871595,
+     "omnimd": {
+      "same": 0.1436439788512317,
+      "up14": 0.14364397947740315,
+      "up12": 0.14364404150830878
+     },
+     "changed_starts_not_finite": [],
+     "omnimd_over_deepmd": 0.999834118670181,
+     "spread": 4.361970309396668e-07,
+     "deepmd_beyond_all_three": true,
+     "said": "within the bar"
+    }
+   ],
+   "control": {
+    "seen": true,
+    "energy_rmse_per_atom": 0.8735224155142232,
+    "force_rmse": 1.087585650629719
+   }
+  },
+  "H": {
+   "verdict": "met",
+   "by_section_6": "met",
+   "errors": [
+    {
+     "seed": 1,
+     "error": "energy_rmse_per_atom",
+     "deepmd": 0.013873129444375232,
+     "omnimd": {
+      "same": 0.013873134721990118,
+      "up14": 0.013873134722005343,
+      "up12": 0.0138731347233535
+     },
+     "changed_starts_not_finite": [],
+     "omnimd_over_deepmd": 1.0000003804199267,
+     "spread": 9.827494373837453e-11,
+     "deepmd_beyond_all_three": true,
+     "said": "within the bar"
+    },
+    {
+     "seed": 1,
+     "error": "force_rmse",
+     "deepmd": 0.3153388857873145,
+     "omnimd": {
+      "same": 0.31533895526800254,
+      "up14": 0.3153389552684832,
+      "up12": 0.31533895530974854
+     },
+     "changed_starts_not_finite": [],
+     "omnimd_over_deepmd": 1.0000002203365685,
+     "spread": 1.3238454776853814e-10,
+     "deepmd_beyond_all_three": true,
+     "said": "within the bar"
+    },
+    {
+     "seed": 2,
+     "error": "energy_rmse_per_atom",
+     "deepmd": 0.01131050638895695,
+     "omnimd": {
+      "same": 0.011310195402786199,
+      "up14": 0.011310195402964648,
+      "up12": 0.011310195409926454
+     },
+     "changed_starts_not_finite": [],
+     "omnimd_over_deepmd": 0.9999725046642426,
+     "spread": 6.31311447563121e-10,
+     "deepmd_beyond_all_three": true,
+     "said": "within the bar"
+    },
+    {
+     "seed": 2,
+     "error": "force_rmse",
+     "deepmd": 0.3244647410248978,
+     "omnimd": {
+      "same": 0.3244629931003581,
+      "up14": 0.3244629931012833,
+      "up12": 0.3244629931498528
+     },
+     "changed_starts_not_finite": [],
+     "omnimd_over_deepmd": 0.9999946128983562,
+     "spread": 1.5254331131586696e-10,
+     "deepmd_beyond_all_three": true,
+     "said": "within the bar"
+    }
+   ],
+   "control": {
+    "seen": true,
+    "energy_rmse_per_atom": 0.7726157758129109,
+    "force_rmse": 0.858528341471182
+   }
+  },
+  "C": {
+   "verdict": "met",
+   "by_section_6": "met",
+   "errors": [
+    {
+     "seed": 1,
+     "error": "energy_rmse_per_atom",
+     "deepmd": 0.0764722591655713,
+     "omnimd": {
+      "same": 0.07647226271524499,
+      "up14": 0.07647226271510708,
+      "up12": 0.07647226269692677
+     },
+     "changed_starts_not_finite": [],
+     "omnimd_over_deepmd": 1.0000000464177956,
+     "spread": 2.395408316147041e-10,
+     "deepmd_beyond_all_three": true,
+     "said": "within the bar"
+    },
+    {
+     "seed": 1,
+     "error": "force_rmse",
+     "deepmd": 0.8484477226306109,
+     "omnimd": {
+      "same": 0.8484477247323668,
+      "up14": 0.8484477247321971,
+      "up12": 0.8484477247137295
+     },
+     "changed_starts_not_finite": [],
+     "omnimd_over_deepmd": 1.000000002477178,
+     "spread": 2.1966428676023497e-11,
+     "deepmd_beyond_all_three": true,
+     "said": "within the bar"
+    },
+    {
+     "seed": 1,
+     "error": "virial_rmse_per_atom",
+     "deepmd": 0.1928429144904945,
+     "omnimd": {
+      "same": 0.192842914629648,
+      "up14": 0.19284291462955513,
+      "up12": 0.19284291461499548
+     },
+     "changed_starts_not_finite": [],
+     "omnimd_over_deepmd": 1.00000000072159,
+     "spread": 7.598166540390139e-11,
+     "deepmd_beyond_all_three": true,
+     "said": "within the bar"
+    },
+    {
+     "seed": 2,
+     "error": "energy_rmse_per_atom",
+     "deepmd": 0.05152401247486412,
+     "omnimd": {
+      "same": 0.05152429310776805,
+      "up14": 0.051524293101520326,
+      "up12": 0.0515242925035989
+     },
+     "changed_starts_not_finite": [],
+     "omnimd_over_deepmd": 1.0000054466430397,
+     "spread": 1.1725908688475783e-08,
+     "deepmd_beyond_all_three": true,
+     "said": "within the bar"
+    },
+    {
+     "seed": 2,
+     "error": "force_rmse",
+     "deepmd": 0.8369509694512515,
+     "omnimd": {
+      "same": 0.8369505265644847,
+      "up14": 0.8369505265727494,
+      "up12": 0.8369505273843927
+     },
+     "changed_starts_not_finite": [],
+     "omnimd_over_deepmd": 0.9999994708330798,
+     "spread": 9.79637482245721e-10,
+     "deepmd_beyond_all_three": true,
+     "said": "within the bar"
+    },
+    {
+     "seed": 2,
+     "error": "virial_rmse_per_atom",
+     "deepmd": 0.24025862961807715,
+     "omnimd": {
+      "same": 0.24026164234533123,
+      "up14": 0.2402616422836983,
+      "up12": 0.24026163620513138
+     },
+     "changed_starts_not_finite": [],
+     "omnimd_over_deepmd": 1.000012539517348,
+     "spread": 2.5556305738305696e-08,
+     "deepmd_beyond_all_three": true,
+     "said": "within the bar"
+    }
+   ],
+   "control": {
+    "seen": true,
+    "energy_rmse_per_atom": 1.6461199879082962,
+    "force_rmse": 0.9335586221440768,
+    "virial_rmse_per_atom": 0.8731191903737497
+   }
+  }
+ },
+ "result_note": "`control`: the errors of the run with the wrong order over those of the model of DeePMD-kit, seed 1.",
+ "runs_broken_off_or_repeated": [],
+ "entries_of_the_display_driver_in_the_time_of_the_runs": 0,
+ "runs_note": "Energies in eV per atom, forces in eV/angstrom, virials in eV per atom, root mean squares over the test frames by omnimd-native-gpu-test. `test` of a run of DeePMD-kit is that of its converted model. W and H have no virial in the loss; where H reports a virial error it was not judged. C is tested on the test frames of H, 65 of which have a virial. `parameters`: the mean and the largest absolute difference of the final model from that of DeePMD-kit, and, as `mean_change_by_deepmd`, how far the training of DeePMD-kit moved the numbers from the start model on average.",
+ "runs": {
+  "W-s1": {
+   "program": "DeePMD-kit",
+   "script": "mlmd/bench/deepmd_train.py",
+   "options": ["--stat-all-frames"],
+   "environment": {
+    "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True",
+    "SAMPLER_RECORD": "1",
+    "PYTHONDONTWRITEBYTECODE": "1"
+   },
+   "steps": 40000,
+   "request": {
+    "model": {
+     "type_map": ["O", "H"],
+     "descriptor": {
+      "type": "dpa1",
+      "attn_layer": 0,
+      "rcut": 6.0,
+      "rcut_smth": 0.5,
+      "neuron": [25, 50, 100],
+      "axis_neuron": 16,
+      "resnet_dt": false,
+      "tebd_dim": 8,
+      "concat_output_tebd": true,
+      "sel": 120,
+      "type_one_side": true,
+      "use_tebd_bias": false,
+      "seed": 1
+     },
+     "fitting_net": {
+      "neuron": [240, 240, 240],
+      "resnet_dt": true,
+      "seed": 1
+     }
+    },
+    "precision": "float64",
+    "learning_rate": {
+     "start_lr": 0.001,
+     "stop_lr": 3.51e-08,
+     "decay_steps": 800
+    },
+    "loss": {
+     "start_pref_e": 0.02,
+     "limit_pref_e": 1.0,
+     "start_pref_f": 1000.0,
+     "limit_pref_f": 1.0,
+     "start_pref_v": 0.0,
+     "limit_pref_v": 0.0
+    },
+    "training": {
+     "numb_steps": 40000,
+     "batch_size": 1,
+     "seed": 10,
+     "disp_freq": 400,
+     "save_freq": 40000
+    }
+   },
+   "test": {
+    "force_rmse": 0.12764098197522883,
+    "energy_rmse_per_atom": 0.001681006884138292,
+    "virial_rmse_per_atom": null,
+    "frames": 80,
+    "virial_frames": 0
+   },
+   "finite": true
+  },
+  "W-s1-same": {
+   "program": "omniMD",
+   "script": "mlmd/bench/deepmd_replay.py",
+   "options": ["--part", "5000", "--share-card", "--test", "inputs/W/test.jsonl"],
+   "steps": 40000,
+   "parts": 8,
+   "steps_per_part": 5000,
+   "start_changed_by": null,
+   "wrong_order_seed": null,
+   "test": {
+    "force_rmse": 0.12764097015315737,
+    "energy_rmse_per_atom": 0.0016810072206282628,
+    "virial_rmse_per_atom": null,
+    "frames": 80,
+    "virial_frames": 0
+   },
+   "test_over_deepmd": {
+    "force_rmse": 0.9999999073802843,
+    "energy_rmse_per_atom": 1.0000002001716792,
+    "virial_rmse_per_atom": null
+   },
+   "parameters": {
+    "type embedding": {
+     "numbers": 16,
+     "mean_change_by_deepmd": 0.0813177626026331,
+     "mean_difference": 1.3463481215308937e-08,
+     "largest_difference": 6.373988302443845e-08
+    },
+    "embedding nets of descriptor 0 (dpa1)": {
+     "numbers": 6650,
+     "mean_change_by_deepmd": 0.034331170071383754,
+     "mean_difference": 1.174364115213644e-08,
+     "largest_difference": 1.1242205989470122e-06
+    },
+    "fitting nets": {
+     "numbers": 502561,
+     "mean_change_by_deepmd": 0.020792164657739566,
+     "mean_difference": 3.451422160917285e-08,
+     "largest_difference": 3.7391828941198135e-05
+    }
+   }
+  },
+  "W-s1-up14": {
+   "program": "omniMD",
+   "script": "mlmd/bench/deepmd_replay.py",
+   "options": ["--part", "5000", "--share-card", "--test", "inputs/W/test.jsonl", "--change-start", "1e-14", "--change-seed", "1"],
+   "steps": 40000,
+   "parts": 8,
+   "steps_per_part": 5000,
+   "start_changed_by": 1e-14,
+   "wrong_order_seed": null,
+   "test": {
+    "force_rmse": 0.12764097014715448,
+    "energy_rmse_per_atom": 0.0016810072207761768,
+    "virial_rmse_per_atom": null,
+    "frames": 80,
+    "virial_frames": 0
+   },
+   "test_over_deepmd": {
+    "force_rmse": 0.9999999073332546,
+    "energy_rmse_per_atom": 1.0000002002596706,
+    "virial_rmse_per_atom": null
+   },
+   "parameters": {
+    "type embedding": {
+     "numbers": 16,
+     "mean_change_by_deepmd": 0.0813177626026331,
+     "mean_difference": 1.3471234218626407e-08,
+     "largest_difference": 6.377471810370405e-08
+    },
+    "embedding nets of descriptor 0 (dpa1)": {
+     "numbers": 6650,
+     "mean_change_by_deepmd": 0.034331170071383754,
+     "mean_difference": 1.1750159775669335e-08,
+     "largest_difference": 1.1248366234006824e-06
+    },
+    "fitting nets": {
+     "numbers": 502561,
+     "mean_change_by_deepmd": 0.020792164657739566,
+     "mean_difference": 3.4533334581719156e-08,
+     "largest_difference": 3.741217009768649e-05
+    }
+   }
+  },
+  "W-s1-up12": {
+   "program": "omniMD",
+   "script": "mlmd/bench/deepmd_replay.py",
+   "options": ["--part", "5000", "--share-card", "--test", "inputs/W/test.jsonl", "--change-start", "1e-12", "--change-seed", "1"],
+   "steps": 40000,
+   "parts": 8,
+   "steps_per_part": 5000,
+   "start_changed_by": 1e-12,
+   "wrong_order_seed": null,
+   "test": {
+    "force_rmse": 0.1276409699287825,
+    "energy_rmse_per_atom": 0.0016810072263602502,
+    "virial_rmse_per_atom": null,
+    "frames": 80,
+    "virial_frames": 0
+   },
+   "test_over_deepmd": {
+    "force_rmse": 0.999999905622425,
+    "energy_rmse_per_atom": 1.000000203581533,
+    "virial_rmse_per_atom": null
+   },
+   "parameters": {
+    "type embedding": {
+     "numbers": 16,
+     "mean_change_by_deepmd": 0.0813177626026331,
+     "mean_difference": 1.3752495915501928e-08,
+     "largest_difference": 6.503960403581033e-08
+    },
+    "embedding nets of descriptor 0 (dpa1)": {
+     "numbers": 6650,
+     "mean_change_by_deepmd": 0.034331170071383754,
+     "mean_difference": 1.1987107497350469e-08,
+     "largest_difference": 1.1473135108630572e-06
+    },
+    "fitting nets": {
+     "numbers": 502561,
+     "mean_change_by_deepmd": 0.020792164657739566,
+     "mean_difference": 3.522824196872636e-08,
+     "largest_difference": 3.8152979228791434e-05
+    }
+   }
+  },
+  "W-s1-wrong": {
+   "program": "omniMD",
+   "script": "mlmd/bench/deepmd_replay.py",
+   "options": ["--part", "5000", "--share-card", "--test", "inputs/W/test.jsonl", "--wrong-order", "1"],
+   "steps": 40000,
+   "parts": 8,
+   "steps_per_part": 5000,
+   "start_changed_by": null,
+   "wrong_order_seed": 1,
+   "test": {
+    "force_rmse": 0.1388205004285455,
+    "energy_rmse_per_atom": 0.0014683971939285186,
+    "virial_rmse_per_atom": null,
+    "frames": 80,
+    "virial_frames": 0
+   },
+   "test_over_deepmd": {
+    "force_rmse": 1.087585650629719,
+    "energy_rmse_per_atom": 0.8735224155142232,
+    "virial_rmse_per_atom": null
+   },
+   "parameters": {
+    "type embedding": {
+     "numbers": 16,
+     "mean_change_by_deepmd": 0.0813177626026331,
+     "mean_difference": 0.010203199406773344,
+     "largest_difference": 0.03810692419336435
+    },
+    "embedding nets of descriptor 0 (dpa1)": {
+     "numbers": 6650,
+     "mean_change_by_deepmd": 0.034331170071383754,
+     "mean_difference": 0.018046050578023543,
+     "largest_difference": 0.6661434780686097
+    },
+    "fitting nets": {
+     "numbers": 502561,
+     "mean_change_by_deepmd": 0.020792164657739566,
+     "mean_difference": 0.016202113370468865,
+     "largest_difference": 0.7609631388240609
+    }
+   }
+  },
+  "W-s2": {
+   "program": "DeePMD-kit",
+   "script": "mlmd/bench/deepmd_train.py",
+   "options": ["--stat-all-frames"],
+   "environment": {
+    "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True",
+    "SAMPLER_RECORD": "1",
+    "PYTHONDONTWRITEBYTECODE": "1"
+   },
+   "steps": 40000,
+   "request": {
+    "model": {
+     "type_map": ["O", "H"],
+     "descriptor": {
+      "type": "dpa1",
+      "attn_layer": 0,
+      "rcut": 6.0,
+      "rcut_smth": 0.5,
+      "neuron": [25, 50, 100],
+      "axis_neuron": 16,
+      "resnet_dt": false,
+      "tebd_dim": 8,
+      "concat_output_tebd": true,
+      "sel": 120,
+      "type_one_side": true,
+      "use_tebd_bias": false,
+      "seed": 2
+     },
+     "fitting_net": {
+      "neuron": [240, 240, 240],
+      "resnet_dt": true,
+      "seed": 2
+     }
+    },
+    "precision": "float64",
+    "learning_rate": {
+     "start_lr": 0.001,
+     "stop_lr": 3.51e-08,
+     "decay_steps": 800
+    },
+    "loss": {
+     "start_pref_e": 0.02,
+     "limit_pref_e": 1.0,
+     "start_pref_f": 1000.0,
+     "limit_pref_f": 1.0,
+     "start_pref_v": 0.0,
+     "limit_pref_v": 0.0
+    },
+    "training": {
+     "numb_steps": 40000,
+     "batch_size": 1,
+     "seed": 20,
+     "disp_freq": 400,
+     "save_freq": 40000
+    }
+   },
+   "test": {
+    "force_rmse": 0.14366781065871595,
+    "energy_rmse_per_atom": 0.0015043091037651088,
+    "virial_rmse_per_atom": null,
+    "frames": 80,
+    "virial_frames": 0
+   },
+   "finite": true
+  },
+  "W-s2-same": {
+   "program": "omniMD",
+   "script": "mlmd/bench/deepmd_replay.py",
+   "options": ["--part", "5000", "--share-card", "--test", "inputs/W/test.jsonl"],
+   "steps": 40000,
+   "parts": 8,
+   "steps_per_part": 5000,
+   "start_changed_by": null,
+   "wrong_order_seed": null,
+   "test": {
+    "force_rmse": 0.1436439788512317,
+    "energy_rmse_per_atom": 0.0015036667309638696,
+    "virial_rmse_per_atom": null,
+    "frames": 80,
+    "virial_frames": 0
+   },
+   "test_over_deepmd": {
+    "force_rmse": 0.999834118670181,
+    "energy_rmse_per_atom": 0.9995729781867094,
+    "virial_rmse_per_atom": null
+   },
+   "parameters": {
+    "type embedding": {
+     "numbers": 16,
+     "mean_change_by_deepmd": 0.07244867202611141,
+     "mean_difference": 1.8841458734878037e-05,
+     "largest_difference": 5.052947717121281e-05
+    },
+    "embedding nets of descriptor 0 (dpa1)": {
+     "numbers": 6650,
+     "mean_change_by_deepmd": 0.03790468654185601,
+     "mean_difference": 5.889108782859279e-05,
+     "largest_difference": 0.004676462770683454
+    },
+    "fitting nets": {
+     "numbers": 502561,
+     "mean_change_by_deepmd": 0.01796931656102871,
+     "mean_difference": 6.872512755133998e-05,
+     "largest_difference": 0.018319825552173707
+    }
+   }
+  },
+  "W-s2-up14": {
+   "program": "omniMD",
+   "script": "mlmd/bench/deepmd_replay.py",
+   "options": ["--part", "5000", "--share-card", "--test", "inputs/W/test.jsonl", "--change-start", "1e-14", "--change-seed", "1"],
+   "steps": 40000,
+   "parts": 8,
+   "steps_per_part": 5000,
+   "start_changed_by": 1e-14,
+   "wrong_order_seed": null,
+   "test": {
+    "force_rmse": 0.14364397947740315,
+    "energy_rmse_per_atom": 0.001503666686626238,
+    "virial_rmse_per_atom": null,
+    "frames": 80,
+    "virial_frames": 0
+   },
+   "test_over_deepmd": {
+    "force_rmse": 0.9998341230286485,
+    "energy_rmse_per_atom": 0.9995729487129587,
+    "virial_rmse_per_atom": null
+   },
+   "parameters": {
+    "type embedding": {
+     "numbers": 16,
+     "mean_change_by_deepmd": 0.07244867202611141,
+     "mean_difference": 1.8841729502666938e-05,
+     "largest_difference": 5.0532053224472406e-05
+    },
+    "embedding nets of descriptor 0 (dpa1)": {
+     "numbers": 6650,
+     "mean_change_by_deepmd": 0.03790468654185601,
+     "mean_difference": 5.8893342088911845e-05,
+     "largest_difference": 0.004676710891200808
+    },
+    "fitting nets": {
+     "numbers": 502561,
+     "mean_change_by_deepmd": 0.01796931656102871,
+     "mean_difference": 6.872743004095831e-05,
+     "largest_difference": 0.018320434148205555
+    }
+   }
+  },
+  "W-s2-up12": {
+   "program": "omniMD",
+   "script": "mlmd/bench/deepmd_replay.py",
+   "options": ["--part", "5000", "--share-card", "--test", "inputs/W/test.jsonl", "--change-start", "1e-12", "--change-seed", "1"],
+   "steps": 40000,
+   "parts": 8,
+   "steps_per_part": 5000,
+   "start_changed_by": 1e-12,
+   "wrong_order_seed": null,
+   "test": {
+    "force_rmse": 0.14364404150830878,
+    "energy_rmse_per_atom": 0.0015036625051903744,
+    "virial_rmse_per_atom": null,
+    "frames": 80,
+    "virial_frames": 0
+   },
+   "test_over_deepmd": {
+    "force_rmse": 0.9998345547948552,
+    "energy_rmse_per_atom": 0.9995701690742175,
+    "virial_rmse_per_atom": null
+   },
+   "parameters": {
+    "type embedding": {
+     "numbers": 16,
+     "mean_change_by_deepmd": 0.07244867202611141,
+     "mean_difference": 1.8866546815352145e-05,
+     "largest_difference": 5.077687377141871e-05
+    },
+    "embedding nets of descriptor 0 (dpa1)": {
+     "numbers": 6650,
+     "mean_change_by_deepmd": 0.03790468654185601,
+     "mean_difference": 5.91061832208446e-05,
+     "largest_difference": 0.004700219971622954
+    },
+    "fitting nets": {
+     "numbers": 502561,
+     "mean_change_by_deepmd": 0.01796931656102871,
+     "mean_difference": 6.894548591455017e-05,
+     "largest_difference": 0.018377820465460437
+    }
+   }
+  },
+  "H-s1": {
+   "program": "DeePMD-kit",
+   "script": "mlmd/bench/deepmd_train.py",
+   "options": ["--stat-all-frames"],
+   "environment": {
+    "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True",
+    "SAMPLER_RECORD": "1",
+    "PYTHONDONTWRITEBYTECODE": "1"
+   },
+   "steps": 20000,
+   "request": {
+    "model": {
+     "type_map": ["Ca", "P", "O", "H", "C"],
+     "descriptor": {
+      "type": "dpa1",
+      "attn_layer": 0,
+      "rcut": 6.0,
+      "rcut_smth": 0.5,
+      "neuron": [25, 50, 100],
+      "axis_neuron": 16,
+      "resnet_dt": false,
+      "tebd_dim": 8,
+      "concat_output_tebd": true,
+      "type_one_side": false,
+      "use_tebd_bias": true,
+      "sel": 212,
+      "seed": 1
+     },
+     "fitting_net": {
+      "neuron": [240, 240, 240],
+      "resnet_dt": true,
+      "seed": 1
+     }
+    },
+    "precision": "float64",
+    "learning_rate": {
+     "start_lr": 0.001,
+     "stop_lr": 3e-08,
+     "decay_steps": 400
+    },
+    "loss": {
+     "start_pref_e": 0.02,
+     "limit_pref_e": 1.0,
+     "start_pref_f": 1000.0,
+     "limit_pref_f": 1.0,
+     "start_pref_v": 0.0,
+     "limit_pref_v": 0.0
+    },
+    "training": {
+     "numb_steps": 20000,
+     "batch_size": 1,
+     "seed": 10,
+     "disp_freq": 200,
+     "save_freq": 20000
+    }
+   },
+   "test": {
+    "force_rmse": 0.3153388857873145,
+    "energy_rmse_per_atom": 0.013873129444375232,
+    "virial_rmse_per_atom": 0.30494247765021243,
+    "frames": 83,
+    "virial_frames": 65
+   },
+   "finite": true
+  },
+  "H-s1-same": {
+   "program": "omniMD",
+   "script": "mlmd/bench/deepmd_replay.py",
+   "options": ["--part", "5000", "--share-card", "--test", "inputs/H/test.jsonl"],
+   "steps": 20000,
+   "parts": 4,
+   "steps_per_part": 5000,
+   "start_changed_by": null,
+   "wrong_order_seed": null,
+   "test": {
+    "force_rmse": 0.31533895526800254,
+    "energy_rmse_per_atom": 0.013873134721990118,
+    "virial_rmse_per_atom": 0.30494209146381124,
+    "frames": 83,
+    "virial_frames": 65
+   },
+   "test_over_deepmd": {
+    "force_rmse": 1.0000002203365685,
+    "energy_rmse_per_atom": 1.0000003804199267,
+    "virial_rmse_per_atom": 0.9999987335762333
+   },
+   "parameters": {
+    "type embedding": {
+     "numbers": 48,
+     "mean_change_by_deepmd": 0.17512338323800503,
+     "mean_difference": 1.4271649631792822e-08,
+     "largest_difference": 5.794488326833769e-08
+    },
+    "embedding nets of descriptor 0 (dpa1)": {
+     "numbers": 6850,
+     "mean_change_by_deepmd": 0.04022735894507234,
+     "mean_difference": 9.295696589848276e-09,
+     "largest_difference": 2.3134894570897568e-07
+    },
+    "fitting nets": {
+     "numbers": 502561,
+     "mean_change_by_deepmd": 0.033794800317689104,
+     "mean_difference": 8.952681469570805e-08,
+     "largest_difference": 5.689646245360391e-05
+    }
+   }
+  },
+  "H-s1-up14": {
+   "program": "omniMD",
+   "script": "mlmd/bench/deepmd_replay.py",
+   "options": ["--part", "5000", "--share-card", "--test", "inputs/H/test.jsonl", "--change-start", "1e-14", "--change-seed", "1"],
+   "steps": 20000,
+   "parts": 4,
+   "steps_per_part": 5000,
+   "start_changed_by": 1e-14,
+   "wrong_order_seed": null,
+   "test": {
+    "force_rmse": 0.3153389552684832,
+    "energy_rmse_per_atom": 0.013873134722005343,
+    "virial_rmse_per_atom": 0.3049420914606627,
+    "frames": 83,
+    "virial_frames": 65
+   },
+   "test_over_deepmd": {
+    "force_rmse": 1.0000002203380929,
+    "energy_rmse_per_atom": 1.000000380421024,
+    "virial_rmse_per_atom": 0.9999987335659082
+   },
+   "parameters": {
+    "type embedding": {
+     "numbers": 48,
+     "mean_change_by_deepmd": 0.17512338323800503,
+     "mean_difference": 1.4271771761421281e-08,
+     "largest_difference": 5.794528249933317e-08
+    },
+    "embedding nets of descriptor 0 (dpa1)": {
+     "numbers": 6850,
+     "mean_change_by_deepmd": 0.04022735894507234,
+     "mean_difference": 9.295772471940189e-09,
+     "largest_difference": 2.3135089566306277e-07
+    },
+    "fitting nets": {
+     "numbers": 502561,
+     "mean_change_by_deepmd": 0.033794800317689104,
+     "mean_difference": 8.952758129898643e-08,
+     "largest_difference": 5.689666983813013e-05
+    }
+   }
+  },
+  "H-s1-up12": {
+   "program": "omniMD",
+   "script": "mlmd/bench/deepmd_replay.py",
+   "options": ["--part", "5000", "--share-card", "--test", "inputs/H/test.jsonl", "--change-start", "1e-12", "--change-seed", "1"],
+   "steps": 20000,
+   "parts": 4,
+   "steps_per_part": 5000,
+   "start_changed_by": 1e-12,
+   "wrong_order_seed": null,
+   "test": {
+    "force_rmse": 0.31533895530974854,
+    "energy_rmse_per_atom": 0.0138731347233535,
+    "virial_rmse_per_atom": 0.3049420911920334,
+    "frames": 83,
+    "virial_frames": 65
+   },
+   "test_over_deepmd": {
+    "force_rmse": 1.000000220468953,
+    "energy_rmse_per_atom": 1.0000003805182016,
+    "virial_rmse_per_atom": 0.9999987326849903
+   },
+   "parameters": {
+    "type embedding": {
+     "numbers": 48,
+     "mean_change_by_deepmd": 0.17512338323800503,
+     "mean_difference": 1.4282087174477716e-08,
+     "largest_difference": 5.7979743775180004e-08
+    },
+    "embedding nets of descriptor 0 (dpa1)": {
+     "numbers": 6850,
+     "mean_change_by_deepmd": 0.04022735894507234,
+     "mean_difference": 9.302199011772102e-09,
+     "largest_difference": 2.3151410551147666e-07
+    },
+    "fitting nets": {
+     "numbers": 502561,
+     "mean_change_by_deepmd": 0.033794800317689104,
+     "mean_difference": 8.959292581703618e-08,
+     "largest_difference": 5.691320128814459e-05
+    }
+   }
+  },
+  "H-s1-wrong": {
+   "program": "omniMD",
+   "script": "mlmd/bench/deepmd_replay.py",
+   "options": ["--part", "5000", "--share-card", "--test", "inputs/H/test.jsonl", "--wrong-order", "1"],
+   "steps": 20000,
+   "parts": 4,
+   "steps_per_part": 5000,
+   "start_changed_by": null,
+   "wrong_order_seed": 1,
+   "test": {
+    "force_rmse": 0.2707273706163536,
+    "energy_rmse_per_atom": 0.010718598668618908,
+    "virial_rmse_per_atom": 0.33654794420332035,
+    "frames": 83,
+    "virial_frames": 65
+   },
+   "test_over_deepmd": {
+    "force_rmse": 0.858528341471182,
+    "energy_rmse_per_atom": 0.7726157758129109,
+    "virial_rmse_per_atom": 1.103644027544635
+   },
+   "parameters": {
+    "type embedding": {
+     "numbers": 48,
+     "mean_change_by_deepmd": 0.17512338323800503,
+     "mean_difference": 0.04679787169266416,
+     "largest_difference": 0.183658197167909
+    },
+    "embedding nets of descriptor 0 (dpa1)": {
+     "numbers": 6850,
+     "mean_change_by_deepmd": 0.04022735894507234,
+     "mean_difference": 0.02305686079525492,
+     "largest_difference": 0.38859172274418224
+    },
+    "fitting nets": {
+     "numbers": 502561,
+     "mean_change_by_deepmd": 0.033794800317689104,
+     "mean_difference": 0.03595808920073542,
+     "largest_difference": 0.5826946126601497
+    }
+   }
+  },
+  "H-s2": {
+   "program": "DeePMD-kit",
+   "script": "mlmd/bench/deepmd_train.py",
+   "options": ["--stat-all-frames"],
+   "environment": {
+    "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True",
+    "SAMPLER_RECORD": "1",
+    "PYTHONDONTWRITEBYTECODE": "1"
+   },
+   "steps": 20000,
+   "request": {
+    "model": {
+     "type_map": ["Ca", "P", "O", "H", "C"],
+     "descriptor": {
+      "type": "dpa1",
+      "attn_layer": 0,
+      "rcut": 6.0,
+      "rcut_smth": 0.5,
+      "neuron": [25, 50, 100],
+      "axis_neuron": 16,
+      "resnet_dt": false,
+      "tebd_dim": 8,
+      "concat_output_tebd": true,
+      "type_one_side": false,
+      "use_tebd_bias": true,
+      "sel": 212,
+      "seed": 2
+     },
+     "fitting_net": {
+      "neuron": [240, 240, 240],
+      "resnet_dt": true,
+      "seed": 2
+     }
+    },
+    "precision": "float64",
+    "learning_rate": {
+     "start_lr": 0.001,
+     "stop_lr": 3e-08,
+     "decay_steps": 400
+    },
+    "loss": {
+     "start_pref_e": 0.02,
+     "limit_pref_e": 1.0,
+     "start_pref_f": 1000.0,
+     "limit_pref_f": 1.0,
+     "start_pref_v": 0.0,
+     "limit_pref_v": 0.0
+    },
+    "training": {
+     "numb_steps": 20000,
+     "batch_size": 1,
+     "seed": 20,
+     "disp_freq": 200,
+     "save_freq": 20000
+    }
+   },
+   "test": {
+    "force_rmse": 0.3244647410248978,
+    "energy_rmse_per_atom": 0.01131050638895695,
+    "virial_rmse_per_atom": 0.24095765261245686,
+    "frames": 83,
+    "virial_frames": 65
+   },
+   "finite": true
+  },
+  "H-s2-same": {
+   "program": "omniMD",
+   "script": "mlmd/bench/deepmd_replay.py",
+   "options": ["--part", "5000", "--share-card", "--test", "inputs/H/test.jsonl"],
+   "steps": 20000,
+   "parts": 4,
+   "steps_per_part": 5000,
+   "start_changed_by": null,
+   "wrong_order_seed": null,
+   "test": {
+    "force_rmse": 0.3244629931003581,
+    "energy_rmse_per_atom": 0.011310195402786199,
+    "virial_rmse_per_atom": 0.24095165179062678,
+    "frames": 83,
+    "virial_frames": 65
+   },
+   "test_over_deepmd": {
+    "force_rmse": 0.9999946128983562,
+    "energy_rmse_per_atom": 0.9999725046642426,
+    "virial_rmse_per_atom": 0.9999750959483336
+   },
+   "parameters": {
+    "type embedding": {
+     "numbers": 48,
+     "mean_change_by_deepmd": 0.1373801658337924,
+     "mean_difference": 1.2910640023974737e-06,
+     "largest_difference": 6.274734049259434e-06
+    },
+    "embedding nets of descriptor 0 (dpa1)": {
+     "numbers": 6850,
+     "mean_change_by_deepmd": 0.03710094375233952,
+     "mean_difference": 1.0482584470153577e-06,
+     "largest_difference": 2.0296237611865456e-05
+    },
+    "fitting nets": {
+     "numbers": 502561,
+     "mean_change_by_deepmd": 0.03172763170333391,
+     "mean_difference": 5.809572801197848e-06,
+     "largest_difference": 0.0009179033590145519
+    }
+   }
+  },
+  "H-s2-up14": {
+   "program": "omniMD",
+   "script": "mlmd/bench/deepmd_replay.py",
+   "options": ["--part", "5000", "--share-card", "--test", "inputs/H/test.jsonl", "--change-start", "1e-14", "--change-seed", "1"],
+   "steps": 20000,
+   "parts": 4,
+   "steps_per_part": 5000,
+   "start_changed_by": 1e-14,
+   "wrong_order_seed": null,
+   "test": {
+    "force_rmse": 0.3244629931012833,
+    "energy_rmse_per_atom": 0.011310195402964648,
+    "virial_rmse_per_atom": 0.24095165178856695,
+    "frames": 83,
+    "virial_frames": 65
+   },
+   "test_over_deepmd": {
+    "force_rmse": 0.9999946129012077,
+    "energy_rmse_per_atom": 0.9999725046800199,
+    "virial_rmse_per_atom": 0.9999750959397851
+   },
+   "parameters": {
+    "type embedding": {
+     "numbers": 48,
+     "mean_change_by_deepmd": 0.1373801658337924,
+     "mean_difference": 1.291063690332719e-06,
+     "largest_difference": 6.274732723937637e-06
+    },
+    "embedding nets of descriptor 0 (dpa1)": {
+     "numbers": 6850,
+     "mean_change_by_deepmd": 0.03710094375233952,
+     "mean_difference": 1.048258206027122e-06,
+     "largest_difference": 2.0296233512916845e-05
+    },
+    "fitting nets": {
+     "numbers": 502561,
+     "mean_change_by_deepmd": 0.03172763170333391,
+     "mean_difference": 5.809572056376038e-06,
+     "largest_difference": 0.0009179035710192851
+    }
+   }
+  },
+  "H-s2-up12": {
+   "program": "omniMD",
+   "script": "mlmd/bench/deepmd_replay.py",
+   "options": ["--part", "5000", "--share-card", "--test", "inputs/H/test.jsonl", "--change-start", "1e-12", "--change-seed", "1"],
+   "steps": 20000,
+   "parts": 4,
+   "steps_per_part": 5000,
+   "start_changed_by": 1e-12,
+   "wrong_order_seed": null,
+   "test": {
+    "force_rmse": 0.3244629931498528,
+    "energy_rmse_per_atom": 0.011310195409926454,
+    "virial_rmse_per_atom": 0.24095165174278615,
+    "frames": 83,
+    "virial_frames": 65
+   },
+   "test_over_deepmd": {
+    "force_rmse": 0.9999946130508988,
+    "energy_rmse_per_atom": 0.9999725052955366,
+    "virial_rmse_per_atom": 0.9999750957497899
+   },
+   "parameters": {
+    "type embedding": {
+     "numbers": 48,
+     "mean_change_by_deepmd": 0.1373801658337924,
+     "mean_difference": 1.2910475264225202e-06,
+     "largest_difference": 6.274664179788114e-06
+    },
+    "embedding nets of descriptor 0 (dpa1)": {
+     "numbers": 6850,
+     "mean_change_by_deepmd": 0.03710094375233952,
+     "mean_difference": 1.0482461082878455e-06,
+     "largest_difference": 2.0296030147038888e-05
+    },
+    "fitting nets": {
+     "numbers": 502561,
+     "mean_change_by_deepmd": 0.03172763170333391,
+     "mean_difference": 5.809537924958693e-06,
+     "largest_difference": 0.000917920552573781
+    }
+   }
+  },
+  "C-s1": {
+   "program": "DeePMD-kit",
+   "script": "mlmd/bench/deepmd_train.py",
+   "options": ["--stat-all-frames"],
+   "environment": {
+    "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True",
+    "SAMPLER_RECORD": "1",
+    "PYTHONDONTWRITEBYTECODE": "1"
+   },
+   "steps": 5000,
+   "request": {
+    "model": {
+     "type_map": ["Ca", "P", "O", "H", "C"],
+     "descriptor": {
+      "type": "dpa1",
+      "attn_layer": 0,
+      "rcut": 6.0,
+      "rcut_smth": 0.5,
+      "neuron": [25, 50, 100],
+      "axis_neuron": 16,
+      "resnet_dt": false,
+      "tebd_dim": 8,
+      "concat_output_tebd": true,
+      "type_one_side": false,
+      "use_tebd_bias": true,
+      "sel": 60,
+      "seed": 1
+     },
+     "fitting_net": {
+      "neuron": [240, 240, 240],
+      "resnet_dt": true,
+      "seed": 1
+     }
+    },
+    "precision": "float64",
+    "learning_rate": {
+     "start_lr": 0.001,
+     "stop_lr": 3e-08,
+     "decay_steps": 100
+    },
+    "loss": {
+     "start_pref_e": 0.02,
+     "limit_pref_e": 1.0,
+     "start_pref_f": 1000.0,
+     "limit_pref_f": 1.0,
+     "start_pref_v": 0.02,
+     "limit_pref_v": 0.02
+    },
+    "training": {
+     "numb_steps": 5000,
+     "batch_size": 1,
+     "seed": 10,
+     "disp_freq": 50,
+     "save_freq": 5000
+    }
+   },
+   "test": {
+    "force_rmse": 0.8484477226306109,
+    "energy_rmse_per_atom": 0.0764722591655713,
+    "virial_rmse_per_atom": 0.1928429144904945,
+    "frames": 83,
+    "virial_frames": 65
+   },
+   "finite": true
+  },
+  "C-s1-same": {
+   "program": "omniMD",
+   "script": "mlmd/bench/deepmd_replay.py",
+   "options": ["--part", "2500", "--share-card", "--test", "inputs/H/test.jsonl"],
+   "steps": 5000,
+   "parts": 2,
+   "steps_per_part": 2500,
+   "start_changed_by": null,
+   "wrong_order_seed": null,
+   "test": {
+    "force_rmse": 0.8484477247323668,
+    "energy_rmse_per_atom": 0.07647226271524499,
+    "virial_rmse_per_atom": 0.192842914629648,
+    "frames": 83,
+    "virial_frames": 65
+   },
+   "test_over_deepmd": {
+    "force_rmse": 1.000000002477178,
+    "energy_rmse_per_atom": 1.0000000464177956,
+    "virial_rmse_per_atom": 1.00000000072159
+   },
+   "parameters": {
+    "type embedding": {
+     "numbers": 48,
+     "mean_change_by_deepmd": 0.03971238755712194,
+     "mean_difference": 1.7350140567957625e-09,
+     "largest_difference": 8.690404590394607e-09
+    },
+    "embedding nets of descriptor 0 (dpa1)": {
+     "numbers": 6850,
+     "mean_change_by_deepmd": 0.01334152182533004,
+     "mean_difference": 5.286761903140628e-10,
+     "largest_difference": 1.5385531213635284e-08
+    },
+    "fitting nets": {
+     "numbers": 502561,
+     "mean_change_by_deepmd": 0.008771944475723225,
+     "mean_difference": 4.678692227032069e-10,
+     "largest_difference": 1.2019911894284308e-07
+    }
+   }
+  },
+  "C-s1-up14": {
+   "program": "omniMD",
+   "script": "mlmd/bench/deepmd_replay.py",
+   "options": ["--part", "2500", "--share-card", "--test", "inputs/H/test.jsonl", "--change-start", "1e-14", "--change-seed", "1"],
+   "steps": 5000,
+   "parts": 2,
+   "steps_per_part": 2500,
+   "start_changed_by": 1e-14,
+   "wrong_order_seed": null,
+   "test": {
+    "force_rmse": 0.8484477247321971,
+    "energy_rmse_per_atom": 0.07647226271510708,
+    "virial_rmse_per_atom": 0.19284291462955513,
+    "frames": 83,
+    "virial_frames": 65
+   },
+   "test_over_deepmd": {
+    "force_rmse": 1.000000002476978,
+    "energy_rmse_per_atom": 1.0000000464159922,
+    "virial_rmse_per_atom": 1.0000000007211083
+   },
+   "parameters": {
+    "type embedding": {
+     "numbers": 48,
+     "mean_change_by_deepmd": 0.03971238755712194,
+     "mean_difference": 1.734970996080179e-09,
+     "largest_difference": 8.690170136445297e-09
+    },
+    "embedding nets of descriptor 0 (dpa1)": {
+     "numbers": 6850,
+     "mean_change_by_deepmd": 0.01334152182533004,
+     "mean_difference": 5.286616591960378e-10,
+     "largest_difference": 1.538524225033755e-08
+    },
+    "fitting nets": {
+     "numbers": 502561,
+     "mean_change_by_deepmd": 0.008771944475723225,
+     "mean_difference": 4.678601928133692e-10,
+     "largest_difference": 1.2019792033565735e-07
+    }
+   }
+  },
+  "C-s1-up12": {
+   "program": "omniMD",
+   "script": "mlmd/bench/deepmd_replay.py",
+   "options": ["--part", "2500", "--share-card", "--test", "inputs/H/test.jsonl", "--change-start", "1e-12", "--change-seed", "1"],
+   "steps": 5000,
+   "parts": 2,
+   "steps_per_part": 2500,
+   "start_changed_by": 1e-12,
+   "wrong_order_seed": null,
+   "test": {
+    "force_rmse": 0.8484477247137295,
+    "energy_rmse_per_atom": 0.07647226269692677,
+    "virial_rmse_per_atom": 0.19284291461499548,
+    "frames": 83,
+    "virial_frames": 65
+   },
+   "test_over_deepmd": {
+    "force_rmse": 1.0000000024552116,
+    "energy_rmse_per_atom": 1.0000000461782548,
+    "virial_rmse_per_atom": 1.0000000006456082
+   },
+   "parameters": {
+    "type embedding": {
+     "numbers": 48,
+     "mean_change_by_deepmd": 0.03971238755712194,
+     "mean_difference": 1.7291931906361694e-09,
+     "largest_difference": 8.659583045425578e-09
+    },
+    "embedding nets of descriptor 0 (dpa1)": {
+     "numbers": 6850,
+     "mean_change_by_deepmd": 0.01334152182533004,
+     "mean_difference": 5.267481938101132e-10,
+     "largest_difference": 1.534302214792338e-08
+    },
+    "fitting nets": {
+     "numbers": 502561,
+     "mean_change_by_deepmd": 0.008771944475723225,
+     "mean_difference": 4.666186917729192e-10,
+     "largest_difference": 1.1996948385759043e-07
+    }
+   }
+  },
+  "C-s1-wrong": {
+   "program": "omniMD",
+   "script": "mlmd/bench/deepmd_replay.py",
+   "options": ["--part", "2500", "--share-card", "--test", "inputs/H/test.jsonl", "--wrong-order", "1"],
+   "steps": 5000,
+   "parts": 2,
+   "steps_per_part": 2500,
+   "start_changed_by": null,
+   "wrong_order_seed": 1,
+   "test": {
+    "force_rmse": 0.7920756869003129,
+    "energy_rmse_per_atom": 0.1258825143329503,
+    "virial_rmse_per_atom": 0.16837484936925481,
+    "frames": 83,
+    "virial_frames": 65
+   },
+   "test_over_deepmd": {
+    "force_rmse": 0.9335586221440768,
+    "energy_rmse_per_atom": 1.6461199879082962,
+    "virial_rmse_per_atom": 0.8731191903737497
+   },
+   "parameters": {
+    "type embedding": {
+     "numbers": 48,
+     "mean_change_by_deepmd": 0.03971238755712194,
+     "mean_difference": 0.04072570101019075,
+     "largest_difference": 0.16101154910475088
+    },
+    "embedding nets of descriptor 0 (dpa1)": {
+     "numbers": 6850,
+     "mean_change_by_deepmd": 0.01334152182533004,
+     "mean_difference": 0.010924738750727695,
+     "largest_difference": 0.18491308374903073
+    },
+    "fitting nets": {
+     "numbers": 502561,
+     "mean_change_by_deepmd": 0.008771944475723225,
+     "mean_difference": 0.007636263101181422,
+     "largest_difference": 0.18969872843748267
+    }
+   }
+  },
+  "C-s2": {
+   "program": "DeePMD-kit",
+   "script": "mlmd/bench/deepmd_train.py",
+   "options": ["--stat-all-frames"],
+   "environment": {
+    "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True",
+    "SAMPLER_RECORD": "1",
+    "PYTHONDONTWRITEBYTECODE": "1"
+   },
+   "steps": 5000,
+   "request": {
+    "model": {
+     "type_map": ["Ca", "P", "O", "H", "C"],
+     "descriptor": {
+      "type": "dpa1",
+      "attn_layer": 0,
+      "rcut": 6.0,
+      "rcut_smth": 0.5,
+      "neuron": [25, 50, 100],
+      "axis_neuron": 16,
+      "resnet_dt": false,
+      "tebd_dim": 8,
+      "concat_output_tebd": true,
+      "type_one_side": false,
+      "use_tebd_bias": true,
+      "sel": 60,
+      "seed": 2
+     },
+     "fitting_net": {
+      "neuron": [240, 240, 240],
+      "resnet_dt": true,
+      "seed": 2
+     }
+    },
+    "precision": "float64",
+    "learning_rate": {
+     "start_lr": 0.001,
+     "stop_lr": 3e-08,
+     "decay_steps": 100
+    },
+    "loss": {
+     "start_pref_e": 0.02,
+     "limit_pref_e": 1.0,
+     "start_pref_f": 1000.0,
+     "limit_pref_f": 1.0,
+     "start_pref_v": 0.02,
+     "limit_pref_v": 0.02
+    },
+    "training": {
+     "numb_steps": 5000,
+     "batch_size": 1,
+     "seed": 20,
+     "disp_freq": 50,
+     "save_freq": 5000
+    }
+   },
+   "test": {
+    "force_rmse": 0.8369509694512515,
+    "energy_rmse_per_atom": 0.05152401247486412,
+    "virial_rmse_per_atom": 0.24025862961807715,
+    "frames": 83,
+    "virial_frames": 65
+   },
+   "finite": true
+  },
+  "C-s2-same": {
+   "program": "omniMD",
+   "script": "mlmd/bench/deepmd_replay.py",
+   "options": ["--part", "2500", "--share-card", "--test", "inputs/H/test.jsonl"],
+   "steps": 5000,
+   "parts": 2,
+   "steps_per_part": 2500,
+   "start_changed_by": null,
+   "wrong_order_seed": null,
+   "test": {
+    "force_rmse": 0.8369505265644847,
+    "energy_rmse_per_atom": 0.05152429310776805,
+    "virial_rmse_per_atom": 0.24026164234533123,
+    "frames": 83,
+    "virial_frames": 65
+   },
+   "test_over_deepmd": {
+    "force_rmse": 0.9999994708330798,
+    "energy_rmse_per_atom": 1.0000054466430397,
+    "virial_rmse_per_atom": 1.000012539517348
+   },
+   "parameters": {
+    "type embedding": {
+     "numbers": 48,
+     "mean_change_by_deepmd": 0.028075004760108338,
+     "mean_difference": 8.063180893477727e-07,
+     "largest_difference": 4.228074911516444e-06
+    },
+    "embedding nets of descriptor 0 (dpa1)": {
+     "numbers": 6850,
+     "mean_change_by_deepmd": 0.008853026429489439,
+     "mean_difference": 4.998146570619897e-07,
+     "largest_difference": 8.901663835041151e-06
+    },
+    "fitting nets": {
+     "numbers": 502561,
+     "mean_change_by_deepmd": 0.006435694640704636,
+     "mean_difference": 2.616553460578891e-07,
+     "largest_difference": 9.278813611617726e-05
+    }
+   }
+  },
+  "C-s2-up14": {
+   "program": "omniMD",
+   "script": "mlmd/bench/deepmd_replay.py",
+   "options": ["--part", "2500", "--share-card", "--test", "inputs/H/test.jsonl", "--change-start", "1e-14", "--change-seed", "1"],
+   "steps": 5000,
+   "parts": 2,
+   "steps_per_part": 2500,
+   "start_changed_by": 1e-14,
+   "wrong_order_seed": null,
+   "test": {
+    "force_rmse": 0.8369505265727494,
+    "energy_rmse_per_atom": 0.051524293101520326,
+    "virial_rmse_per_atom": 0.2402616422836983,
+    "frames": 83,
+    "virial_frames": 65
+   },
+   "test_over_deepmd": {
+    "force_rmse": 0.9999994708429547,
+    "energy_rmse_per_atom": 1.0000054465217814,
+    "virial_rmse_per_atom": 1.0000125392608206
+   },
+   "parameters": {
+    "type embedding": {
+     "numbers": 48,
+     "mean_change_by_deepmd": 0.028075004760108338,
+     "mean_difference": 8.062999689196004e-07,
+     "largest_difference": 4.2279829246538725e-06
+    },
+    "embedding nets of descriptor 0 (dpa1)": {
+     "numbers": 6850,
+     "mean_change_by_deepmd": 0.008853026429489439,
+     "mean_difference": 4.998037094352106e-07,
+     "largest_difference": 8.901471729612365e-06
+    },
+    "fitting nets": {
+     "numbers": 502561,
+     "mean_change_by_deepmd": 0.006435694640704636,
+     "mean_difference": 2.616496259840351e-07,
+     "largest_difference": 9.278612919427082e-05
+    }
+   }
+  },
+  "C-s2-up12": {
+   "program": "omniMD",
+   "script": "mlmd/bench/deepmd_replay.py",
+   "options": ["--part", "2500", "--share-card", "--test", "inputs/H/test.jsonl", "--change-start", "1e-12", "--change-seed", "1"],
+   "steps": 5000,
+   "parts": 2,
+   "steps_per_part": 2500,
+   "start_changed_by": 1e-12,
+   "wrong_order_seed": null,
+   "test": {
+    "force_rmse": 0.8369505273843927,
+    "energy_rmse_per_atom": 0.0515242925035989,
+    "virial_rmse_per_atom": 0.24026163620513138,
+    "frames": 83,
+    "virial_frames": 65
+   },
+   "test_over_deepmd": {
+    "force_rmse": 0.9999994718127168,
+    "energy_rmse_per_atom": 1.0000054349170673,
+    "virial_rmse_per_atom": 1.0000125139607223
+   },
+   "parameters": {
+    "type embedding": {
+     "numbers": 48,
+     "mean_change_by_deepmd": 0.028075004760108338,
+     "mean_difference": 8.045442353083235e-07,
+     "largest_difference": 4.2190482885118286e-06
+    },
+    "embedding nets of descriptor 0 (dpa1)": {
+     "numbers": 6850,
+     "mean_change_by_deepmd": 0.008853026429489439,
+     "mean_difference": 4.987403919920785e-07,
+     "largest_difference": 8.882788094494165e-06
+    },
+    "fitting nets": {
+     "numbers": 502561,
+     "mean_change_by_deepmd": 0.006435694640704636,
+     "mean_difference": 2.6109450269408144e-07,
+     "largest_difference": 9.259099834774132e-05
+    }
+   }
+  }
+ },
+ "displayed_note": "The errors on the frame of one step, before that step changes the parameters, every hundredth of the run. Steps are counted from 0: DeePMD-kit logs step N as N + 1. DeePMD-kit prints three digits, omniMD seven. A value is counted if omniMD's, rounded to three digits, is not the printed one. Rows of first, last: step, error, DeePMD-kit, omniMD; of the largest, which are sought among the counted values only (`largest_in_`: the largest difference, `largest_ratio_in_`: the ratio farthest from 1): step, DeePMD-kit, omniMD. W-s2 stands here for the run W-s2-same and W-s2-up12 for that run, each against W-s2 of DeePMD-kit. Not judged by the rule. Energies here in eV per atom too.",
+ "displayed_errors_apart": {
+  "W-s1": {
+   "values": 202,
+   "values_that_do_not_round_to_the_printed_ones": 0
+  },
+  "W-s1-up12": {
+   "values": 202,
+   "values_that_do_not_round_to_the_printed_ones": 0
+  },
+  "W-s2": {
+   "values": 202,
+   "values_that_do_not_round_to_the_printed_ones": 75,
+   "first": [1599, "rmse_e_per_atom", 0.0185, 0.01839394],
+   "last": [39999, "rmse_e_per_atom", 0.000249, 0.0002473838],
+   "largest_in_rmse_e_per_atom": [2399, 0.0786, 0.03664546],
+   "largest_ratio_in_rmse_e_per_atom": [36799, 1.81e-06, 5.595296e-06],
+   "largest_in_rmse_f": [2399, 0.204, 0.2206012],
+   "largest_ratio_in_rmse_f": [2399, 0.204, 0.2206012]
+  },
+  "W-s2-up12": {
+   "values": 202,
+   "values_that_do_not_round_to_the_printed_ones": 75,
+   "first": [1599, "rmse_e_per_atom", 0.0185, 0.01839375],
+   "last": [39999, "rmse_e_per_atom", 0.000249, 0.0002473883],
+   "largest_in_rmse_e_per_atom": [2399, 0.0786, 0.03691121],
+   "largest_ratio_in_rmse_e_per_atom": [36799, 1.81e-06, 5.605794e-06],
+   "largest_in_rmse_f": [2399, 0.204, 0.2204805],
+   "largest_ratio_in_rmse_f": [2399, 0.204, 0.2204805]
+  },
+  "H-s1": {
+   "values": 202,
+   "values_that_do_not_round_to_the_printed_ones": 0
+  },
+  "H-s1-up12": {
+   "values": 202,
+   "values_that_do_not_round_to_the_printed_ones": 0
+  },
+  "H-s2": {
+   "values": 202,
+   "values_that_do_not_round_to_the_printed_ones": 20,
+   "first": [1399, "rmse_e_per_atom", 0.07, 0.06990476],
+   "last": [17599, "rmse_e_per_atom", 0.00685, 0.006843987],
+   "largest_in_rmse_e_per_atom": [1999, 0.0725, 0.07120696],
+   "largest_ratio_in_rmse_e_per_atom": [2199, 0.00664, 0.006239754],
+   "largest_in_rmse_f": [2199, 0.643, 0.6424188],
+   "largest_ratio_in_rmse_f": [1799, 0.549, 0.5495074]
+  },
+  "H-s2-up12": {
+   "values": 202,
+   "values_that_do_not_round_to_the_printed_ones": 20,
+   "first": [1399, "rmse_e_per_atom", 0.07, 0.06990476],
+   "last": [17599, "rmse_e_per_atom", 0.00685, 0.006843987],
+   "largest_in_rmse_e_per_atom": [1999, 0.0725, 0.07120697],
+   "largest_ratio_in_rmse_e_per_atom": [2199, 0.00664, 0.006239758],
+   "largest_in_rmse_f": [2199, 0.643, 0.6424188],
+   "largest_ratio_in_rmse_f": [1799, 0.549, 0.5495074]
+  },
+  "C-s1": {
+   "values": 303,
+   "values_that_do_not_round_to_the_printed_ones": 0
+  },
+  "C-s1-up12": {
+   "values": 303,
+   "values_that_do_not_round_to_the_printed_ones": 0
+  },
+  "C-s2": {
+   "values": 303,
+   "values_that_do_not_round_to_the_printed_ones": 9,
+   "first": [849, "rmse_e_per_atom", 0.0959, 0.09595777],
+   "last": [3649, "rmse_v_per_atom", 0.0853, 0.08535392],
+   "largest_in_rmse_e_per_atom": [1099, 0.0123, 0.01242462],
+   "largest_ratio_in_rmse_e_per_atom": [1099, 0.0123, 0.01242462],
+   "largest_in_rmse_f": [3299, 0.514, 0.5145015],
+   "largest_ratio_in_rmse_f": [3299, 0.514, 0.5145015],
+   "largest_in_rmse_v_per_atom": [1149, 0.146, 0.1451074],
+   "largest_ratio_in_rmse_v_per_atom": [1149, 0.146, 0.1451074]
+  },
+  "C-s2-up12": {
+   "values": 303,
+   "values_that_do_not_round_to_the_printed_ones": 9,
+   "first": [849, "rmse_e_per_atom", 0.0959, 0.0959577],
+   "last": [3649, "rmse_v_per_atom", 0.0853, 0.08535391],
+   "largest_in_rmse_e_per_atom": [1099, 0.0123, 0.01242445],
+   "largest_ratio_in_rmse_e_per_atom": [1099, 0.0123, 0.01242445],
+   "largest_in_rmse_f": [3299, 0.514, 0.5145015],
+   "largest_ratio_in_rmse_f": [3299, 0.514, 0.5145015],
+   "largest_in_rmse_v_per_atom": [1149, 0.146, 0.1451083],
+   "largest_ratio_in_rmse_v_per_atom": [1149, 0.146, 0.1451083]
+  }
+ },
+ "displayed_steps_of_same": {
+  "W-s1": {
+   "columns": ["step", "deepmd_rmse_e_per_atom", "omnimd_rmse_e_per_atom", "deepmd_rmse_f", "omnimd_rmse_f"],
+   "rows": [
+    [0, 1.89, 1.893348, 0.795, 0.7951574],
+    [399, 0.273, 0.2734702, 0.421, 0.4207352],
+    [799, 0.0411, 0.04107937, 0.385, 0.3851525],
+    [1199, 0.032, 0.03195357, 0.339, 0.3385673],
+    [1599, 0.171, 0.1705629, 0.338, 0.3378246],
+    [1999, 0.111, 0.1106709, 0.266, 0.265973],
+    [2399, 0.029, 0.02897543, 0.226, 0.2255242],
+    [2799, 0.0418, 0.04184563, 0.181, 0.1814813],
+    [3199, 0.0333, 0.03326452, 0.187, 0.1873496],
+    [3599, 0.0906, 0.09061343, 0.182, 0.1821851],
+    [3999, 0.0144, 0.01444217, 0.164, 0.164021],
+    [4399, 0.0479, 0.04786513, 0.178, 0.1778485],
+    [4799, 0.0135, 0.01347396, 0.176, 0.1764935],
+    [5199, 0.0298, 0.02979442, 0.16, 0.1601882],
+    [5599, 0.000561, 0.0005610086, 0.162, 0.1615922],
+    [5999, 0.0765, 0.07646093, 0.155, 0.1545049],
+    [6399, 0.00907, 0.009068787, 0.136, 0.1363679],
+    [6799, 0.0139, 0.01393145, 0.15, 0.1496986],
+    [7199, 0.0187, 0.01869727, 0.136, 0.136024],
+    [7599, 0.031, 0.03095323, 0.132, 0.1317067],
+    [7999, 0.0344, 0.03440646, 0.149, 0.1492685],
+    [8399, 0.018, 0.01801509, 0.155, 0.1550575],
+    [8799, 0.0216, 0.02161113, 0.141, 0.1408204],
+    [9199, 0.00825, 0.008247135, 0.122, 0.1217842],
+    [9599, 0.0155, 0.01552094, 0.144, 0.1442738],
+    [9999, 0.00439, 0.004387972, 0.142, 0.1417548],
+    [10399, 0.00574, 0.005739137, 0.129, 0.1286185],
+    [10799, 0.00817, 0.008173135, 0.128, 0.1275692],
+    [11199, 0.0159, 0.01592905, 0.133, 0.133311],
+    [11599, 0.0131, 0.01310345, 0.125, 0.1249216],
+    [11999, 0.000234, 0.000234071, 0.133, 0.1332302],
+    [12399, 0.000855, 0.0008549344, 0.134, 0.1342381],
+    [12799, 0.00157, 0.001565993, 0.124, 0.1241184],
+    [13199, 0.00466, 0.00466065, 0.129, 0.1293021],
+    [13599, 0.00311, 0.003113027, 0.134, 0.1335467],
+    [13999, 0.0113, 0.01127424, 0.137, 0.1370073],
+    [14399, 0.00396, 0.003964831, 0.137, 0.1368426],
+    [14799, 0.000667, 0.0006669512, 0.118, 0.1176982],
+    [15199, 0.00193, 0.001927621, 0.122, 0.1222574],
+    [15599, 0.00145, 0.001454811, 0.125, 0.1245734],
+    [15999, 0.00197, 0.001972954, 0.135, 0.1354734],
+    [16399, 0.00298, 0.002981783, 0.131, 0.1307097],
+    [16799, 0.00611, 0.00611295, 0.124, 0.1239647],
+    [17199, 0.00659, 0.006594395, 0.143, 0.143046],
+    [17599, 0.00572, 0.005722004, 0.108, 0.1076676],
+    [17999, 0.0043, 0.004300028, 0.13, 0.130007],
+    [18399, 0.00151, 0.001507072, 0.129, 0.1292578],
+    [18799, 3.5e-05, 3.496067e-05, 0.121, 0.1206934],
+    [19199, 0.00351, 0.003511345, 0.121, 0.1210339],
+    [19599, 0.0025, 0.002503734, 0.141, 0.1413925],
+    [19999, 0.00299, 0.002992414, 0.122, 0.1216768],
+    [20399, 0.0013, 0.001300105, 0.126, 0.1262088],
+    [20799, 0.00244, 0.002439082, 0.128, 0.1280604],
+    [21199, 0.0038, 0.003798613, 0.123, 0.1228701],
+    [21599, 0.00185, 0.001849353, 0.135, 0.1353414],
+    [21999, 0.00511, 0.005109055, 0.131, 0.1311989],
+    [22399, 0.000278, 0.0002784121, 0.132, 0.132155],
+    [22799, 0.00559, 0.00558915, 0.12, 0.1202984],
+    [23199, 0.000708, 0.000707962, 0.128, 0.128157],
+    [23599, 0.00429, 0.004289275, 0.125, 0.1246133],
+    [23999, 0.00262, 0.002617544, 0.122, 0.1220802],
+    [24399, 0.000169, 0.0001686033, 0.125, 0.1249043],
+    [24799, 0.000327, 0.0003272924, 0.13, 0.1302808],
+    [25199, 0.00161, 0.001612447, 0.135, 0.13474],
+    [25599, 0.00116, 0.001163423, 0.126, 0.1257653],
+    [25999, 0.00435, 0.004349466, 0.133, 0.132795],
+    [26399, 0.00214, 0.002135619, 0.116, 0.1156371],
+    [26799, 0.00302, 0.00301802, 0.137, 0.1367459],
+    [27199, 0.00202, 0.002019047, 0.126, 0.1258209],
+    [27599, 0.000169, 0.0001692305, 0.122, 0.1224095],
+    [27999, 0.000647, 0.0006470918, 0.126, 0.1257876],
+    [28399, 0.000353, 0.0003525103, 0.122, 0.1216968],
+    [28799, 0.000916, 0.0009161464, 0.12, 0.1198066],
+    [29199, 0.00154, 0.001541443, 0.12, 0.1196231],
+    [29599, 0.000872, 0.0008717043, 0.112, 0.1121987],
+    [29999, 0.0007, 0.0007002171, 0.124, 0.1242916],
+    [30399, 0.000381, 0.0003807514, 0.129, 0.1289406],
+    [30799, 0.00132, 0.001324295, 0.119, 0.1186246],
+    [31199, 0.000473, 0.0004725489, 0.12, 0.1196651],
+    [31599, 0.00101, 0.001007518, 0.117, 0.1167727],
+    [31999, 0.0013, 0.001298031, 0.123, 0.1233531],
+    [32399, 0.00188, 0.001875574, 0.126, 0.1256056],
+    [32799, 0.00197, 0.00196936, 0.125, 0.1251835],
+    [33199, 0.00131, 0.001308334, 0.137, 0.1371465],
+    [33599, 0.000768, 0.000767609, 0.126, 0.1256201],
+    [33999, 0.000805, 0.0008046245, 0.122, 0.1224616],
+    [34399, 8.39e-05, 8.393001e-05, 0.121, 0.1206712],
+    [34799, 0.000451, 0.0004514834, 0.123, 0.1234792],
+    [35199, 0.00141, 0.001408065, 0.12, 0.1203626],
+    [35599, 0.00108, 0.00107664, 0.123, 0.1231145],
+    [35999, 0.00222, 0.002220435, 0.132, 0.1324682],
+    [36399, 0.000792, 0.0007917207, 0.131, 0.1312305],
+    [36799, 0.000256, 0.0002558292, 0.138, 0.1384287],
+    [37199, 0.00218, 0.002176011, 0.116, 0.1156839],
+    [37599, 0.000157, 0.0001571929, 0.124, 0.1239241],
+    [37999, 0.00185, 0.001853519, 0.133, 0.1326451],
+    [38399, 0.000669, 0.0006694377, 0.123, 0.1233165],
+    [38799, 0.00146, 0.001455722, 0.118, 0.1175305],
+    [39199, 0.000389, 0.000389133, 0.128, 0.1279701],
+    [39599, 0.000139, 0.0001386638, 0.115, 0.1149054],
+    [39999, 0.00306, 0.003058704, 0.127, 0.1267908]
+   ]
+  },
+  "W-s2": {
+   "columns": ["step", "deepmd_rmse_e_per_atom", "omnimd_rmse_e_per_atom", "deepmd_rmse_f", "omnimd_rmse_f"],
+   "rows": [
+    [0, 0.11, 0.1102707, 0.848, 0.84802],
+    [399, 0.178, 0.17806, 0.479, 0.478515],
+    [799, 0.138, 0.1378506, 0.413, 0.4125523],
+    [1199, 0.0615, 0.06152835, 0.368, 0.3675703],
+    [1599, 0.0185, 0.01839394, 0.294, 0.2944333],
+    [1999, 0.000946, 0.001058088, 0.257, 0.2573988],
+    [2399, 0.0786, 0.03664546, 0.204, 0.2206012],
+    [2799, 0.0886, 0.08126846, 0.303, 0.3050245],
+    [3199, 0.0415, 0.04247479, 0.213, 0.2128922],
+    [3599, 0.0107, 0.01184072, 0.199, 0.1987286],
+    [3999, 0.00731, 0.01009029, 0.207, 0.2068076],
+    [4399, 0.00918, 0.007692365, 0.197, 0.1967043],
+    [4799, 0.0358, 0.0362852, 0.175, 0.1749333],
+    [5199, 0.00481, 0.004819322, 0.186, 0.1855179],
+    [5599, 0.00162, 0.0007925786, 0.184, 0.183614],
+    [5999, 0.02, 0.01979906, 0.185, 0.1847817],
+    [6399, 0.0445, 0.04479598, 0.182, 0.1822239],
+    [6799, 0.0129, 0.01302405, 0.172, 0.1719748],
+    [7199, 0.00514, 0.005140973, 0.148, 0.1481338],
+    [7599, 0.0188, 0.01854497, 0.15, 0.1496425],
+    [7999, 0.00268, 0.002444058, 0.166, 0.1662797],
+    [8399, 0.0237, 0.02376083, 0.146, 0.1463621],
+    [8799, 0.00177, 0.001630262, 0.146, 0.1462244],
+    [9199, 0.0188, 0.01863643, 0.16, 0.1601117],
+    [9599, 0.0243, 0.02414073, 0.153, 0.1528764],
+    [9999, 0.00195, 0.00184124, 0.154, 0.1541834],
+    [10399, 0.0395, 0.03940484, 0.153, 0.1532816],
+    [10799, 0.0105, 0.01053071, 0.148, 0.1476927],
+    [11199, 0.0183, 0.01833988, 0.145, 0.1452673],
+    [11599, 7.3e-05, 8.57322e-05, 0.149, 0.1484892],
+    [11999, 0.00296, 0.003000666, 0.154, 0.1544259],
+    [12399, 0.0138, 0.01379698, 0.158, 0.1578521],
+    [12799, 0.0014, 0.001384208, 0.174, 0.1738595],
+    [13199, 0.00168, 0.001713443, 0.148, 0.1475412],
+    [13599, 0.00861, 0.008600017, 0.157, 0.1571481],
+    [13999, 0.00553, 0.005531761, 0.146, 0.146409],
+    [14399, 0.00908, 0.009057635, 0.135, 0.1345201],
+    [14799, 0.00406, 0.004090647, 0.14, 0.1395458],
+    [15199, 0.00646, 0.006440552, 0.156, 0.1554982],
+    [15599, 0.00511, 0.005156635, 0.158, 0.157765],
+    [15999, 0.00995, 0.009940632, 0.141, 0.1406674],
+    [16399, 0.000997, 0.0009955933, 0.139, 0.138759],
+    [16799, 0.0028, 0.002811179, 0.146, 0.1462706],
+    [17199, 0.0126, 0.0125517, 0.159, 0.1590332],
+    [17599, 0.00189, 0.001911336, 0.141, 0.1413043],
+    [17999, 0.00768, 0.007686634, 0.156, 0.1563334],
+    [18399, 0.00196, 0.001940937, 0.136, 0.1360201],
+    [18799, 0.00669, 0.006684164, 0.141, 0.1413145],
+    [19199, 0.0034, 0.003394617, 0.137, 0.1369725],
+    [19599, 0.00919, 0.009199126, 0.145, 0.1452429],
+    [19999, 0.00156, 0.001550574, 0.137, 0.1373507],
+    [20399, 0.000709, 0.0007070932, 0.147, 0.1471315],
+    [20799, 0.00402, 0.004019808, 0.144, 0.1439575],
+    [21199, 0.00514, 0.005136435, 0.127, 0.1273659],
+    [21599, 0.00194, 0.001957352, 0.13, 0.1298881],
+    [21999, 0.00301, 0.003010584, 0.156, 0.1561193],
+    [22399, 0.00182, 0.001831951, 0.138, 0.1379381],
+    [22799, 0.00118, 0.001185672, 0.16, 0.159915],
+    [23199, 0.00156, 0.001556054, 0.135, 0.134914],
+    [23599, 0.00423, 0.004226157, 0.135, 0.1348199],
+    [23999, 0.000875, 0.0008641598, 0.141, 0.1406859],
+    [24399, 0.00389, 0.003889509, 0.148, 0.1475964],
+    [24799, 4.86e-05, 5.555451e-05, 0.144, 0.1443041],
+    [25199, 0.00375, 0.003755563, 0.158, 0.1577285],
+    [25599, 0.0035, 0.003496347, 0.133, 0.1326121],
+    [25999, 0.00314, 0.003146932, 0.13, 0.1299499],
+    [26399, 8.14e-05, 9.04216e-05, 0.146, 0.1455569],
+    [26799, 0.00257, 0.002573417, 0.152, 0.1522128],
+    [27199, 0.00262, 0.002611377, 0.132, 0.1323179],
+    [27599, 0.00403, 0.004025822, 0.153, 0.1524727],
+    [27999, 0.00133, 0.001323341, 0.14, 0.1404209],
+    [28399, 8.89e-05, 7.382406e-05, 0.137, 0.1372684],
+    [28799, 0.00204, 0.002035111, 0.144, 0.1443273],
+    [29199, 0.00114, 0.001131339, 0.132, 0.1321446],
+    [29599, 0.000724, 0.0007244613, 0.138, 0.1379009],
+    [29999, 0.00287, 0.002871481, 0.144, 0.1439824],
+    [30399, 0.000309, 0.0003037586, 0.144, 0.1438705],
+    [30799, 0.000197, 0.0001985846, 0.146, 0.1455802],
+    [31199, 2.12e-05, 2.295167e-05, 0.134, 0.1338112],
+    [31599, 0.000226, 0.0002227611, 0.127, 0.1269165],
+    [31999, 0.00186, 0.001857168, 0.15, 0.149563],
+    [32399, 0.000647, 0.0006453693, 0.135, 0.1349351],
+    [32799, 0.00253, 0.00252614, 0.152, 0.1519753],
+    [33199, 0.00111, 0.001109544, 0.157, 0.1573829],
+    [33599, 0.00316, 0.003153409, 0.134, 0.1336278],
+    [33999, 0.000555, 0.0005600779, 0.146, 0.1455751],
+    [34399, 0.00297, 0.002969431, 0.146, 0.1460212],
+    [34799, 0.00196, 0.001964798, 0.146, 0.1458571],
+    [35199, 0.000175, 0.0001693317, 0.137, 0.136752],
+    [35599, 0.0017, 0.001702088, 0.144, 0.1439968],
+    [35999, 0.00232, 0.002324073, 0.144, 0.1440067],
+    [36399, 0.000262, 0.0002579392, 0.15, 0.150462],
+    [36799, 1.81e-06, 5.595296e-06, 0.137, 0.137377],
+    [37199, 8.67e-05, 8.222408e-05, 0.153, 0.15277],
+    [37599, 0.00208, 0.002079759, 0.14, 0.140192],
+    [37999, 0.00192, 0.001921016, 0.14, 0.1400052],
+    [38399, 0.0041, 0.00409267, 0.138, 0.1381286],
+    [38799, 0.000462, 0.0004629556, 0.14, 0.1403701],
+    [39199, 0.00108, 0.001074614, 0.134, 0.1335905],
+    [39599, 0.000817, 0.0008194156, 0.137, 0.1372822],
+    [39999, 0.000249, 0.0002473838, 0.137, 0.1370013]
+   ]
+  },
+  "H-s1": {
+   "columns": ["step", "deepmd_rmse_e_per_atom", "omnimd_rmse_e_per_atom", "deepmd_rmse_f", "omnimd_rmse_f"],
+   "rows": [
+    [0, 1.81, 1.812908, 1.24, 1.240665],
+    [199, 0.0549, 0.05485126, 0.659, 0.6593858],
+    [399, 0.0527, 0.05272629, 1.01, 1.008939],
+    [599, 0.686, 0.6861544, 0.978, 0.9784799],
+    [799, 1.0, 1.003878, 0.829, 0.8288466],
+    [999, 0.135, 0.1348589, 0.726, 0.7258643],
+    [1199, 0.112, 0.1121624, 0.24, 0.2401475],
+    [1399, 0.221, 0.2206693, 0.365, 0.3651708],
+    [1599, 0.271, 0.2711082, 0.533, 0.5333168],
+    [1799, 0.0636, 0.06359872, 0.559, 0.5586586],
+    [1999, 0.373, 0.3727718, 0.505, 0.5050485],
+    [2199, 0.226, 0.2262924, 0.365, 0.364925],
+    [2399, 0.0321, 0.03212568, 0.404, 0.4040051],
+    [2599, 0.37, 0.369852, 0.348, 0.3484297],
+    [2799, 0.107, 0.1070156, 0.559, 0.5586689],
+    [2999, 0.0989, 0.09887381, 0.55, 0.5502202],
+    [3199, 0.00225, 0.002247646, 0.245, 0.2451878],
+    [3399, 0.096, 0.09599228, 0.536, 0.5357206],
+    [3599, 0.0281, 0.02810667, 0.511, 0.5108228],
+    [3799, 0.128, 0.1276845, 0.35, 0.3500244],
+    [3999, 0.0904, 0.09041534, 0.247, 0.2474551],
+    [4199, 0.0161, 0.01605848, 0.22, 0.2197159],
+    [4399, 0.0734, 0.07340875, 0.314, 0.3142906],
+    [4599, 0.0933, 0.09328058, 0.331, 0.3312332],
+    [4799, 0.0296, 0.02963459, 0.413, 0.4134233],
+    [4999, 0.0465, 0.04651105, 0.319, 0.3190467],
+    [5199, 0.124, 0.1239997, 0.379, 0.3785962],
+    [5399, 0.0235, 0.0235416, 0.324, 0.3243127],
+    [5599, 0.0363, 0.03632572, 0.318, 0.3176518],
+    [5799, 0.0252, 0.02515636, 0.293, 0.2926318],
+    [5999, 0.0184, 0.01836981, 0.218, 0.2177892],
+    [6199, 0.014, 0.01403943, 0.304, 0.3035038],
+    [6399, 0.0272, 0.02723054, 0.315, 0.3153007],
+    [6599, 0.0102, 0.01015596, 0.29, 0.2899122],
+    [6799, 0.117, 0.1165038, 0.178, 0.1779296],
+    [6999, 0.0558, 0.05583583, 0.235, 0.235357],
+    [7199, 0.00151, 0.00151477, 0.158, 0.1584288],
+    [7399, 0.0449, 0.04490301, 0.224, 0.2238769],
+    [7599, 0.0365, 0.03648765, 0.279, 0.2793842],
+    [7799, 0.0255, 0.02554227, 0.211, 0.2112826],
+    [7999, 0.0107, 0.01068998, 0.301, 0.300853],
+    [8199, 0.00702, 0.007021489, 0.169, 0.1688279],
+    [8399, 0.00182, 0.001815883, 0.271, 0.271216],
+    [8599, 0.0158, 0.01575475, 0.287, 0.2866747],
+    [8799, 0.0423, 0.04229086, 0.269, 0.2690526],
+    [8999, 0.00624, 0.006242948, 0.296, 0.2964738],
+    [9199, 0.0188, 0.01884524, 0.214, 0.2140288],
+    [9399, 0.0385, 0.03851737, 0.26, 0.2595571],
+    [9599, 0.0251, 0.02510884, 0.192, 0.1919709],
+    [9799, 0.00106, 0.001062853, 0.298, 0.2982592],
+    [9999, 0.0126, 0.01260888, 0.141, 0.14086],
+    [10199, 0.000117, 0.0001167785, 0.296, 0.296407],
+    [10399, 0.00512, 0.005120759, 0.403, 0.403324],
+    [10599, 0.0169, 0.01693639, 0.353, 0.352761],
+    [10799, 0.0213, 0.02125124, 0.191, 0.1912864],
+    [10999, 0.0135, 0.01353001, 0.192, 0.191885],
+    [11199, 0.0136, 0.01363489, 0.344, 0.3442438],
+    [11399, 0.0135, 0.01353633, 0.138, 0.1380725],
+    [11599, 0.0209, 0.02087547, 0.21, 0.2102293],
+    [11799, 0.0188, 0.01882881, 0.35, 0.3501479],
+    [11999, 0.00857, 0.008569703, 0.265, 0.2649917],
+    [12199, 0.00569, 0.005689467, 0.206, 0.2057902],
+    [12399, 0.00836, 0.008362751, 0.219, 0.2192303],
+    [12599, 0.00296, 0.002957681, 0.317, 0.3167234],
+    [12799, 0.0077, 0.007698797, 0.158, 0.1583162],
+    [12999, 0.00942, 0.009418565, 0.149, 0.1486165],
+    [13199, 0.0208, 0.02082117, 0.469, 0.4690561],
+    [13399, 0.00203, 0.002032448, 0.552, 0.5516264],
+    [13599, 0.00476, 0.004758225, 0.299, 0.2990191],
+    [13799, 0.00801, 0.008014679, 0.266, 0.2659216],
+    [13999, 0.00982, 0.009815432, 0.245, 0.2448837],
+    [14199, 0.0128, 0.01276561, 0.348, 0.3480731],
+    [14399, 0.00903, 0.009029774, 0.211, 0.2113631],
+    [14599, 0.00537, 0.005370211, 0.457, 0.4567644],
+    [14799, 0.00176, 0.001758768, 0.369, 0.3686837],
+    [14999, 0.00396, 0.003959073, 0.202, 0.2019641],
+    [15199, 0.0438, 0.04381774, 0.141, 0.1412818],
+    [15399, 0.0145, 0.0145056, 0.326, 0.3256901],
+    [15599, 0.00129, 0.001287384, 0.19, 0.1900783],
+    [15799, 0.00222, 0.002219378, 0.402, 0.4020134],
+    [15999, 0.00507, 0.005067133, 0.318, 0.3175345],
+    [16199, 0.00501, 0.005011344, 0.178, 0.1783195],
+    [16399, 0.00379, 0.003785973, 0.183, 0.1826936],
+    [16599, 0.00189, 0.001893977, 0.272, 0.2719827],
+    [16799, 0.017, 0.01698741, 0.361, 0.3606765],
+    [16999, 0.0123, 0.01232507, 0.539, 0.5391682],
+    [17199, 0.00598, 0.005981458, 0.323, 0.322938],
+    [17399, 0.00447, 0.00446753, 0.193, 0.19263],
+    [17599, 0.0143, 0.01429816, 0.293, 0.2934783],
+    [17799, 0.00869, 0.008688829, 0.379, 0.3788854],
+    [17999, 0.00946, 0.009457006, 0.187, 0.1869819],
+    [18199, 0.00326, 0.0032641, 0.206, 0.206494],
+    [18399, 0.0142, 0.01424257, 0.522, 0.5218529],
+    [18599, 0.0139, 0.01391203, 0.302, 0.3024205],
+    [18799, 0.00814, 0.008141448, 0.349, 0.3485826],
+    [18999, 0.0106, 0.01062925, 0.375, 0.375021],
+    [19199, 0.00405, 0.004051299, 0.164, 0.1635652],
+    [19399, 0.00549, 0.005494789, 0.179, 0.1785215],
+    [19599, 0.0107, 0.01072078, 0.539, 0.5390922],
+    [19799, 0.0118, 0.01184915, 0.272, 0.2721787],
+    [19999, 0.00505, 0.00505251, 0.409, 0.4086274]
+   ]
+  },
+  "H-s2": {
+   "columns": ["step", "deepmd_rmse_e_per_atom", "omnimd_rmse_e_per_atom", "deepmd_rmse_f", "omnimd_rmse_f"],
+   "rows": [
+    [0, 0.0154, 0.01537881, 0.79, 0.7904634],
+    [199, 0.679, 0.6793395, 0.599, 0.5986579],
+    [399, 0.306, 0.3061895, 1.01, 1.007319],
+    [599, 0.213, 0.2127562, 0.882, 0.8820325],
+    [799, 0.879, 0.8785748, 1.07, 1.072396],
+    [999, 0.462, 0.4619685, 0.781, 0.7810862],
+    [1199, 0.177, 0.1769037, 0.564, 0.5643681],
+    [1399, 0.07, 0.06990476, 0.539, 0.5386673],
+    [1599, 0.0317, 0.03191043, 0.336, 0.3360027],
+    [1799, 0.141, 0.140637, 0.549, 0.5495074],
+    [1999, 0.0725, 0.07120696, 0.266, 0.2661297],
+    [2199, 0.00664, 0.006239754, 0.643, 0.6424188],
+    [2399, 0.0159, 0.01536877, 0.351, 0.3505248],
+    [2599, 0.0545, 0.05467677, 0.558, 0.5583217],
+    [2799, 0.2, 0.2000878, 0.332, 0.3316462],
+    [2999, 0.202, 0.2017471, 0.284, 0.2844386],
+    [3199, 0.0384, 0.03857735, 0.372, 0.3718939],
+    [3399, 0.107, 0.1070538, 0.249, 0.24935],
+    [3599, 0.0101, 0.01012519, 0.215, 0.2145652],
+    [3799, 0.0242, 0.02417251, 0.335, 0.3346204],
+    [3999, 0.00798, 0.007983047, 0.514, 0.51444],
+    [4199, 0.0274, 0.02745616, 0.243, 0.242834],
+    [4399, 0.0327, 0.03270471, 0.469, 0.4685208],
+    [4599, 0.0334, 0.03339181, 0.413, 0.4127229],
+    [4799, 0.0522, 0.05216528, 0.327, 0.3265541],
+    [4999, 0.0381, 0.03807624, 0.227, 0.2271867],
+    [5199, 0.0992, 0.09923542, 0.497, 0.497013],
+    [5399, 0.049, 0.04900037, 0.3, 0.2996392],
+    [5599, 0.00754, 0.007530856, 0.315, 0.3145591],
+    [5799, 0.043, 0.04297437, 0.556, 0.5563794],
+    [5999, 0.00793, 0.007927417, 0.223, 0.2234587],
+    [6199, 0.0458, 0.04579691, 0.444, 0.4441665],
+    [6399, 0.00222, 0.002217867, 0.263, 0.2627205],
+    [6599, 0.0106, 0.01060958, 0.189, 0.188531],
+    [6799, 0.0223, 0.02229063, 0.419, 0.4190451],
+    [6999, 0.0139, 0.01390903, 0.306, 0.3060025],
+    [7199, 0.00192, 0.001923257, 0.483, 0.4832854],
+    [7399, 0.0047, 0.004693866, 0.359, 0.3587403],
+    [7599, 0.0478, 0.04782747, 0.217, 0.2174368],
+    [7799, 0.0327, 0.03268228, 0.23, 0.2298719],
+    [7999, 0.00429, 0.004289586, 0.246, 0.2462903],
+    [8199, 0.0379, 0.03788065, 0.277, 0.277491],
+    [8399, 0.00635, 0.006342804, 0.212, 0.2118875],
+    [8599, 0.00422, 0.004215757, 0.253, 0.2530509],
+    [8799, 0.0195, 0.01950399, 0.431, 0.4305628],
+    [8999, 0.017, 0.01698632, 0.224, 0.2241886],
+    [9199, 0.00187, 0.00186882, 0.39, 0.3901357],
+    [9399, 0.0106, 0.01059064, 0.397, 0.3972706],
+    [9599, 0.00525, 0.005247648, 0.344, 0.3437231],
+    [9799, 0.00797, 0.007970556, 0.403, 0.4028108],
+    [9999, 0.0384, 0.03838967, 0.396, 0.3956131],
+    [10199, 0.0179, 0.01784978, 0.3, 0.3003103],
+    [10399, 0.00788, 0.007875478, 0.45, 0.449984],
+    [10599, 0.00834, 0.008335301, 0.32, 0.3199671],
+    [10799, 0.0175, 0.0174628, 0.48, 0.4801438],
+    [10999, 0.00427, 0.004263535, 0.228, 0.2283249],
+    [11199, 0.00598, 0.005976467, 0.217, 0.2165711],
+    [11399, 0.0337, 0.0336806, 0.209, 0.20879],
+    [11599, 0.0594, 0.0594479, 0.178, 0.1778236],
+    [11799, 0.00142, 0.001418066, 0.314, 0.3139412],
+    [11999, 0.00494, 0.004941934, 0.302, 0.3022845],
+    [12199, 0.00662, 0.006622463, 0.549, 0.5488393],
+    [12399, 0.00539, 0.005385314, 0.186, 0.1861076],
+    [12599, 0.00397, 0.003982228, 0.275, 0.2752228],
+    [12799, 0.00819, 0.008194428, 0.306, 0.3056471],
+    [12999, 0.00988, 0.009882942, 0.235, 0.234582],
+    [13199, 0.00327, 0.003265835, 0.352, 0.3519844],
+    [13399, 0.000283, 0.0002836773, 0.215, 0.2149559],
+    [13599, 0.00381, 0.003809123, 0.278, 0.2781294],
+    [13799, 0.0248, 0.02479632, 0.372, 0.3724958],
+    [13999, 0.0152, 0.01519943, 0.479, 0.4792741],
+    [14199, 0.00375, 0.003749806, 0.164, 0.1639865],
+    [14399, 0.00665, 0.006648236, 0.345, 0.3450161],
+    [14599, 0.0028, 0.002795739, 0.404, 0.4039754],
+    [14799, 0.0108, 0.01081882, 0.323, 0.3232947],
+    [14999, 0.0991, 0.099058, 0.22, 0.2201306],
+    [15199, 0.00559, 0.00558672, 0.459, 0.4591275],
+    [15399, 0.0102, 0.01017318, 0.538, 0.537797],
+    [15599, 0.000859, 0.0008579143, 0.403, 0.4025241],
+    [15799, 0.0172, 0.0172159, 0.424, 0.423565],
+    [15999, 0.00327, 0.003271124, 0.294, 0.29421],
+    [16199, 0.0296, 0.02958528, 0.256, 0.2560159],
+    [16399, 0.00986, 0.009858955, 0.227, 0.2272908],
+    [16599, 0.0087, 0.008701059, 0.282, 0.2815683],
+    [16799, 0.000155, 0.0001560555, 0.449, 0.449415],
+    [16999, 0.00415, 0.004148849, 0.271, 0.2714044],
+    [17199, 0.00844, 0.008443563, 0.472, 0.4724702],
+    [17399, 0.00909, 0.00909168, 0.538, 0.5379948],
+    [17599, 0.00685, 0.006843987, 0.33, 0.3295226],
+    [17799, 0.001, 0.001001312, 0.34, 0.3395328],
+    [17999, 0.00984, 0.009840056, 0.245, 0.2445562],
+    [18199, 0.0202, 0.02015576, 0.39, 0.3896115],
+    [18399, 0.00941, 0.00941449, 0.358, 0.3584328],
+    [18599, 0.0153, 0.01533076, 0.49, 0.489587],
+    [18799, 0.00573, 0.0057265, 0.164, 0.1639835],
+    [18999, 0.00182, 0.001819078, 0.189, 0.1886456],
+    [19199, 0.0248, 0.02484208, 0.208, 0.2077976],
+    [19399, 0.0181, 0.01805446, 0.438, 0.4380127],
+    [19599, 0.00274, 0.00274188, 0.229, 0.2293806],
+    [19799, 0.0159, 0.01586556, 0.424, 0.423559],
+    [19999, 0.0409, 0.04089415, 0.177, 0.177457]
+   ]
+  },
+  "C-s1": {
+   "columns": ["step", "deepmd_rmse_e_per_atom", "omnimd_rmse_e_per_atom", "deepmd_rmse_f", "omnimd_rmse_f", "deepmd_rmse_v_per_atom", "omnimd_rmse_v_per_atom"],
+   "rows": [
+    [0, 1.89, 1.888962, 0.683, 0.6825445, 0.0298, 0.02978963],
+    [49, 0.039, 0.03899488, 0.771, 0.7711522, 0.241, 0.240562],
+    [99, 0.145, 0.1453692, 1.41, 1.412126, 0.332, 0.3316183],
+    [149, 0.196, 0.1964008, 1.15, 1.147301, 0.257, 0.256906],
+    [199, 0.112, 0.1118342, 1.23, 1.232449, 0.285, 0.2854695],
+    [249, 0.0416, 0.04161043, 0.84, 0.8400591, 0.108, 0.1082739],
+    [299, 0.154, 0.1539744, 0.552, 0.5523571, 0.142, 0.1422565],
+    [349, 0.0632, 0.06320382, 0.793, 0.7925651, 0.158, 0.1577552],
+    [399, 0.022, 0.02200241, 0.864, 0.8635393, 0.253, 0.2528947],
+    [449, 0.0183, 0.01826509, 1.22, 1.224432, 0.244, 0.2435873],
+    [499, 0.0463, 0.04633384, 1.03, 1.025168, 0.42, 0.4197677],
+    [549, 0.034, 0.03395811, 0.784, 0.7836761, 0.284, 0.2844102],
+    [599, 0.0316, 0.03155564, 1.04, 1.036236, 0.259, 0.2586149],
+    [649, 0.148, 0.1477668, 0.716, 0.7159215, 0.205, 0.2045295],
+    [699, 0.229, 0.2285638, 0.567, 0.5666885, 0.14, 0.1398714],
+    [749, 0.0516, 0.05159718, 0.821, 0.8214316, 0.199, 0.1986412],
+    [799, 0.0826, 0.08256453, 0.873, 0.8733413, 0.406, 0.4062288],
+    [849, 0.0481, 0.04814514, 0.585, 0.5847294, 0.406, 0.4059101],
+    [899, 0.243, 0.2432819, 0.908, 0.9076498, 0.148, 0.1480448],
+    [949, 0.0155, 0.01552696, 0.895, 0.8953069, 0.366, 0.3664032],
+    [999, 0.00365, 0.003646282, 0.805, 0.8046761, 0.192, 0.1917697],
+    [1049, 0.113, 0.1127503, 0.914, 0.9144624, 0.523, 0.5231343],
+    [1099, 0.0177, 0.01767887, 0.874, 0.873557, 0.479, 0.47867],
+    [1149, 0.0283, 0.0283404, 0.98, 0.9804021, 0.375, 0.3746152],
+    [1199, 0.037, 0.03697353, 0.734, 0.7340027, 0.489, 0.4889332],
+    [1249, 0.11, 0.1095719, 0.437, 0.4371281, 0.228, 0.2283382],
+    [1299, 0.0491, 0.04905086, 0.779, 0.778732, 0.248, 0.2477058],
+    [1349, 0.0625, 0.06246012, 1.37, 1.365882, 0.512, 0.5118288],
+    [1399, 0.0358, 0.03578681, 0.787, 0.7868457, 0.442, 0.4422009],
+    [1449, 0.0316, 0.03157269, 0.623, 0.6227895, 0.397, 0.3966201],
+    [1499, 0.029, 0.02895293, 0.873, 0.8726458, 0.43, 0.4296207],
+    [1549, 0.036, 0.03595182, 0.719, 0.7187149, 0.188, 0.1882676],
+    [1599, 0.09, 0.09000491, 1.22, 1.216698, 0.333, 0.333393],
+    [1649, 0.0339, 0.03388787, 0.395, 0.3951521, 0.324, 0.324239],
+    [1699, 0.0075, 0.007500324, 0.756, 0.7557067, 0.337, 0.3373515],
+    [1749, 0.00296, 0.00296404, 0.786, 0.7856815, 0.257, 0.2568225],
+    [1799, 0.0517, 0.05173574, 0.776, 0.7756618, 0.198, 0.1981656],
+    [1849, 0.0424, 0.04241727, 1.32, 1.321086, 0.438, 0.4381671],
+    [1899, 0.0508, 0.05075033, 0.706, 0.7064, 0.202, 0.201946],
+    [1949, 0.0387, 0.03868663, 0.992, 0.9920739, 0.197, 0.1974048],
+    [1999, 0.0202, 0.02024992, 0.801, 0.8006479, 0.323, 0.3226697],
+    [2049, 0.00356, 0.00356176, 0.883, 0.8833075, 0.186, 0.1861346],
+    [2099, 0.0936, 0.09358318, 0.691, 0.6907332, 0.137, 0.1369581],
+    [2149, 0.0829, 0.08289952, 0.942, 0.9422267, 0.187, 0.1869377],
+    [2199, 0.128, 0.1278541, 0.711, 0.7107443, 0.21, 0.2104849],
+    [2249, 0.0736, 0.07362816, 0.909, 0.909302, 0.278, 0.2776516],
+    [2299, 0.0736, 0.07355058, 0.478, 0.4784413, 0.231, 0.2313591],
+    [2349, 0.023, 0.02303685, 0.466, 0.4655563, 0.252, 0.252388],
+    [2399, 0.0155, 0.015531, 0.956, 0.9558126, 0.116, 0.1163091],
+    [2449, 0.0628, 0.062773, 0.924, 0.9243221, 0.303, 0.3027096],
+    [2499, 0.0579, 0.05788194, 0.943, 0.9432856, 0.175, 0.1747511],
+    [2549, 0.0483, 0.04826127, 0.89, 0.8901347, 0.174, 0.1738372],
+    [2599, 0.0327, 0.03270805, 0.805, 0.8047065, 0.274, 0.2744079],
+    [2649, 0.0691, 0.0690887, 0.868, 0.8684772, 0.368, 0.3683289],
+    [2699, 0.0411, 0.04112116, 0.485, 0.4852257, 0.192, 0.1920776],
+    [2749, 0.0837, 0.0836896, 1.1, 1.101601, 0.285, 0.2852512],
+    [2799, 0.0447, 0.04469214, 1.11, 1.114045, 0.173, 0.1728208],
+    [2849, 0.0872, 0.08716214, 0.776, 0.7762792, 0.121, 0.1211189],
+    [2899, 0.0422, 0.04222871, 0.667, 0.6671293, 0.263, 0.2625677],
+    [2949, 0.0387, 0.03870142, 0.781, 0.7813336, 0.268, 0.2681654],
+    [2999, 0.0379, 0.03790797, 0.882, 0.881672, 0.314, 0.3139665],
+    [3049, 0.0486, 0.04861526, 1.01, 1.006392, 0.147, 0.1474078],
+    [3099, 0.0363, 0.03631427, 0.671, 0.6711873, 0.173, 0.1730324],
+    [3149, 0.0577, 0.05767871, 0.457, 0.456781, 0.186, 0.1864183],
+    [3199, 0.0162, 0.0162458, 0.464, 0.4640107, 0.322, 0.3218202],
+    [3249, 0.0389, 0.0389398, 0.573, 0.5732317, 0.198, 0.1980715],
+    [3299, 0.0665, 0.06648681, 1.01, 1.010083, 0.246, 0.2455242],
+    [3349, 0.0538, 0.05379926, 0.864, 0.864311, 0.343, 0.3432433],
+    [3399, 0.0227, 0.02265662, 0.6, 0.6000142, 0.162, 0.1623763],
+    [3449, 0.0457, 0.04567988, 0.846, 0.845748, 0.239, 0.2393365],
+    [3499, 0.0224, 0.022422, 0.673, 0.6730635, 0.239, 0.2385286],
+    [3549, 0.0448, 0.0448248, 0.856, 0.8563447, 0.251, 0.2505543],
+    [3599, 0.00911, 0.00911203, 0.772, 0.7715797, 0.339, 0.3386295],
+    [3649, 0.0746, 0.07455346, 0.964, 0.9637616, 0.148, 0.1476361],
+    [3699, 0.0506, 0.05064901, 0.967, 0.966836, 0.249, 0.2487285],
+    [3749, 0.0203, 0.02028012, 0.77, 0.7697384, 0.322, 0.3217358],
+    [3799, 0.0507, 0.05074348, 0.469, 0.4688324, 0.173, 0.1729409],
+    [3849, 0.0443, 0.04428609, 0.862, 0.8617186, 0.25, 0.2502777],
+    [3899, 0.00931, 0.009308693, 0.811, 0.8109958, 0.16, 0.1596249],
+    [3949, 0.021, 0.02103263, 0.709, 0.7093412, 0.237, 0.2370059],
+    [3999, 0.102, 0.1017993, 0.664, 0.6637551, 0.0982, 0.09824503],
+    [4049, 0.0583, 0.05831991, 0.99, 0.9898216, 0.12, 0.1201862],
+    [4099, 0.0566, 0.05661582, 0.474, 0.4737409, 0.196, 0.1963468],
+    [4149, 0.0799, 0.07986075, 0.952, 0.9517235, 0.267, 0.2672399],
+    [4199, 0.0232, 0.02315863, 0.406, 0.4055888, 0.219, 0.2189941],
+    [4249, 0.0157, 0.01573081, 0.916, 0.915929, 0.0822, 0.08216124],
+    [4299, 0.0571, 0.05709398, 1.01, 1.007957, 0.127, 0.1266664],
+    [4349, 0.00987, 0.009866611, 0.926, 0.925703, 0.102, 0.1015765],
+    [4399, 0.0208, 0.02082907, 0.71, 0.7102826, 0.234, 0.233938],
+    [4449, 0.0702, 0.07024956, 0.947, 0.9469709, 0.13, 0.1296053],
+    [4499, 0.0492, 0.04916071, 0.859, 0.8585928, 0.245, 0.2450052],
+    [4549, 0.049, 0.04896948, 1.04, 1.038119, 0.121, 0.1214304],
+    [4599, 0.00351, 0.003508503, 0.464, 0.4641596, 0.31, 0.3104886],
+    [4649, 0.0484, 0.04839204, 0.857, 0.8571253, 0.24, 0.2401293],
+    [4699, 0.0176, 0.01763524, 0.395, 0.3952439, 0.255, 0.2551963],
+    [4749, 0.0548, 0.05477062, 1.02, 1.018456, 0.34, 0.3396037],
+    [4799, 0.0408, 0.04078153, 0.574, 0.5736759, 0.185, 0.1854066],
+    [4849, 0.0237, 0.02373355, 0.71, 0.7104963, 0.234, 0.23435],
+    [4899, 0.043, 0.04303021, 1.2, 1.202921, 0.229, 0.2291619],
+    [4949, 0.0298, 0.0298204, 0.671, 0.671256, 0.235, 0.2354656],
+    [4999, 0.0556, 0.055624, 0.613, 0.6132855, 0.228, 0.2275565]
+   ]
+  },
+  "C-s2": {
+   "columns": ["step", "deepmd_rmse_e_per_atom", "omnimd_rmse_e_per_atom", "deepmd_rmse_f", "omnimd_rmse_f", "deepmd_rmse_v_per_atom", "omnimd_rmse_v_per_atom"],
+   "rows": [
+    [0, 0.0395, 0.03947587, 0.599, 0.5994907, 0.0619, 0.06187176],
+    [49, 0.0278, 0.02782745, 0.798, 0.7980477, 0.526, 0.5262718],
+    [99, 0.22, 0.219563, 1.44, 1.441282, 0.197, 0.1970047],
+    [149, 0.0588, 0.05884404, 1.07, 1.073804, 0.0195, 0.01952166],
+    [199, 0.0776, 0.07757036, 0.818, 0.8178337, 0.128, 0.1283743],
+    [249, 0.199, 0.1994191, 0.883, 0.8830378, 0.411, 0.4113462],
+    [299, 0.0594, 0.0594151, 0.66, 0.660248, 0.0323, 0.03227924],
+    [349, 0.0844, 0.08442613, 0.832, 0.8317679, 0.157, 0.1569308],
+    [399, 0.0197, 0.01974968, 0.774, 0.7744722, 0.0203, 0.02029956],
+    [449, 0.0877, 0.0877285, 1.18, 1.183933, 0.208, 0.2079727],
+    [499, 0.0414, 0.04142009, 1.05, 1.05072, 0.161, 0.1609468],
+    [549, 0.118, 0.1179268, 1.21, 1.211077, 0.188, 0.1878521],
+    [599, 0.148, 0.1484152, 0.794, 0.7943157, 0.212, 0.2119078],
+    [649, 0.00534, 0.005338907, 1.11, 1.112697, 0.298, 0.2984105],
+    [699, 0.178, 0.1777398, 0.849, 0.8494109, 0.278, 0.2778169],
+    [749, 0.0467, 0.04670227, 1.05, 1.049903, 0.272, 0.2717583],
+    [799, 0.034, 0.03395398, 0.944, 0.9437374, 0.29, 0.2899312],
+    [849, 0.0959, 0.09595777, 0.96, 0.9595528, 0.272, 0.2717055],
+    [899, 0.0727, 0.07270432, 0.817, 0.8174578, 0.351, 0.3512005],
+    [949, 0.0282, 0.0282124, 0.667, 0.6669367, 0.269, 0.2690785],
+    [999, 0.0435, 0.04350113, 1.05, 1.048861, 0.415, 0.4145909],
+    [1049, 0.0627, 0.06273919, 1.01, 1.012227, 0.364, 0.3641358],
+    [1099, 0.0123, 0.01242462, 0.882, 0.8817424, 0.346, 0.3462195],
+    [1149, 0.0959, 0.09593855, 1.0, 0.9997646, 0.146, 0.1451074],
+    [1199, 0.0565, 0.05648928, 0.712, 0.7120277, 0.382, 0.381769],
+    [1249, 0.00633, 0.006338797, 0.878, 0.8780854, 0.36, 0.3602681],
+    [1299, 0.0148, 0.01483952, 1.19, 1.185039, 0.323, 0.3227178],
+    [1349, 0.0124, 0.01234961, 1.67, 1.670765, 0.59, 0.5901731],
+    [1399, 0.0556, 0.05562418, 0.862, 0.8623534, 0.348, 0.3481074],
+    [1449, 0.0348, 0.03480454, 1.12, 1.118866, 0.354, 0.354239],
+    [1499, 0.0451, 0.04510043, 0.764, 0.7642611, 0.305, 0.3054191],
+    [1549, 0.0217, 0.02174285, 0.789, 0.7889164, 0.0493, 0.04932398],
+    [1599, 0.0556, 0.05558955, 1.02, 1.024387, 0.276, 0.276274],
+    [1649, 0.000546, 0.0005465674, 0.915, 0.9145216, 0.267, 0.2668059],
+    [1699, 0.0952, 0.09522393, 0.754, 0.7539596, 0.31, 0.3104349],
+    [1749, 0.0543, 0.05431212, 0.648, 0.6480346, 0.241, 0.2409061],
+    [1799, 0.0314, 0.03139281, 1.02, 1.020971, 0.389, 0.3890382],
+    [1849, 0.0173, 0.0172886, 1.12, 1.123188, 0.209, 0.2085772],
+    [1899, 0.0203, 0.02029123, 0.992, 0.9917481, 0.184, 0.1837493],
+    [1949, 0.0329, 0.03287234, 0.775, 0.77469, 0.168, 0.1683411],
+    [1999, 0.000477, 0.0004737977, 1.02, 1.023521, 0.298, 0.2979412],
+    [2049, 0.0723, 0.07227801, 0.549, 0.5493792, 0.134, 0.1340045],
+    [2099, 0.0303, 0.03030158, 1.02, 1.017462, 0.187, 0.1870847],
+    [2149, 0.00684, 0.006839043, 0.78, 0.7803987, 0.151, 0.1512773],
+    [2199, 0.0245, 0.02453334, 0.793, 0.7928571, 0.193, 0.193016],
+    [2249, 0.0155, 0.01553218, 0.978, 0.9776153, 0.216, 0.2159194],
+    [2299, 0.0279, 0.02792149, 0.908, 0.90848, 0.181, 0.1811438],
+    [2349, 0.0305, 0.03048837, 0.686, 0.6863369, 0.244, 0.2436486],
+    [2399, 0.0156, 0.01560507, 0.642, 0.642139, 0.189, 0.1893982],
+    [2449, 0.0197, 0.01974281, 0.792, 0.7916388, 0.195, 0.1951039],
+    [2499, 0.0792, 0.07923444, 1.25, 1.248981, 0.225, 0.2254497],
+    [2549, 0.0163, 0.01634267, 1.0, 1.00199, 0.299, 0.2992545],
+    [2599, 0.0359, 0.03590557, 1.31, 1.311276, 0.214, 0.2136768],
+    [2649, 0.0434, 0.04337012, 0.68, 0.6798826, 0.224, 0.2235644],
+    [2699, 0.0262, 0.02616954, 0.869, 0.8691051, 0.17, 0.1703359],
+    [2749, 0.0229, 0.0228926, 1.27, 1.266637, 0.189, 0.1889103],
+    [2799, 0.0323, 0.03226317, 1.11, 1.108828, 0.309, 0.3094214],
+    [2849, 0.00844, 0.008437345, 1.32, 1.322018, 0.36, 0.3597338],
+    [2899, 0.0935, 0.09347383, 0.526, 0.5257611, 0.573, 0.5734057],
+    [2949, 0.0699, 0.06994956, 1.25, 1.247803, 0.206, 0.2060022],
+    [2999, 0.0223, 0.0223389, 1.1, 1.095509, 0.31, 0.3097629],
+    [3049, 0.0715, 0.07150025, 0.8, 0.8000299, 0.222, 0.2216509],
+    [3099, 0.0121, 0.01214452, 0.841, 0.8406264, 0.144, 0.1437872],
+    [3149, 0.0144, 0.01438271, 1.15, 1.148066, 0.171, 0.1706719],
+    [3199, 0.0299, 0.02993414, 0.69, 0.689883, 0.098, 0.09801161],
+    [3249, 0.0393, 0.03933209, 1.02, 1.024649, 0.216, 0.2159928],
+    [3299, 0.0589, 0.0589248, 0.514, 0.5145015, 0.0742, 0.07423032],
+    [3349, 0.0125, 0.01247824, 1.1, 1.096609, 0.351, 0.3513594],
+    [3399, 0.015, 0.01499806, 0.706, 0.7061994, 0.107, 0.1073671],
+    [3449, 0.0523, 0.05228018, 0.91, 0.9102739, 0.0734, 0.07341856],
+    [3499, 0.00549, 0.005488183, 1.49, 1.491085, 0.403, 0.4030736],
+    [3549, 0.0483, 0.04833509, 0.978, 0.9775833, 0.0854, 0.08542902],
+    [3599, 0.0769, 0.07692491, 1.25, 1.246692, 0.2, 0.1997547],
+    [3649, 0.077, 0.07701331, 0.74, 0.7396642, 0.0853, 0.08535392],
+    [3699, 0.0287, 0.02872702, 0.729, 0.728681, 0.0811, 0.08112439],
+    [3749, 0.00405, 0.004051601, 0.962, 0.9617478, 0.141, 0.1411172],
+    [3799, 0.0281, 0.02814253, 1.13, 1.128263, 0.13, 0.1299376],
+    [3849, 0.0346, 0.03462646, 1.07, 1.071226, 0.0989, 0.09893032],
+    [3899, 0.00792, 0.00791611, 1.32, 1.32002, 0.351, 0.3513964],
+    [3949, 0.0735, 0.07351631, 0.776, 0.7762333, 0.0785, 0.07848463],
+    [3999, 0.0354, 0.03535288, 0.666, 0.6662315, 0.195, 0.1945916],
+    [4049, 0.0571, 0.05705476, 0.89, 0.8897733, 0.215, 0.2152992],
+    [4099, 0.0667, 0.06669935, 0.712, 0.7124449, 0.148, 0.1479677],
+    [4149, 0.0764, 0.07644873, 0.712, 0.7124482, 0.093, 0.09304895],
+    [4199, 0.00222, 0.002219631, 0.913, 0.9129952, 0.156, 0.1564016],
+    [4249, 0.0729, 0.07294075, 0.446, 0.4459062, 0.51, 0.5101265],
+    [4299, 0.0356, 0.03558616, 0.654, 0.6536087, 0.0739, 0.07390466],
+    [4349, 0.057, 0.05697478, 0.873, 0.8727302, 0.0918, 0.09178544],
+    [4399, 0.0301, 0.03006408, 0.759, 0.7593873, 0.0649, 0.06492825],
+    [4449, 0.0733, 0.07325686, 0.67, 0.6699032, 0.198, 0.197621],
+    [4499, 0.0517, 0.05165064, 1.01, 1.008241, 0.117, 0.1168954],
+    [4549, 0.002, 0.001996757, 0.963, 0.9634721, 0.139, 0.1386083],
+    [4599, 0.0829, 0.08291916, 0.705, 0.7046002, 0.0743, 0.07430778],
+    [4649, 0.0288, 0.02883041, 1.12, 1.11501, 0.146, 0.1460407],
+    [4699, 0.0285, 0.02850682, 1.27, 1.268208, 0.163, 0.1628953],
+    [4749, 0.0565, 0.05651236, 0.538, 0.5383234, 0.52, 0.5195617],
+    [4799, 0.00196, 0.001962433, 1.04, 1.038961, 0.211, 0.2109594],
+    [4849, 0.0174, 0.01739378, 0.795, 0.7947793, 0.146, 0.1464488],
+    [4899, 0.0119, 0.01192263, 1.32, 1.319653, 0.35, 0.3498106],
+    [4949, 0.0949, 0.09490582, 0.525, 0.5252104, 0.553, 0.5527731],
+    [4999, 0.0617, 0.06169327, 0.891, 0.8908943, 0.216, 0.2164286]
+   ]
+  }
+ },
+ "gradients_note": "Gradient of step 1 at the start model, both programs with the prefactors rounded to float32; bar 1e-9 of the largest entry of each array. Rows: array, shape, largest entry in DeePMD-kit, largest difference over it.",
+ "gradients": {
+  "W-s1": {
+   "largest_difference_over_largest_entry": 1.099464276558681e-14,
+   "loss": {
+    "start_pref_e": 0.019999999552965164,
+    "limit_pref_e": 1.0,
+    "start_pref_f": 1000.0,
+    "limit_pref_f": 1.0,
+    "start_pref_v": 0.0,
+    "limit_pref_v": 0.0
+   },
+   "arrays": [
+    ["atomic_model.descriptor.type_embedding.embedding.embedding_net.layers.0.matrix", [2, 8], 0.2135768986620116, 2.859029545653975e-15],
+    ["atomic_model.descriptor.se_atten.filter_layers.networks.0.layers.0.matrix", [9, 25], 3.2521035778367504, 1.3655444828896378e-15],
+    ["atomic_model.descriptor.se_atten.filter_layers.networks.0.layers.0.bias", [25], 0.436591179960274, 2.7336552048088566e-15],
+    ["atomic_model.descriptor.se_atten.filter_layers.networks.0.layers.1.matrix", [25, 50], 0.3804733708087692, 3.0639047704663867e-15],
+    ["atomic_model.descriptor.se_atten.filter_layers.networks.0.layers.1.bias", [50], 0.39091276482738097, 3.2660905275956372e-15],
+    ["atomic_model.descriptor.se_atten.filter_layers.networks.0.layers.2.matrix", [50, 100], 0.38039499864236115, 3.940117742328943e-15],
+    ["atomic_model.descriptor.se_atten.filter_layers.networks.0.layers.2.bias", [100], 0.21920078111413657, 3.5454076088941896e-15],
+    ["atomic_model.fitting_net.filter_layers.networks.0.layers.0.matrix", [1608, 240], 0.7258176020969267, 2.906272513498649e-15],
+    ["atomic_model.fitting_net.filter_layers.networks.0.layers.0.bias", [240], 0.39401016183021226, 5.635504523376107e-15],
+    ["atomic_model.fitting_net.filter_layers.networks.0.layers.1.matrix", [240, 240], 0.03492259960719584, 7.053619614788067e-15],
+    ["atomic_model.fitting_net.filter_layers.networks.0.layers.1.bias", [240], 0.027135484463399744, 9.077808576476928e-15],
+    ["atomic_model.fitting_net.filter_layers.networks.0.layers.1.idt", [240], 0.232392489947868, 9.315855682361808e-15],
+    ["atomic_model.fitting_net.filter_layers.networks.0.layers.2.matrix", [240, 240], 0.03164128833736297, 7.785104416808212e-15],
+    ["atomic_model.fitting_net.filter_layers.networks.0.layers.2.bias", [240], 0.022545127041694462, 9.848895706570511e-15],
+    ["atomic_model.fitting_net.filter_layers.networks.0.layers.2.idt", [240], 0.31629800363877314, 9.828150772967352e-15],
+    ["atomic_model.fitting_net.filter_layers.networks.0.layers.3.matrix", [240, 1], 2.065852066760367, 8.168731075098747e-15],
+    ["atomic_model.fitting_net.filter_layers.networks.0.layers.3.bias", [1], 1.454091041924724, 1.099464276558681e-14]
+   ]
+  },
+  "W-s2": {
+   "largest_difference_over_largest_entry": 1.7026068001407257e-13,
+   "loss": {
+    "start_pref_e": 0.019999999552965164,
+    "limit_pref_e": 1.0,
+    "start_pref_f": 1000.0,
+    "limit_pref_f": 1.0,
+    "start_pref_v": 0.0,
+    "limit_pref_v": 0.0
+   },
+   "arrays": [
+    ["atomic_model.descriptor.type_embedding.embedding.embedding_net.layers.0.matrix", [2, 8], 0.41121435637061665, 1.4849254508845455e-15],
+    ["atomic_model.descriptor.se_atten.filter_layers.networks.0.layers.0.matrix", [9, 25], 13.694619976023077, 9.079841498027998e-16],
+    ["atomic_model.descriptor.se_atten.filter_layers.networks.0.layers.0.bias", [25], 1.2082996810547668, 2.0214278729621192e-15],
+    ["atomic_model.descriptor.se_atten.filter_layers.networks.0.layers.1.matrix", [25, 50], 0.47174799728328815, 1.882739142116098e-15],
+    ["atomic_model.descriptor.se_atten.filter_layers.networks.0.layers.1.bias", [50], 0.4734706273195646, 1.172430728079592e-15],
+    ["atomic_model.descriptor.se_atten.filter_layers.networks.0.layers.2.matrix", [50, 100], 2.1226380753756486, 1.6737255964711592e-15],
+    ["atomic_model.descriptor.se_atten.filter_layers.networks.0.layers.2.bias", [100], 1.174061901280297, 1.1347507555584333e-15],
+    ["atomic_model.fitting_net.filter_layers.networks.0.layers.0.matrix", [1608, 240], 2.3052658097348373, 1.8300915563662773e-15],
+    ["atomic_model.fitting_net.filter_layers.networks.0.layers.0.bias", [240], 0.45279384393194116, 5.332967996187402e-15],
+    ["atomic_model.fitting_net.filter_layers.networks.0.layers.1.matrix", [240, 240], 0.12495858529591902, 1.901887058388329e-15],
+    ["atomic_model.fitting_net.filter_layers.networks.0.layers.1.bias", [240], 0.023498941502132525, 9.81823893148454e-15],
+    ["atomic_model.fitting_net.filter_layers.networks.0.layers.1.idt", [240], 0.32140178090545524, 9.672082277182164e-15],
+    ["atomic_model.fitting_net.filter_layers.networks.0.layers.2.matrix", [240, 240], 0.15500625350406227, 2.3277930718693212e-15],
+    ["atomic_model.fitting_net.filter_layers.networks.0.layers.2.bias", [240], 0.02502779763862368, 1.1783018033554567e-14],
+    ["atomic_model.fitting_net.filter_layers.networks.0.layers.2.idt", [240], 0.3415696523530731, 6.642915408164625e-15],
+    ["atomic_model.fitting_net.filter_layers.networks.0.layers.3.matrix", [240, 1], 7.517525541768135, 2.1709641518758636e-15],
+    ["atomic_model.fitting_net.filter_layers.networks.0.layers.3.bias", [1], 0.08468791227150886, 1.7026068001407257e-13]
+   ]
+  },
+  "H-s1": {
+   "largest_difference_over_largest_entry": 4.565670334129564e-14,
+   "loss": {
+    "start_pref_e": 0.019999999552965164,
+    "limit_pref_e": 1.0,
+    "start_pref_f": 1000.0,
+    "limit_pref_f": 1.0,
+    "start_pref_v": 0.0,
+    "limit_pref_v": 0.0
+   },
+   "arrays": [
+    ["atomic_model.descriptor.type_embedding.embedding.embedding_net.layers.0.matrix", [5, 8], 0.10101029382550339, 8.24339022226102e-15],
+    ["atomic_model.descriptor.type_embedding.embedding.embedding_net.layers.0.bias", [8], 0.14417755758554993, 1.0973051816001976e-14],
+    ["atomic_model.descriptor.se_atten.filter_layers.networks.0.layers.0.matrix", [17, 25], 1.982459180270312, 2.4641018372366246e-15],
+    ["atomic_model.descriptor.se_atten.filter_layers.networks.0.layers.0.bias", [25], 0.134381038119176, 9.70756047276291e-15],
+    ["atomic_model.descriptor.se_atten.filter_layers.networks.0.layers.1.matrix", [25, 50], 0.3326461956935481, 6.6750982815865715e-15],
+    ["atomic_model.descriptor.se_atten.filter_layers.networks.0.layers.1.bias", [50], 0.05302946965813574, 1.3673800956956372e-14],
+    ["atomic_model.descriptor.se_atten.filter_layers.networks.0.layers.2.matrix", [50, 100], 0.13836467946878328, 8.42508493014229e-15],
+    ["atomic_model.descriptor.se_atten.filter_layers.networks.0.layers.2.bias", [100], 0.038178400211001884, 1.7266174518261407e-14],
+    ["atomic_model.fitting_net.filter_layers.networks.0.layers.0.matrix", [1608, 240], 0.23676323733237795, 2.6376580181447308e-14],
+    ["atomic_model.fitting_net.filter_layers.networks.0.layers.0.bias", [240], 0.11351927184636225, 4.058716618998508e-14],
+    ["atomic_model.fitting_net.filter_layers.networks.0.layers.1.matrix", [240, 240], 0.015812566952707677, 2.962044934984673e-14],
+    ["atomic_model.fitting_net.filter_layers.networks.0.layers.1.bias", [240], 0.010511951307733232, 4.4556460052204816e-14],
+    ["atomic_model.fitting_net.filter_layers.networks.0.layers.1.idt", [240], 0.09897437179212681, 4.290608762953554e-14],
+    ["atomic_model.fitting_net.filter_layers.networks.0.layers.2.matrix", [240, 240], 0.0143918045193107, 3.266512280367124e-14],
+    ["atomic_model.fitting_net.filter_layers.networks.0.layers.2.bias", [240], 0.009669640475466137, 4.4132144951306774e-14],
+    ["atomic_model.fitting_net.filter_layers.networks.0.layers.2.idt", [240], 0.13860552289677885, 4.565670334129564e-14],
+    ["atomic_model.fitting_net.filter_layers.networks.0.layers.3.matrix", [240, 1], 0.8937882908545374, 3.651933825713074e-14],
+    ["atomic_model.fitting_net.filter_layers.networks.0.layers.3.bias", [1], 0.6381437342944146, 4.471207691855615e-14]
+   ]
+  },
+  "H-s2": {
+   "largest_difference_over_largest_entry": 1.827050985088676e-15,
+   "loss": {
+    "start_pref_e": 0.019999999552965164,
+    "limit_pref_e": 1.0,
+    "start_pref_f": 1000.0,
+    "limit_pref_f": 1.0,
+    "start_pref_v": 0.0,
+    "limit_pref_v": 0.0
+   },
+   "arrays": [
+    ["atomic_model.descriptor.type_embedding.embedding.embedding_net.layers.0.matrix", [5, 8], 0.19748900602555616, 1.827050985088676e-15],
+    ["atomic_model.descriptor.type_embedding.embedding.embedding_net.layers.0.bias", [8], 0.32735014044711735, 8.478864734170707e-16],
+    ["atomic_model.descriptor.se_atten.filter_layers.networks.0.layers.0.matrix", [17, 25], 8.601744363509836, 4.130224671488447e-16],
+    ["atomic_model.descriptor.se_atten.filter_layers.networks.0.layers.0.bias", [25], 0.6140408464213136, 5.424181621282874e-16],
+    ["atomic_model.descriptor.se_atten.filter_layers.networks.0.layers.1.matrix", [25, 50], 0.1791789384158413, 1.1617817303621927e-15],
+    ["atomic_model.descriptor.se_atten.filter_layers.networks.0.layers.1.bias", [50], 0.17928871440752536, 7.740469250211746e-16],
+    ["atomic_model.descriptor.se_atten.filter_layers.networks.0.layers.2.matrix", [50, 100], 0.7616498813041972, 7.288276752069379e-16],
+    ["atomic_model.descriptor.se_atten.filter_layers.networks.0.layers.2.bias", [100], 0.42885786305777024, 9.060765631023548e-16],
+    ["atomic_model.fitting_net.filter_layers.networks.0.layers.0.matrix", [1608, 240], 0.8859626691144434, 8.771883334705394e-16],
+    ["atomic_model.fitting_net.filter_layers.networks.0.layers.0.bias", [240], 0.1581078813046616, 1.0532900214687998e-15],
+    ["atomic_model.fitting_net.filter_layers.networks.0.layers.1.matrix", [240, 240], 0.05056969910563587, 1.0977156718947384e-15],
+    ["atomic_model.fitting_net.filter_layers.networks.0.layers.1.bias", [240], 0.010549977653986894, 8.221455688682173e-16],
+    ["atomic_model.fitting_net.filter_layers.networks.0.layers.1.idt", [240], 0.1164656272282462, 1.3107357897690153e-15],
+    ["atomic_model.fitting_net.filter_layers.networks.0.layers.2.matrix", [240, 240], 0.062491219302540854, 7.772653161429942e-16],
+    ["atomic_model.fitting_net.filter_layers.networks.0.layers.2.bias", [240], 0.009820890574975809, 7.065442640800751e-16],
+    ["atomic_model.fitting_net.filter_layers.networks.0.layers.2.idt", [240], 0.1271486953556192, 7.640228976239196e-16],
+    ["atomic_model.fitting_net.filter_layers.networks.0.layers.3.matrix", [240, 1], 2.9374402070010497, 7.559119140393518e-16],
+    ["atomic_model.fitting_net.filter_layers.networks.0.layers.3.bias", [1], 0.004921220492906361, 5.287479432624402e-16]
+   ]
+  },
+  "C-s1": {
+   "largest_difference_over_largest_entry": 4.596250731674082e-15,
+   "loss": {
+    "start_pref_e": 0.019999999552965164,
+    "limit_pref_e": 1.0,
+    "start_pref_f": 1000.0,
+    "limit_pref_f": 1.0,
+    "start_pref_v": 0.019999999552965164,
+    "limit_pref_v": 0.019999999552965164
+   },
+   "arrays": [
+    ["atomic_model.descriptor.type_embedding.embedding.embedding_net.layers.0.matrix", [5, 8], 0.3571623393041726, 1.4376603924408669e-15],
+    ["atomic_model.descriptor.type_embedding.embedding.embedding_net.layers.0.bias", [8], 0.4952415667882847, 1.681335583095011e-15],
+    ["atomic_model.descriptor.se_atten.filter_layers.networks.0.layers.0.matrix", [17, 25], 6.66806368171266, 2.9303747183746182e-15],
+    ["atomic_model.descriptor.se_atten.filter_layers.networks.0.layers.0.bias", [25], 0.8896045153738308, 1.4975953994459443e-15],
+    ["atomic_model.descriptor.se_atten.filter_layers.networks.0.layers.1.matrix", [25, 50], 0.920522772550967, 1.9297261212534513e-15],
+    ["atomic_model.descriptor.se_atten.filter_layers.networks.0.layers.1.bias", [50], 0.9303942422749474, 1.7899235198035546e-15],
+    ["atomic_model.descriptor.se_atten.filter_layers.networks.0.layers.2.matrix", [50, 100], 0.8785261602396692, 1.7692270359384515e-15],
+    ["atomic_model.descriptor.se_atten.filter_layers.networks.0.layers.2.bias", [100], 0.48843112575957304, 1.2501714803581356e-15],
+    ["atomic_model.fitting_net.filter_layers.networks.0.layers.0.matrix", [1608, 240], 1.6566503651194993, 2.278548547842349e-15],
+    ["atomic_model.fitting_net.filter_layers.networks.0.layers.0.bias", [240], 0.40761513316584674, 4.596250731674082e-15],
+    ["atomic_model.fitting_net.filter_layers.networks.0.layers.1.matrix", [240, 240], 0.08075206545178297, 1.9763526653712665e-15],
+    ["atomic_model.fitting_net.filter_layers.networks.0.layers.1.bias", [240], 0.02159292452620416, 1.7674269377071095e-15],
+    ["atomic_model.fitting_net.filter_layers.networks.0.layers.1.idt", [240], 0.1997805321520457, 1.9450246449592606e-15],
+    ["atomic_model.fitting_net.filter_layers.networks.0.layers.2.matrix", [240, 240], 0.07523425317941154, 1.936840811519192e-15],
+    ["atomic_model.fitting_net.filter_layers.networks.0.layers.2.bias", [240], 0.017064273495060376, 2.541455217063534e-15],
+    ["atomic_model.fitting_net.filter_layers.networks.0.layers.2.idt", [240], 0.18023170839912692, 2.0789919495253782e-15],
+    ["atomic_model.fitting_net.filter_layers.networks.0.layers.3.matrix", [240, 1], 4.895173518336956, 2.086555622245128e-15],
+    ["atomic_model.fitting_net.filter_layers.networks.0.layers.3.bias", [1], 0.6044679585285074, 5.51008374700872e-16]
+   ]
+  },
+  "C-s2": {
+   "largest_difference_over_largest_entry": 4.538395080490525e-15,
+   "loss": {
+    "start_pref_e": 0.019999999552965164,
+    "limit_pref_e": 1.0,
+    "start_pref_f": 1000.0,
+    "limit_pref_f": 1.0,
+    "start_pref_v": 0.019999999552965164,
+    "limit_pref_v": 0.019999999552965164
+   },
+   "arrays": [
+    ["atomic_model.descriptor.type_embedding.embedding.embedding_net.layers.0.matrix", [5, 8], 0.36024632706374465, 1.6179681627262513e-15],
+    ["atomic_model.descriptor.type_embedding.embedding.embedding_net.layers.0.bias", [8], 0.7717066928315706, 7.19329659142576e-16],
+    ["atomic_model.descriptor.se_atten.filter_layers.networks.0.layers.0.matrix", [17, 25], 20.593771259754984, 5.175419743167677e-16],
+    ["atomic_model.descriptor.se_atten.filter_layers.networks.0.layers.0.bias", [25], 1.4436895123371247, 9.997232228114102e-16],
+    ["atomic_model.descriptor.se_atten.filter_layers.networks.0.layers.1.matrix", [25, 50], 0.821225082265377, 2.298248291024389e-15],
+    ["atomic_model.descriptor.se_atten.filter_layers.networks.0.layers.1.bias", [50], 0.821922079398252, 1.7559936254168632e-15],
+    ["atomic_model.descriptor.se_atten.filter_layers.networks.0.layers.2.matrix", [50, 100], 1.836258800477292, 1.541759098476903e-15],
+    ["atomic_model.descriptor.se_atten.filter_layers.networks.0.layers.2.bias", [100], 1.1175500304478638, 1.2914767953916996e-15],
+    ["atomic_model.fitting_net.filter_layers.networks.0.layers.0.matrix", [1608, 240], 3.8480787420626132, 3.0005413688371332e-15],
+    ["atomic_model.fitting_net.filter_layers.networks.0.layers.0.bias", [240], 0.5932253113638164, 4.538395080490525e-15],
+    ["atomic_model.fitting_net.filter_layers.networks.0.layers.1.matrix", [240, 240], 0.21631435683985933, 2.8228485268589404e-15],
+    ["atomic_model.fitting_net.filter_layers.networks.0.layers.1.bias", [240], 0.036239555461251766, 2.106202241486961e-15],
+    ["atomic_model.fitting_net.filter_layers.networks.0.layers.1.idt", [240], 0.28475036631779893, 3.362830998680765e-15],
+    ["atomic_model.fitting_net.filter_layers.networks.0.layers.2.matrix", [240, 240], 0.27731190071923717, 2.802462192289529e-15],
+    ["atomic_model.fitting_net.filter_layers.networks.0.layers.2.bias", [240], 0.03909129261320642, 3.017582394463247e-15],
+    ["atomic_model.fitting_net.filter_layers.networks.0.layers.2.idt", [240], 0.5554873864152153, 1.7488158512763723e-15],
+    ["atomic_model.fitting_net.filter_layers.networks.0.layers.3.matrix", [240, 1], 12.600443882882782, 2.8195147026738684e-15],
+    ["atomic_model.fitting_net.filter_layers.networks.0.layers.3.bias", [1], 0.014211312371006693, 6.103319069658603e-16]
+   ]
+  }
+ },
+ "dp_test_note": "`dp test` of DeePMD-kit on the CPU against omnimd-native-gpu-test, system by system, for DeePMD-kit's model and for the exported model of `same`; pairs are dp test, omniMD; null: no virial. The bar was 1e-6 of the value.",
+ "dp_test_largest_relative_difference": 4.4263944298794655e-07,
+ "dp_test": {
+  "W-s1, model of DeePMD-kit": {
+   "data_3": {
+    "frames": 80,
+    "Energy RMSE/Natoms": [0.001681007, 0.001681006884138292],
+    "Force RMSE": [0.127641, 0.12764098197522883],
+    "Virial RMSE/Natoms": [null, null]
+   }
+  },
+  "W-s1, model of same": {
+   "data_3": {
+    "frames": 80,
+    "Energy RMSE/Natoms": [0.001681007, 0.0016810072206282628],
+    "Force RMSE": [0.127641, 0.12764097015315737],
+    "Virial RMSE/Natoms": [null, null]
+   }
+  },
+  "W-s2, model of DeePMD-kit": {
+   "data_3": {
+    "frames": 80,
+    "Energy RMSE/Natoms": [0.001504309, 0.0015043091037651088],
+    "Force RMSE": [0.1436678, 0.14366781065871592],
+    "Virial RMSE/Natoms": [null, null]
+   }
+  },
+  "W-s2, model of same": {
+   "data_3": {
+    "frames": 80,
+    "Energy RMSE/Natoms": [0.001503667, 0.0015036667309638696],
+    "Force RMSE": [0.143644, 0.1436439788512317],
+    "Virial RMSE/Natoms": [null, null]
+   }
+  },
+  "H-s1, model of DeePMD-kit": {
+   "CaCO3_20__C32Ca32O96": {
+    "frames": 9,
+    "Energy RMSE/Natoms": [0.01217749, 0.012177494564555112],
+    "Force RMSE": [0.2098216, 0.20982158816911728],
+    "Virial RMSE/Natoms": [0.3738525, 0.3738525156227498]
+   },
+   "calcite_CaCO3__C16Ca16O48": {
+    "frames": 12,
+    "Energy RMSE/Natoms": [0.01154623, 0.011546233027160497],
+    "Force RMSE": [0.2027118, 0.20271177850951588],
+    "Virial RMSE/Natoms": [0.3893805, 0.3893804965368132]
+   },
+   "hap001_co2__CH4Ca20O54P12": {
+    "frames": 9,
+    "Energy RMSE/Natoms": [0.01486499, 0.014864988215278478],
+    "Force RMSE": [0.3897569, 0.3897568652845333],
+    "Virial RMSE/Natoms": [null, null]
+   },
+   "hap001_water_co2__C2H54Ca20O81P12": {
+    "frames": 9,
+    "Energy RMSE/Natoms": [0.01472367, 0.014723668773757944],
+    "Force RMSE": [0.4449083, 0.4449083421823341],
+    "Virial RMSE/Natoms": [null, null]
+   },
+   "hap_bulk__H4Ca20O52P12": {
+    "frames": 12,
+    "Energy RMSE/Natoms": [0.009917065, 0.00991706544697768],
+    "Force RMSE": [0.2447404, 0.24474042923282407],
+    "Virial RMSE/Natoms": [0.1027605, 0.10276050813004492]
+   },
+   "lime_CaO__Ca27O27": {
+    "frames": 12,
+    "Energy RMSE/Natoms": [0.02329417, 0.023294174376690863],
+    "Force RMSE": [0.2725662, 0.27256623800334584],
+    "Virial RMSE/Natoms": [0.4446277, 0.44462769342249514]
+   },
+   "monetite_CaHPO4__H32Ca32O128P32": {
+    "frames": 9,
+    "Energy RMSE/Natoms": [0.007234742, 0.00723474218336243],
+    "Force RMSE": [0.3503583, 0.35035828880554115],
+    "Virial RMSE/Natoms": [0.06057419, 0.060574185876990316]
+   },
+   "portlandite_CaOH2__H36Ca18O36": {
+    "frames": 11,
+    "Energy RMSE/Natoms": [0.00923244, 0.009232439808256913],
+    "Force RMSE": [0.2302925, 0.23029251498914297],
+    "Virial RMSE/Natoms": [0.1988562, 0.19885624971180957]
+   }
+  },
+  "H-s1, model of same": {
+   "CaCO3_20__C32Ca32O96": {
+    "frames": 9,
+    "Energy RMSE/Natoms": [0.01217751, 0.012177505955440848],
+    "Force RMSE": [0.2098216, 0.2098216142103325],
+    "Virial RMSE/Natoms": [0.3738526, 0.37385257883234335]
+   },
+   "calcite_CaCO3__C16Ca16O48": {
+    "frames": 12,
+    "Energy RMSE/Natoms": [0.01154625, 0.01154624601258653],
+    "Force RMSE": [0.2027118, 0.20271181665925786],
+    "Virial RMSE/Natoms": [0.3893808, 0.38938075532359046]
+   },
+   "hap001_co2__CH4Ca20O54P12": {
+    "frames": 9,
+    "Energy RMSE/Natoms": [0.01486499, 0.014864988640757379],
+    "Force RMSE": [0.3897569, 0.3897569309631027],
+    "Virial RMSE/Natoms": [null, null]
+   },
+   "hap001_water_co2__C2H54Ca20O81P12": {
+    "frames": 9,
+    "Energy RMSE/Natoms": [0.01472368, 0.014723675365756543],
+    "Force RMSE": [0.4449084, 0.44490842138902775],
+    "Virial RMSE/Natoms": [null, null]
+   },
+   "hap_bulk__H4Ca20O52P12": {
+    "frames": 12,
+    "Energy RMSE/Natoms": [0.00991704, 0.009917039772399022],
+    "Force RMSE": [0.2447405, 0.24474052592468212],
+    "Virial RMSE/Natoms": [0.1027599, 0.10275994548560503]
+   },
+   "lime_CaO__Ca27O27": {
+    "frames": 12,
+    "Energy RMSE/Natoms": [0.0232942, 0.02329419581785484],
+    "Force RMSE": [0.2725663, 0.27256632841204315],
+    "Virial RMSE/Natoms": [0.4446262, 0.4446261696093131]
+   },
+   "monetite_CaHPO4__H32Ca32O128P32": {
+    "frames": 9,
+    "Energy RMSE/Natoms": [0.007234718, 0.007234717611827923],
+    "Force RMSE": [0.3503584, 0.35035836334368886],
+    "Virial RMSE/Natoms": [0.06057351, 0.060573506790960775]
+   },
+   "portlandite_CaOH2__H36Ca18O36": {
+    "frames": 11,
+    "Energy RMSE/Natoms": [0.009232447, 0.009232447299783243],
+    "Force RMSE": [0.2302926, 0.2302926184419419],
+    "Virial RMSE/Natoms": [0.1988563, 0.1988563035601797]
+   }
+  },
+  "H-s2, model of DeePMD-kit": {
+   "CaCO3_20__C32Ca32O96": {
+    "frames": 9,
+    "Energy RMSE/Natoms": [0.009278448, 0.009278447705962211],
+    "Force RMSE": [0.2645145, 0.26451447329223626],
+    "Virial RMSE/Natoms": [0.2979296, 0.2979296404761604]
+   },
+   "calcite_CaCO3__C16Ca16O48": {
+    "frames": 12,
+    "Energy RMSE/Natoms": [0.01101339, 0.011013386073776407],
+    "Force RMSE": [0.2559836, 0.25598362211553766],
+    "Virial RMSE/Natoms": [0.3224035, 0.32240351883778756]
+   },
+   "hap001_co2__CH4Ca20O54P12": {
+    "frames": 9,
+    "Energy RMSE/Natoms": [0.0155512, 0.015551201382597652],
+    "Force RMSE": [0.3788337, 0.37883366404766056],
+    "Virial RMSE/Natoms": [null, null]
+   },
+   "hap001_water_co2__C2H54Ca20O81P12": {
+    "frames": 9,
+    "Energy RMSE/Natoms": [0.01024342, 0.01024341895322357],
+    "Force RMSE": [0.4145133, 0.4145132890988424],
+    "Virial RMSE/Natoms": [null, null]
+   },
+   "hap_bulk__H4Ca20O52P12": {
+    "frames": 12,
+    "Energy RMSE/Natoms": [0.01106028, 0.011060284259885454],
+    "Force RMSE": [0.2480753, 0.24807529997030825],
+    "Virial RMSE/Natoms": [0.1126047, 0.11260473171236286]
+   },
+   "lime_CaO__Ca27O27": {
+    "frames": 12,
+    "Energy RMSE/Natoms": [0.01429104, 0.014291042737831577],
+    "Force RMSE": [0.235248, 0.23524795613448735],
+    "Virial RMSE/Natoms": [0.2042453, 0.20424533009715934]
+   },
+   "monetite_CaHPO4__H32Ca32O128P32": {
+    "frames": 9,
+    "Energy RMSE/Natoms": [0.008020994, 0.008020994015190424],
+    "Force RMSE": [0.3919702, 0.391970181238229],
+    "Virial RMSE/Natoms": [0.1904786, 0.19047858611005689]
+   },
+   "portlandite_CaOH2__H36Ca18O36": {
+    "frames": 11,
+    "Energy RMSE/Natoms": [0.008360864, 0.008360864402842515],
+    "Force RMSE": [0.2053414, 0.2053413592744648],
+    "Virial RMSE/Natoms": [0.2608484, 0.2608484056082814]
+   }
+  },
+  "H-s2, model of same": {
+   "CaCO3_20__C32Ca32O96": {
+    "frames": 9,
+    "Energy RMSE/Natoms": [0.009278456, 0.00927845624113934],
+    "Force RMSE": [0.2645143, 0.26451431427633504],
+    "Virial RMSE/Natoms": [0.2979254, 0.29792539023308845]
+   },
+   "calcite_CaCO3__C16Ca16O48": {
+    "frames": 12,
+    "Energy RMSE/Natoms": [0.01101334, 0.01101334197095205],
+    "Force RMSE": [0.255983, 0.2559829514217092],
+    "Virial RMSE/Natoms": [0.3224015, 0.32240147981161305]
+   },
+   "hap001_co2__CH4Ca20O54P12": {
+    "frames": 9,
+    "Energy RMSE/Natoms": [0.01555095, 0.015550948936828868],
+    "Force RMSE": [0.3788328, 0.3788327935059778],
+    "Virial RMSE/Natoms": [null, null]
+   },
+   "hap001_water_co2__C2H54Ca20O81P12": {
+    "frames": 9,
+    "Energy RMSE/Natoms": [0.01024442, 0.010244422326856973],
+    "Force RMSE": [0.4145063, 0.4145062663766269],
+    "Virial RMSE/Natoms": [null, null]
+   },
+   "hap_bulk__H4Ca20O52P12": {
+    "frames": 12,
+    "Energy RMSE/Natoms": [0.01105912, 0.011059119363104296],
+    "Force RMSE": [0.2480758, 0.24807581182349286],
+    "Virial RMSE/Natoms": [0.1125544, 0.11255440183024995]
+   },
+   "lime_CaO__Ca27O27": {
+    "frames": 12,
+    "Energy RMSE/Natoms": [0.01429017, 0.014290168563034233],
+    "Force RMSE": [0.2352509, 0.23525093971579464],
+    "Virial RMSE/Natoms": [0.2043126, 0.20431259014160158]
+   },
+   "monetite_CaHPO4__H32Ca32O128P32": {
+    "frames": 9,
+    "Energy RMSE/Natoms": [0.0080213, 0.008021299754039419],
+    "Force RMSE": [0.3919695, 0.39196946896451446],
+    "Virial RMSE/Natoms": [0.1904844, 0.19048435949021517]
+   },
+   "portlandite_CaOH2__H36Ca18O36": {
+    "frames": 11,
+    "Energy RMSE/Natoms": [0.008360195, 0.008360195024904742],
+    "Force RMSE": [0.2053391, 0.2053390845362374],
+    "Virial RMSE/Natoms": [0.2607851, 0.2607851490787324]
+   }
+  },
+  "C-s1, model of DeePMD-kit": {
+   "CaCO3_20__C32Ca32O96": {
+    "frames": 9,
+    "Energy RMSE/Natoms": [0.03995228, 0.039952276077854655],
+    "Force RMSE": [0.7667056, 0.7667056380290177],
+    "Virial RMSE/Natoms": [0.2592482, 0.2592482462703866]
+   },
+   "calcite_CaCO3__C16Ca16O48": {
+    "frames": 12,
+    "Energy RMSE/Natoms": [0.03419782, 0.03419781962584354],
+    "Force RMSE": [0.7278121, 0.7278120610626173],
+    "Virial RMSE/Natoms": [0.2545695, 0.2545695227082913]
+   },
+   "hap001_co2__CH4Ca20O54P12": {
+    "frames": 9,
+    "Energy RMSE/Natoms": [0.06450525, 0.06450524648964408],
+    "Force RMSE": [0.881253, 0.8812530198581274],
+    "Virial RMSE/Natoms": [null, null]
+   },
+   "hap001_water_co2__C2H54Ca20O81P12": {
+    "frames": 9,
+    "Energy RMSE/Natoms": [0.1832551, 0.18325514463190135],
+    "Force RMSE": [1.206565, 1.2065646386409778],
+    "Virial RMSE/Natoms": [null, null]
+   },
+   "hap_bulk__H4Ca20O52P12": {
+    "frames": 12,
+    "Energy RMSE/Natoms": [0.08029716, 0.08029715804830252],
+    "Force RMSE": [0.7868789, 0.786878855551375],
+    "Virial RMSE/Natoms": [0.1284021, 0.12840209498320326]
+   },
+   "lime_CaO__Ca27O27": {
+    "frames": 12,
+    "Energy RMSE/Natoms": [0.02934696, 0.029346961357241606],
+    "Force RMSE": [0.4213004, 0.4213003617535571],
+    "Virial RMSE/Natoms": [0.1600532, 0.16005324079079156]
+   },
+   "monetite_CaHPO4__H32Ca32O128P32": {
+    "frames": 9,
+    "Energy RMSE/Natoms": [0.01789238, 0.017892381309067867],
+    "Force RMSE": [0.870678, 0.8706780316613855],
+    "Virial RMSE/Natoms": [0.1332473, 0.1332472600274629]
+   },
+   "portlandite_CaOH2__H36Ca18O36": {
+    "frames": 11,
+    "Energy RMSE/Natoms": [0.04927367, 0.04927367086814138],
+    "Force RMSE": [0.5506966, 0.5506966008103203],
+    "Virial RMSE/Natoms": [0.1833148, 0.18331483144324057]
+   }
+  },
+  "C-s1, model of same": {
+   "CaCO3_20__C32Ca32O96": {
+    "frames": 9,
+    "Energy RMSE/Natoms": [0.03995228, 0.03995227917416336],
+    "Force RMSE": [0.7667056, 0.7667056410463869],
+    "Virial RMSE/Natoms": [0.2592483, 0.2592482552540382]
+   },
+   "calcite_CaCO3__C16Ca16O48": {
+    "frames": 12,
+    "Energy RMSE/Natoms": [0.03419782, 0.034197822519435095],
+    "Force RMSE": [0.7278121, 0.7278120638436378],
+    "Virial RMSE/Natoms": [0.2545695, 0.25456953224830714]
+   },
+   "hap001_co2__CH4Ca20O54P12": {
+    "frames": 9,
+    "Energy RMSE/Natoms": [0.06450525, 0.06450525130998101],
+    "Force RMSE": [0.881253, 0.8812530135658417],
+    "Virial RMSE/Natoms": [null, null]
+   },
+   "hap001_water_co2__C2H54Ca20O81P12": {
+    "frames": 9,
+    "Energy RMSE/Natoms": [0.1832551, 0.1832551462244869],
+    "Force RMSE": [1.206565, 1.2065646485822927],
+    "Virial RMSE/Natoms": [null, null]
+   },
+   "hap_bulk__H4Ca20O52P12": {
+    "frames": 12,
+    "Energy RMSE/Natoms": [0.08029716, 0.08029716493400046],
+    "Force RMSE": [0.7868789, 0.7868788565640109],
+    "Virial RMSE/Natoms": [0.1284021, 0.12840209525527485]
+   },
+   "lime_CaO__Ca27O27": {
+    "frames": 12,
+    "Energy RMSE/Natoms": [0.02934698, 0.029346979363623387],
+    "Force RMSE": [0.4213004, 0.421300365460445],
+    "Virial RMSE/Natoms": [0.1600532, 0.16005321845786669]
+   },
+   "monetite_CaHPO4__H32Ca32O128P32": {
+    "frames": 9,
+    "Energy RMSE/Natoms": [0.01789238, 0.017892382583802394],
+    "Force RMSE": [0.870678, 0.8706780297575316],
+    "Virial RMSE/Natoms": [0.1332473, 0.13324726185944546]
+   },
+   "portlandite_CaOH2__H36Ca18O36": {
+    "frames": 11,
+    "Energy RMSE/Natoms": [0.04927367, 0.049273673863133347],
+    "Force RMSE": [0.5506966, 0.5506965996414456],
+    "Virial RMSE/Natoms": [0.1833148, 0.18331482743495225]
+   }
+  },
+  "C-s2, model of DeePMD-kit": {
+   "CaCO3_20__C32Ca32O96": {
+    "frames": 9,
+    "Energy RMSE/Natoms": [0.01902089, 0.019020893207258024],
+    "Force RMSE": [0.9310088, 0.9310087702450496],
+    "Virial RMSE/Natoms": [0.1825778, 0.18257776709390525]
+   },
+   "calcite_CaCO3__C16Ca16O48": {
+    "frames": 12,
+    "Energy RMSE/Natoms": [0.02136874, 0.02136873960702618],
+    "Force RMSE": [0.8758615, 0.8758614682565032],
+    "Virial RMSE/Natoms": [0.1743439, 0.17434385959649032]
+   },
+   "hap001_co2__CH4Ca20O54P12": {
+    "frames": 9,
+    "Energy RMSE/Natoms": [0.0565483, 0.05654829748393693],
+    "Force RMSE": [0.9237849, 0.9237849438193124],
+    "Virial RMSE/Natoms": [null, null]
+   },
+   "hap001_water_co2__C2H54Ca20O81P12": {
+    "frames": 9,
+    "Energy RMSE/Natoms": [0.06965363, 0.06965363141231448],
+    "Force RMSE": [0.8723957, 0.8723956761193867],
+    "Virial RMSE/Natoms": [null, null]
+   },
+   "hap_bulk__H4Ca20O52P12": {
+    "frames": 12,
+    "Energy RMSE/Natoms": [0.06812216, 0.068122157410969],
+    "Force RMSE": [0.8377733, 0.8377732635223141],
+    "Virial RMSE/Natoms": [0.1300162, 0.13001624805262385]
+   },
+   "lime_CaO__Ca27O27": {
+    "frames": 12,
+    "Energy RMSE/Natoms": [0.05667216, 0.05667216247582717],
+    "Force RMSE": [0.4731799, 0.47317992261990705],
+    "Virial RMSE/Natoms": [0.4600738, 0.46007379277939403]
+   },
+   "monetite_CaHPO4__H32Ca32O128P32": {
+    "frames": 9,
+    "Energy RMSE/Natoms": [0.04686372, 0.04686371632176133],
+    "Force RMSE": [0.851293, 0.8512930328867836],
+    "Virial RMSE/Natoms": [0.1577803, 0.15778029635019802]
+   },
+   "portlandite_CaOH2__H36Ca18O36": {
+    "frames": 11,
+    "Energy RMSE/Natoms": [0.04783322, 0.04783322421629452],
+    "Force RMSE": [0.6599917, 0.6599916956177203],
+    "Virial RMSE/Natoms": [0.1046185, 0.10461853392110007]
+   }
+  },
+  "C-s2, model of same": {
+   "CaCO3_20__C32Ca32O96": {
+    "frames": 9,
+    "Energy RMSE/Natoms": [0.01902141, 0.01902140580023361],
+    "Force RMSE": [0.9310107, 0.9310106612246494],
+    "Virial RMSE/Natoms": [0.1825788, 0.18257882518549365]
+   },
+   "calcite_CaCO3__C16Ca16O48": {
+    "frames": 12,
+    "Energy RMSE/Natoms": [0.0213695, 0.02136949854993907],
+    "Force RMSE": [0.8758631, 0.8758630997575438],
+    "Virial RMSE/Natoms": [0.1743449, 0.17434494037616624]
+   },
+   "hap001_co2__CH4Ca20O54P12": {
+    "frames": 9,
+    "Energy RMSE/Natoms": [0.05654756, 0.05654755595111621],
+    "Force RMSE": [0.9237844, 0.923784362913246],
+    "Virial RMSE/Natoms": [null, null]
+   },
+   "hap001_water_co2__C2H54Ca20O81P12": {
+    "frames": 9,
+    "Energy RMSE/Natoms": [0.069656, 0.06965600425422447],
+    "Force RMSE": [0.8723915, 0.8723915076456162],
+    "Virial RMSE/Natoms": [null, null]
+   },
+   "hap_bulk__H4Ca20O52P12": {
+    "frames": 12,
+    "Energy RMSE/Natoms": [0.06812102, 0.06812102476409815],
+    "Force RMSE": [0.8377723, 0.8377723143253362],
+    "Virial RMSE/Natoms": [0.1300193, 0.13001928043945327]
+   },
+   "lime_CaO__Ca27O27": {
+    "frames": 12,
+    "Energy RMSE/Natoms": [0.05667288, 0.056672875643999025],
+    "Force RMSE": [0.47318, 0.4731799951130038],
+    "Virial RMSE/Natoms": [0.4600814, 0.4600814007155677]
+   },
+   "monetite_CaHPO4__H32Ca32O128P32": {
+    "frames": 9,
+    "Energy RMSE/Natoms": [0.04686445, 0.04686445295902204],
+    "Force RMSE": [0.8512916, 0.851291564032651],
+    "Virial RMSE/Natoms": [0.1577776, 0.1577776437270433]
+   },
+   "portlandite_CaOH2__H36Ca18O36": {
+    "frames": 11,
+    "Energy RMSE/Natoms": [0.04783311, 0.04783310604738671],
+    "Force RMSE": [0.6599946, 0.6599946023368626],
+    "Virial RMSE/Natoms": [0.1046186, 0.10461860550826958]
+   }
+  }
+ },
+ "first_part_seed_9_not_judged": {
+  "W-try-start-gradient": {
+   "words": "17 arrays, the largest difference 4.2e-15 of the largest entry"
+  },
+  "H-try-start-gradient": {
+   "words": "18 arrays, the largest difference 2.8e-15 of the largest entry"
+  },
+  "C-try-start-gradient": {
+   "words": "18 arrays, the largest difference 1.0e-14 of the largest entry"
+  },
+  "W-try-same": {
+   "words": "energy_rmse_per_atom -1.6e-09, force_rmse +2.8e-11",
+   "over_deepmd": {
+    "energy_rmse_per_atom": 0.9999999984433527,
+    "force_rmse": 1.00000000002772
+   }
+  },
+  "W-try-wrong": {
+   "words": "energy_rmse_per_atom -5.5e-04, force_rmse -6.2e-04",
+   "over_deepmd": {
+    "energy_rmse_per_atom": 0.9994536898327082,
+    "force_rmse": 0.9993776546734541
+   }
+  },
+  "W-try-dp-test": {
+   "words": "both models: the errors of dp test and of omniMD agree within 1e-06 of their value in every system"
+  },
+  "H-try-same": {
+   "words": "energy_rmse_per_atom -9.1e-10, force_rmse +2.6e-13",
+   "over_deepmd": {
+    "energy_rmse_per_atom": 0.9999999990886509,
+    "force_rmse": 1.0000000000002622
+   }
+  },
+  "H-try-wrong": {
+   "words": "energy_rmse_per_atom +1.1e-01, force_rmse -2.3e-03",
+   "over_deepmd": {
+    "energy_rmse_per_atom": 1.1062639451423149,
+    "force_rmse": 0.9977225338786896
+   }
+  },
+  "H-try-dp-test": {
+   "words": "both models: the errors of dp test and of omniMD agree within 1e-06 of their value in every system"
+  },
+  "C-try-same": {
+   "words": "energy_rmse_per_atom +1.6e-09, force_rmse +6.4e-12, virial_rmse_per_atom -3.5e-09",
+   "over_deepmd": {
+    "energy_rmse_per_atom": 1.000000001577654,
+    "force_rmse": 1.0000000000063538,
+    "virial_rmse_per_atom": 0.9999999965103851
+   }
+  },
+  "C-try-wrong": {
+   "words": "energy_rmse_per_atom +6.0e-02, force_rmse +1.6e-03, virial_rmse_per_atom +8.3e-02",
+   "over_deepmd": {
+    "energy_rmse_per_atom": 1.059707699524024,
+    "force_rmse": 1.0016012326058257,
+    "virial_rmse_per_atom": 1.083253353919386
+   }
+  },
+  "C-try-dp-test": {
+   "words": "both models: the errors of dp test and of omniMD agree within 1e-06 of their value in every system"
+  }
+ },
+ "raw_files_kept_outside": "p4-dpa1-20261227/replay",
+ "files_sha256": {
+  "work/W-s1/input.json": "286a6b1ac1369186b303448e20dd193543a4f8099e81a5b9c4ab072b074a0be3",
+  "work/W-s1/lcurve.out": "e54f7f55ac31e2b6c64e17a0d13c8fe3b004e46f4790547e2ce4f56fd5d0d108",
+  "work/W-s1/Sample_rank_0.txt": "89f3d387dcded81e5bd6093d3137e5931f70092119c88a32770360922019ad2c",
+  "work/W-s1/model.native.json": "1c207ed74ebd1ee7b37d902a348eea77fb593b6a3e8c04e6dda109baa233888d",
+  "work/W-s1/graph.pth": "1172e4dd8c615b7f2d6f75b549c23b66bab84d780c0e7dcc2693cac4a926d933",
+  "work/W-s1-start/model.native.json": "c8c41c19e3972fe694040e80d7ef68be2e024ec419121106933002196c0f6051",
+  "work/W-s1-start-gradient/gradient.json": "98db3a3e427cfaa4c0e13d84604015b52e1fab6185a56f719823605a974e9336",
+  "work/W-s1-same/replay.json": "3a39e69eab60e7b6c8926a7fa876ed6c419afb65a1c0455477cad46c79ba92ba",
+  "work/W-s1-same/model.native.json": "ef2934bacc89e70f87c371f820f4c2225c6f1482030df0c6dffffd2f86d370c2",
+  "work/W-s1-up14/replay.json": "c90f441c110e0c838552c3f5097f892b2a16bc32606b2befe4a3a73d9d2ce8e1",
+  "work/W-s1-up14/model.native.json": "b1c365f689c34c1dd2a3bf24c701e3c0da53f25d8d3206057218039bfee1d211",
+  "work/W-s1-up12/replay.json": "c6e8627047558b6ad71d93910790e8a3ac24e355989344eafbc6091c609e4408",
+  "work/W-s1-up12/model.native.json": "0e401c9bafc3becbe1b73dd1c115b5fd7388882c4a5b82de424c18419b2f2d8d",
+  "work/W-s1-wrong/replay.json": "b6c806fe1f8cecf1a4efc2e10e8edc1c6708df04344137c491d5bf2d3decb5c4",
+  "work/W-s1-wrong/model.native.json": "86a6953f62dcada199b4b14d3372a05676672793d99374d8529cbdf19454ff7c",
+  "work/W-s2/input.json": "268407b3c45be52a9796abeafeca29b0e7521620c219a79d9397daddbccb6c81",
+  "work/W-s2/lcurve.out": "f6383efa7c05cf3b04582dfbdc89d89ca415958e9a71a1962e08d8e748fb4a1e",
+  "work/W-s2/Sample_rank_0.txt": "a61b334f70d41751f7e0dfd3c821e3510beee9973e6f2b543c2c27f0cca820f4",
+  "work/W-s2/model.native.json": "661414afdacc6343242e1af60214468351f02074274d412c8ae0cffe5aa5f825",
+  "work/W-s2/graph.pth": "d2e76b7814e1f343e0e016ae59f0038e62ec080e3dd68cfdffb70974263f1a88",
+  "work/W-s2-start/model.native.json": "4aacb1a99f8416ce39362af5c6dc02583032ccb35f7ecebeb9bd3eedaa423ed7",
+  "work/W-s2-start-gradient/gradient.json": "a0ae674c8b618f9a7a7adcf91cb3b225535e621517b2e5f1ac80f6b65df0b00f",
+  "work/W-s2-same/replay.json": "56c3e669b931ca5e42342a38cadabd68b3689dfdf254753765348645ba701dba",
+  "work/W-s2-same/model.native.json": "9fe4bdcb7dd23c16f883e97f83ca8ef99d7209a3e9c9ca60c38f48fdcc60d6b3",
+  "work/W-s2-up14/replay.json": "54f2c086d8b9f4eb9d93162712a187a4f00076a15b642313e15ca8e4c8a4d387",
+  "work/W-s2-up14/model.native.json": "36ee9509c51321c6b156528429e02d5e26acaec600d3735bb8b93762d692b0ea",
+  "work/W-s2-up12/replay.json": "f12c1244370f68a359e38bbbaf38b9f87b8f471b3e8ffa9f6d13259c139731e6",
+  "work/W-s2-up12/model.native.json": "f456f7e88c1e051645a2d2bab55099fbd77d4e5084e170c79b0d9b260e6cf94a",
+  "work/H-s1/input.json": "56cf411ac4521408539a638ac76d3202ee0e4d8bae6cea0dc319a9094e6b6fa4",
+  "work/H-s1/lcurve.out": "a293e0e15e3c4c81199011073305e4ea754815196b3920461a66eba11895a682",
+  "work/H-s1/Sample_rank_0.txt": "d918fdeb330ae2b064bab81a8d9d6b54359c5574362e24fcc87f5db97042435c",
+  "work/H-s1/model.native.json": "9f4398f2b9df4dbe24c6f35cacb4d46eaf72d3fd2a1388afe7c94651ce12239f",
+  "work/H-s1/graph.pth": "923258753aa244682ddfe26826bfb4c139c80f1eeb0e2bdb610b53cbbc8e6e77",
+  "work/H-s1-start/model.native.json": "507939fba1a41adffbd84a7e6a2c9fd351345114487ebfa1c8bb68f76e427085",
+  "work/H-s1-start-gradient/gradient.json": "f90439795a48ef8b728dfc042049c95c6a36083e83d77b14070a417ce10604a3",
+  "work/H-s1-same/replay.json": "bb08f29a698dad0ae441c49bcda32892f487439c209dd7d9ce33fa316b6c85de",
+  "work/H-s1-same/model.native.json": "d656e8e266d0a65990bec56d51d42e1727f274c804e94b2d0e887a8943ec5641",
+  "work/H-s1-up14/replay.json": "646bb34bff1ded4831ed403f0b54f15a0c9a1b36fc3723bc523b24b511639cf8",
+  "work/H-s1-up14/model.native.json": "4d2ed2f6fad571e7de07838b667e03a1586847678c8445a82ab2214ff0202c5d",
+  "work/H-s1-up12/replay.json": "b48486b665fdef32f37c88486b7d76f0a8df61b3adda784c312d77acf9ccc9dc",
+  "work/H-s1-up12/model.native.json": "d089df2cae0319ab231b39117772dd2407453a2db79587363684a11bc2b76625",
+  "work/H-s1-wrong/replay.json": "41daf74dc2235f28230296a2910b20ee769ca1a5f8105ec7b27f775df7137a39",
+  "work/H-s1-wrong/model.native.json": "cda3dd179d9a8c40ac67728ee4bf6020937daffa563f2ec27212685141698bee",
+  "work/H-s2/input.json": "c100bda1871721c33eadc1663bc6c69d6757a1c9cf8ca141c98e69264b68cdaf",
+  "work/H-s2/lcurve.out": "5e7817b4d37279336507624ada8f9461722972e1d049ca85767cbaa7280ccfd9",
+  "work/H-s2/Sample_rank_0.txt": "5e3e196219fca15f4407e9f6c318f870fade5ce57067fba77ba8a5a9b59dcc60",
+  "work/H-s2/model.native.json": "1c4984785af8b1ec2915064c375b9addc59ec535a737c0f793322094873ca3f1",
+  "work/H-s2/graph.pth": "47495dab288d8cf1ff0dc1f6c251e41d0d40c96b443550b639c72f25a8d04ae7",
+  "work/H-s2-start/model.native.json": "c8a70734f17ddb1053ac394251859103dc190f262b3f44ee2c3b0f0db7be6984",
+  "work/H-s2-start-gradient/gradient.json": "9b8049644526453f218ae2e8e23fa66953b8a33ec9a71b3a72f8bbc64b72cc9e",
+  "work/H-s2-same/replay.json": "cef6e1e71176a714db3e9aa1ecb4b80d970491b1d4ca24cbd3e888b6535df8e7",
+  "work/H-s2-same/model.native.json": "c8c80dc532cd7b49ff70aca1fff6afa596867a26ffd4afefb970f79cc3a1a102",
+  "work/H-s2-up14/replay.json": "228709c95cd6051e34d687b94c0ca720f8eb27164e22aa6b67c726c34618462d",
+  "work/H-s2-up14/model.native.json": "1751e7083c5489bb52f9a12923db07221ba7fee65f2ad84ae0a6c9f225ed98e6",
+  "work/H-s2-up12/replay.json": "230a0e795d0cc35f43b7cc37ef6fc1bb3a13d08bda8bf49f58c583b9ae8efb49",
+  "work/H-s2-up12/model.native.json": "e1816818d20b97e3366ce0efabeda1ae24d1e9123b31b7a3d7cebf9ab38409cf",
+  "work/C-s1/input.json": "194056eb00848d593628e094706030abeef7e9c9cb477e1ba2ea784657451c0d",
+  "work/C-s1/lcurve.out": "1b7dfe501ac913009185e011a5435ad2f93a016797a2a7837a3976f439d3bf40",
+  "work/C-s1/Sample_rank_0.txt": "9a7bacc3927d5560dca90567ab88683c2d427cdbd8e68b3b95d8e6c06ef650b0",
+  "work/C-s1/model.native.json": "6718eabb2b8cd675c3f10e3db7032cf0eb979ccdbd28adc13bddaf184d0e426f",
+  "work/C-s1/graph.pth": "fc8d5e14122ddaf1c637cda785ffe0f886e762c9aeca97911add906bc573d873",
+  "work/C-s1-start/model.native.json": "06a175058b2ee4c46ed4fa0fa1a2448d65900a49850b8d429d1120052077278a",
+  "work/C-s1-start-gradient/gradient.json": "ee586501cd4659e1310355712dbc8b1817c4d118bf43106fb15000a2ac124bf2",
+  "work/C-s1-same/replay.json": "aa3133d8536a222e55f40d5f90491311df383f059d7a012afe3c88b57592dd2b",
+  "work/C-s1-same/model.native.json": "a1630f777f2210657b3677dd6352647cb182a8d53cba5d96708a84c46e11a4d7",
+  "work/C-s1-up14/replay.json": "4eba0bf9f64299d0b29f9ff7d53ec5e1976eba2c6655ac5b6c313d340ea991c6",
+  "work/C-s1-up14/model.native.json": "906483e1475d0528233fda4d5f4fba5613e920724a12af076db9c6a7b2e61596",
+  "work/C-s1-up12/replay.json": "7b214ab9215a040a581afb5d56724acc5f02d577fbfd8876df32dc596972d607",
+  "work/C-s1-up12/model.native.json": "bf5302f242a8ca4f9bf4860fe876d395c9f203538678afeb648fd339828c83d3",
+  "work/C-s1-wrong/replay.json": "1c6e710557b64fc538e8f4e7873e9a4f1decbe42ce58e55404b75b5baa30635a",
+  "work/C-s1-wrong/model.native.json": "19cde9c80e65b8a2c015d1c90f9ad10ee5e2ac7bbb1f8ecc98eb0ba86425b0a2",
+  "work/C-s2/input.json": "f4ea4ba1be5e4623485ab986304e29cf43534c579abd0cee6743e9448862afba",
+  "work/C-s2/lcurve.out": "38c9f13350b993f5eb13d46a9ffa16adbda024505b8860f244c72202f08929d7",
+  "work/C-s2/Sample_rank_0.txt": "4e968a6501d5f73bf6dbe9687561149494c3427d22daa9b83bbc681846101579",
+  "work/C-s2/model.native.json": "924078ae569106fda903289ce4ee8cf77dd55b7d5cd3b981ebe49165137ada06",
+  "work/C-s2/graph.pth": "5ec4639eb3abf841e0a0bdb513f44da92f140c79b86346eaf75d7fdc9459e4cc",
+  "work/C-s2-start/model.native.json": "b64400d624d68f16b20bfab7404d10a485b6aa866bda614b4143d5e016959b6f",
+  "work/C-s2-start-gradient/gradient.json": "17e36537620e38a9a3548857f5d6bc23a80ac7357755e74d32c80911eac41d54",
+  "work/C-s2-same/replay.json": "24f4ec5a430ee0abe1d2f408f7f7c0d66cda30b4f682d30fe5d3e67bad7d4d07",
+  "work/C-s2-same/model.native.json": "97d86ce7d8a4180fe605531aabd8b8dd473d9b399c7ccc90491655bbcb8c1f92",
+  "work/C-s2-up14/replay.json": "eda4f20ffcfc231be92618b5b5f923c382a644c1053ded230de94c6b3d664bc5",
+  "work/C-s2-up14/model.native.json": "15712e67d7868a4f3fd417771969f68efd8020e6657f374e323875c4dfcb52e0",
+  "work/C-s2-up12/replay.json": "b0f85236ba343876096714893be1b17bbc07613174e5fc1984fc4a670f550568",
+  "work/C-s2-up12/model.native.json": "7e4964c6feb6fe849d4ac658ef67c19d6624d4f614fc9c5c7921f16c84baa84a",
+  "work/W-s1-dp-test/deepmd-dp-test.json": "cd1f535afef5d669e75e5bfef86f7815d6cef7b6e3ae30154fc649b4c83b4041",
+  "work/W-s1-dp-test/deepmd.json": "fa1f909e340a001b7ed7900c721d2ee7a44443a0a34881e7ed1f7eab579638fd",
+  "work/W-s1-dp-test/omnimd-dp-test.json": "58b011ad70fa1a8e1bd361b5adbb39d50cef8df90133e26cbd2a5d770fa25f6b",
+  "work/W-s1-dp-test/omnimd.json": "e4a9de95efc3d6223ae8cae9cfd41883767ca2e748d0df732fef081a1e4894c8",
+  "work/W-s2-dp-test/deepmd-dp-test.json": "868b75c38f4ef9d0d1c932da6ef96eaab3ea4fbc04a225699cbc2bc6cb411ddd",
+  "work/W-s2-dp-test/deepmd.json": "280249abe2bde513261397e3efe1b36c0918730b5572348237d8468be30a9264",
+  "work/W-s2-dp-test/omnimd-dp-test.json": "c4bd97514398dfcc8d6d45e1bf20afe23389d58e96a73f5e45e3091cf1ddb8d5",
+  "work/W-s2-dp-test/omnimd.json": "eaa378775f698f43840c482b1de8dcaee84c4d9a9150eaddfa68b7e3cbab7429",
+  "work/H-s1-dp-test/deepmd-dp-test.json": "2b2c5fe870ed3a9bcce7434db14ecc09a577f39013e91f180e9304f820ff45de",
+  "work/H-s1-dp-test/deepmd.json": "d3352f053f62b8ccbad4cfd7f3f2580e255efac90952c03f1b24176372cdcb66",
+  "work/H-s1-dp-test/omnimd-dp-test.json": "6ff0f65ca747c6a08818c8a29ed51670d73579bdde86f653311b012547681530",
+  "work/H-s1-dp-test/omnimd.json": "e26ba2b300ce8927d74d4e1095afd0dc189676bb0439478c56905e1a39829aa7",
+  "work/H-s2-dp-test/deepmd-dp-test.json": "2041ae6a5159252aebcde7c483616a21b104795f51bfe32c83ac0a083c195463",
+  "work/H-s2-dp-test/deepmd.json": "6149d9dee4bbd8756b32523dcfc91dac8d0a2be941657502dd19609af9479eb9",
+  "work/H-s2-dp-test/omnimd-dp-test.json": "7c6dfe96bdcf774dd7c01a38d2a5ff6f9245ff977835b20ff89b620f8a570952",
+  "work/H-s2-dp-test/omnimd.json": "19bd1c3ad7040abf34c2c27a228c05bf6b0119ef018912129fa58c63bf9e8505",
+  "work/C-s1-dp-test/deepmd-dp-test.json": "dc8d5144a09daa723c6c3f48d48f97b55919c4d77ced5553562ded8a305df387",
+  "work/C-s1-dp-test/deepmd.json": "e19192ff48e89776377d596bdd7d4ea410658d4ba33e5435fbfaa499c4cbed63",
+  "work/C-s1-dp-test/omnimd-dp-test.json": "e6f9ca7ea0b86a2e3b7e35ed7f68a5f645b26b75cb18f0958fd17d72548a9f66",
+  "work/C-s1-dp-test/omnimd.json": "39670f73d5831cfb17f1810b9732119cd99046fd9cc8b7457646c1ace65f25df",
+  "work/C-s2-dp-test/deepmd-dp-test.json": "6079e2901f161b532ccd1434fc8b6cc2920dd5eb5dac7736da99743eae8f7a33",
+  "work/C-s2-dp-test/deepmd.json": "7705776834dfdcf8a9329043b0b2ecf06294a2f9fb7d879e76d75cb4bded2ea1",
+  "work/C-s2-dp-test/omnimd-dp-test.json": "030ebdb5c8e06308f4b0ee78fa7b3a1f4eb2a8049ea2810aa71d6b43b13888ca",
+  "work/C-s2-dp-test/omnimd.json": "7782965bc9b7e31d4eb0eeadf12f3ab728d2cd2b10b2de28212636abe91a6e3e",
+  "RULE.md": "83748bf78ae73836b8bd78e47b415c0a7d3e3312ec83924b7ee0212bd608980a",
+  "lengths.json": "888b1fd2458fd58dfa1654cd8a5f14c5fce8524b6362a0c292d9a9b4cd9238ff",
+  "lengths.txt": "253d4d786a977f0c62c9e6783664d83cfe34d1b442b0f5f719d9260adf16851c",
+  "lengths.py": "c496b84e5f4fe1f5bca58c8b56dabc2fbe1545e63bfd56cc3fa65b4f5657b908",
+  "replays.py": "8cf77539c052462e43f9d0d9f99f8c816458f4c62da1290c2d2b60bba058a068",
+  "first.py": "9272889b5f91a5f8e5ce7ecf2eed0b0f5abb9d804441f7ae73d1ab8e19920cb0",
+  "main.py": "a68457a7501d9fa06dcf6f0ebfb28c76351aaf2f7468221eb5e939a8dbfba72a",
+  "prepare.py": "9df0134fd82f7039fbfb8b46bccf044bde97c8e8067a689d5385181962fc06ce",
+  "test_replays.py": "bf3df07e9f28d23cc37528b375bdaff84b8daad2d4e5e48932135516d8b1fbd1",
+  "plant.py": "4cd82f6bbd4805177e5ea18db436572fef551b475a8a2d946d6f13a2ee5a9b9e",
+  "inputs/SHA256SUMS": "cc68674adff19dd7ff968c77989c77b770b3e335abbcbc190c16397c84c2b028",
+  "bin/BUILD.json": "90d60d6c8d8ee2c06250c61936b567dcdaa62abcb79739be02a76025f1e022d8",
+  "work/result.json": "c3bbe82c71cb2fb9c1e6f3b8db9f8c1db795d868094f4b884e9da082c3538556",
+  "out-prreplay-first-20261231-012510/record.json": "df0bd53801e8b9d0176edbc0a24cd98e2c5e4dfd674d6da3d9bb4f746db67b49",
+  "out-prreplay-main-20261231-020243/record.json": "2b874023b7e40b82bd7ca017260becada9d53e9d14664e7d7353a456addbdcb1",
+  "card-replay-main.log": "542a9b69bbe3d2b1c7068033d1a1422bf87303f4927445cbcfb4c72522336092",
+  "card-replay-first.log": "bb77bdd1654217c4a3c15101de1d9b91a41d7f0f98a2e2390d285f7fdd3785fb"
+ }
+}

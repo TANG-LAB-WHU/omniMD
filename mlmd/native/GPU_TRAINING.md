@@ -7,8 +7,9 @@ DeePMD-kit's `ener` loss, learning-rate schedule and Adam settings. It is
 separate from the bounded CPU/CUDA trainers behind `omnimd-mlmd
 train-native`, which are limited to small se_e2_a networks.
 
-**The tests of dpa1 have passed on a device, but no whole training of it has
-been run or compared with DeePMD-kit.** See [dpa1](#dpa1-what-is-there).
+**The tests of dpa1 have passed on a device, and whole trainings of DeePMD-kit
+have been replayed; no whole training of it has been started from omniMD's own
+fresh networks, statistics and order.** See [dpa1](#dpa1-what-is-there).
 
 Build (same runtime requirements as [guide step 28](../GETTING_STARTED.md#28-run-models-on-the-gpu-runtime-and-compute-dataset-statistics)):
 
@@ -359,8 +360,12 @@ initial model.
 
 ## dpa1: what is there
 
-**Tested on one RTX 4090 on 2026-12-30** ([below](#tests-of-dpa1)); no dpa1
-model has been trained beyond the few steps of the tests:
+**Tested on one RTX 4090 on 2026-12-30** ([below](#tests-of-dpa1)). The training
+of dpa1 without attention layers follows DeePMD-kit's, from its start model and
+in its order of the frames, in the
+[three cases of a rule](../bench/results/SUMMARY.md#replays-of-deepmd-kits-dpa1-trainings-without-attention-layers-met-in-the-three-cases-of-the-rule-2026-12-31)
+(2026-12-31). No whole training has been started from omniMD's own fresh networks,
+statistics and order. What there is:
 
 - The `model` section: `{"type": "dpa1", "attn_layer": 0, "sel": "auto",
   "rcut": 6.0, "rcut_smth": 0.5, "neuron": [25, 50, 100], "axis_neuron": 16,
@@ -429,8 +434,9 @@ that the tests assert, not measured differences:
   2e-5 of its largest entry;
 - a batch, Adam, and a run continued from its model and optimizer state.
 
-No whole training has been compared with DeePMD-kit, and the speed of a dpa1
-training has not been measured.
+Six whole trainings of DeePMD-kit, in float64 and one frame a step, have been
+replayed ([record](../bench/results/SUMMARY.md#replays-of-deepmd-kits-dpa1-trainings-without-attention-layers-met-in-the-three-cases-of-the-rule-2026-12-31), with
+what it does not show). The speed of a dpa1 training has not been measured.
 
 ## Limits
 

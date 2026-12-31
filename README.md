@@ -308,11 +308,10 @@ DeepMD-kit's time over omniMD's:
 - Scope: one GPU, se_e2_a or se_e2_r with one embedding net per type pair or
   per neighbor type, se_e3, a hybrid of these descriptors, or dpa1 (DPA-1
   without attention layers; checked against DeePMD-kit on small untrained
-  models only). The engine can
+  models and, by the errors on test frames, on twelve trained ones). The engine can
   select it for dynamics, minimization, batch evaluation and model deviation
   (`gpu_runtime` in the model options). It has a trainer of its own (below),
-  which takes dpa1 too, though no whole training of it has been run yet; the
-  bounded `train-native` trainers do not use it.
+  which takes dpa1 too; the bounded `train-native` trainers do not use it.
   [Method and raw results](mlmd/bench/README.md), [summary](mlmd/bench/results/SUMMARY.md).
 
 On a trained five-element se_e2_a ensemble (the HAP pipeline's iteration-4
@@ -369,14 +368,17 @@ the same temperature, energy distribution and radial distribution functions in
 That model is not qualified for production either.
 
 `omnimd-native-gpu-train` trains se_e2_a, se_e2_r and se_e3 models,
-hybrids of them, and dpa1 models without attention layers (tested, but no
-whole training run yet), on the GPU with DeepMD-kit's `ener` loss, learning-rate schedule and Adam settings,
+hybrids of them, and dpa1 models without attention layers, on the GPU with DeepMD-kit's `ener` loss, learning-rate schedule and Adam settings,
 from a DeepMD `model` section or an existing native model, with one embedding
 net per pair of types or per neighbor type (`type_one_side`; a dpa1 model has
 one for all types), with snapshots
-and restart. On the
-frames and with the settings of that pipeline's iteration-0 DeepMD training (171
-frames, 300,000 steps per model), four models train at once in 30 minutes with
+and restart. The training of dpa1 without attention layers follows DeePMD-kit's,
+from its start model and in its order of the frames, in the
+[three cases of a rule](mlmd/bench/results/SUMMARY.md#replays-of-deepmd-kits-dpa1-trainings-without-attention-layers-met-in-the-three-cases-of-the-rule-2026-12-31);
+no whole training of dpa1 has been started from omniMD's own fresh networks, statistics and order.
+
+On the frames and with the settings of that pipeline's iteration-0 DeepMD
+training (se_e2_a, 171 frames, 300,000 steps per model), four models train at once in 30 minutes with
 float32 networks, against 30.8 hours recorded for the pipeline's four DeepMD-kit
 models one after the other on the same machine, and they score like those on
 the pipeline's 83-frame sealed test: force RMSE 0.0698 to 0.0723 eV/angstrom

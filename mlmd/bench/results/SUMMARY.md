@@ -1,3 +1,70 @@
+# Replays of DeePMD-kit's dpa1 trainings without attention layers: met in the three cases of the rule, 2026-12-31
+
+Part of P4 of the [plan](../../PLAN.md#milestones-from-here). omniMD's GPU trainer repeats six whole trainings of DeePMD-kit 3.1.3, frame for frame:
+it starts from DeePMD-kit's own start model and takes its frames in its order. The rule was closed by its hash before anything of it ran on the card.
+The assistant wrote it and "the lead" accepted it; both are sessions of the coding assistant. The maintainer has not reviewed it.
+
+**The training of dpa1 without attention layers follows DeePMD-kit's, from its start model and in its order of the frames, in the three cases of the rule.**
+All three are "met": both final models have the same test errors within 1% for both seeds of each case, and a wrong order of the frames is seen. [What this does not show](#not-shown-by-these-replays) is as much a part of the result.
+
+| | W | H | C |
+| --- | --- | --- | --- |
+| Data | DeePMD-kit's water | iteration 0 of the HAP pipeline, five elements | the systems of H with a virial label |
+| Frames trained / tested | 320 / 80 | 171 / 83 | 127 / 83, 65 of them with a virial |
+| Slots for neighbors (`sel`) | 120, more than any atom has | 212, more than any atom has | 60; 96% of the atoms in the trained frames and 90% in the tested ones have more neighbors, of which the nearest 60 stay |
+| Types told to the embedding net | the neighbor's | the neighbor's and the center's; the type embedding has a trained bias | as H |
+| Virial in the loss | no | no | 0.02, constant |
+| Steps, one frame each | 40,000 | 20,000 | 5,000 |
+
+All in float64, with a cutoff of 6 angstrom, embedding nets of 25, 50 and 100, a fitting net of 240, 240, 240, prefactors of 0.02 to 1 for the energy and 1000 to 1 for the force, and a learning rate that falls from 1e-3 to 4.3e-8 (W) or 3.7e-8 in 50 stages (`stop_lr` 3.51e-8 and 3e-8).
+omniMD is 8b652a8, on one RTX 4090. [Rule](dpa1-replays-rtx4090-2026-12-31-rule.md), [record](dpa1-replays-rtx4090-2026-12-31.json) with every run, the displayed steps, the gradients and the hashes.
+
+**The final models on the test frames.** The error of omniMD's model over that of DeePMD-kit's, minus 1; the bar was 1e-2. *Spread*: how far omniMD's three runs of a seed lie apart, one from the start model as it is (it is the one compared)
+and two from it with every trained number changed by a relative 1e-14 and 1e-12. *Wrong order*: seed 1 with the steps after the first in another order. Energies and virials in meV per atom, forces in eV/angstrom.
+
+| Case | Error | DeePMD-kit, seeds 1 and 2 | Seed 1 | Seed 2 | Spread, seeds 1 and 2 | Wrong order |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| W | energy | 1.681, 1.504 | 2.0e-7 | -4.3e-4 | 3.4e-9, 2.8e-6 | -12.6% |
+| W | force | 0.1276, 0.1437 | -9.3e-8 | -1.7e-4 | 1.8e-9, 4.4e-7 | 8.8% |
+| H | energy | 13.87, 11.31 | 3.8e-7 | -2.7e-5 | 9.8e-11, 6.3e-10 | -22.7% |
+| H | force | 0.3153, 0.3245 | 2.2e-7 | -5.4e-6 | 1.3e-10, 1.5e-10 | -14.1% |
+| C | energy | 76.47, 51.52 | 4.6e-8 | 5.4e-6 | 2.4e-10, 1.2e-8 | 64.6% |
+| C | force | 0.8484, 0.8370 | 2.5e-9 | -5.3e-7 | 2.2e-11, 9.8e-10 | -6.6% |
+| C | virial | 192.8, 240.3 | 7.2e-10 | 1.3e-5 | 7.6e-11, 2.6e-8 | -12.7% |
+
+- **DeePMD-kit's error lies outside omniMD's three in all 14 comparisons,** and the difference is larger than the spread every time, 9.5 to 44,000 times. So the two programs are not the same to rounding.
+  One difference between them is known and stays: DeePMD-kit rounds the prefactors of the loss to float32, which moves them by up to 6e-8, and omniMD does not (item 1 of the [section on methane](#replays-of-deepmd-kits-methane-runs-nopbc-the-same-one-seed-of-ch4-not-2026-12-22)). Whether it is the cause was not tested.
+- **The control sees a wrong order** in all seven errors of seed 1, by 6.6 to 65%. It shows that the order matters to the result. It does not show which order is better: five of the seven errors get smaller by it.
+
+**On the way, seed 2 parts from DeePMD-kit in all three cases and comes close to it again.** DeePMD-kit logs its errors on the frame of every hundredth of the run, with three digits. Counted is a value of omniMD that does not round to the logged one; steps are counted as DeePMD-kit does, from 1 (the record counts from 0):
+
+| | Values apart | First at step | Last at step | Of these the largest in energy (eV per atom) |
+| --- | ---: | ---: | ---: | --- |
+| Seed 1 of W, H and C | 0 of 202, 0 of 202, 0 of 303 | - | - | - |
+| W, seed 2 | 75 of 202 | 1,600 | 40,000, the last one | step 2,400: 0.0366 against 0.0786 |
+| H, seed 2 | 20 of 202 | 1,400 | 17,600 of 20,000 | step 2,000: 0.0712 against 0.0725 |
+| C, seed 2 | 9 of 303 | 850 | 3,650 of 5,000 | step 1,100: 0.01242 against 0.0123 |
+
+In W the energy is still apart at the last step, 0.000247 against 0.000249 eV per atom, the force for the last time at step 27,600. At step 2,400 of W the force error of the frame is 0.2206 against 0.204 eV/angstrom (8% more). The energy error of one frame can be close to zero, so a percentage says little there: the largest ratio of W, 3.1 at step 36,800, is 5.6e-6 against 1.8e-6 eV per atom.
+omniMD's own runs stay together there: with a start changed by 1e-12 the energy error at step 2,400 is 0.0369. The rule judges the final models only, so the verdicts do not depend on this. Why seed 2 parts and seed 1 does not was not looked at.
+At the end of seed 2 the numbers of the fitting net differ from DeePMD-kit's by 6.9e-5 (W), 5.8e-6 (H) and 2.6e-7 (C) on average, and in seed 1 by 3.5e-8, 9.0e-8 and 4.7e-10.
+
+**The checks beside it.**
+
+- The gradient of the first step, array by array, at the start model of each of the six runs: the largest difference is 1.7e-13 of the largest entry of the array (bar 1e-9), with the prefactors rounded in both programs.
+- `dp test` of DeePMD-kit, on the CPU, gives the errors that omniMD's test program gives, for DeePMD-kit's models and for omniMD's six exported ones, system by system: the largest difference is 4.4e-7 of the value (bar 1e-6).
+- All 27 trainings and replays ran to their end the first time; none was repeated or left out, and the display driver logged nothing in their time.
+- Before them a run of 200 steps for each case, with a third seed that was never to be judged, tested the tools.
+
+### Not shown by these replays
+
+- Attention layers.
+- What has at most the tests on single frames: fewer slots than neighbors at another number of slots than 60, a type embedding with a residual (its length equal to the number of types or twice that), `concat_output_tebd` off, timesteps in the embedding net, frames without a cell, several frames a step,
+  float32, a virial weight that changes during the training, and systems with and without a virial in one training with the virial term.
+- omniMD's own fresh networks, statistics and order of the frames. No whole training of dpa1 has been started from them.
+- Whether the trained models are good. 20,000 steps are a fifteenth of a training of the HAP pipeline, and no number here goes into the records of that project.
+- The speed of the training. No time measured here is a result, and none is given.
+
 # omniMD and DeePMD-kit timed in turn, 2026-12-30
 
 Unit 8 of the [plan](../../PLAN.md#next-units): the comparison with DeePMD-kit again, since that of
