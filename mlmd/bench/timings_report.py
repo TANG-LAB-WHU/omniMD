@@ -23,7 +23,8 @@ from timings_in_turn import BETWEEN_SECONDS, F32, F64, LOOKS, OLD_RECORD, SCRIPT
 TITLES = {'A': 'A, water, se_e2_a', 'B': 'B, water, the other descriptors',
           'C': 'C, dynamics of a trained HAP model, NVT at 300 K, steps of 0.5 fs'}
 FLOAT32 = """Float32 is not the same thing in the two programs: DeePMD-kit computes geometry, networks and forces in float32 and
-sums energy and virial in float64; omniMD keeps geometry, sums, forces and virial in float64."""
+sums energy and virial in float64; omniMD keeps geometry and the sums that give forces and virial in float64, and runs the
+networks, the stored environment rows and the descriptor with its sums over the neighbors in float32."""
 NOT_ALIKE = """- In A and B LAMMPS holds the atoms and never rebuilds its neighbor list, but that list reaches out to 8 angstrom
   (LAMMPS' default skin of 2 angstrom; no other was tried there); omniMD searches the neighbors in every evaluation.
 - Alike in this: both form the virial of the whole system in every step. LAMMPS' pair style asks DeePMD-kit for it with
