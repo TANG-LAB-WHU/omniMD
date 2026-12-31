@@ -112,60 +112,80 @@ embedding [25, 50, 100], fitting [240, 240, 240]). The weights are untrained, so
 these numbers show throughput and same-model agreement, not physical accuracy.
 Milliseconds per energy/force/virial evaluation, the least of five samples of
 each engine (three for the other descriptors below), the two taking turns in
-one session on 2026-11-22
-([record](mlmd/bench/results/omnimd-deepmd-alternated-rtx4090-2026-11-22.json),
-with the medians; [method](mlmd/bench/README.md#both-engines-in-one-session)).
+one session in the night of 2026-12-30
+([summary](mlmd/bench/results/SUMMARY.md#omnimd-and-deepmd-kit-timed-in-turn-2026-12-30),
+[record](mlmd/bench/results/omnimd-deepmd-in-turn-rtx4090-2026-12-30.json),
+[report](mlmd/bench/results/omnimd-deepmd-in-turn-rtx4090-2026-12-30-report.md)
+with medians and largest). The rule was closed before the session
+([rule](mlmd/bench/results/omnimd-deepmd-in-turn-rtx4090-2026-12-30-rule.md),
+[amendments](mlmd/bench/results/omnimd-deepmd-in-turn-rtx4090-2026-12-30-amendments.md)).
 DeepMD-kit 3.1.3 is LAMMPS `pair_style deepmd` (PyTorch backend) in Docker
 Desktop's Linux VM on the same card, with the atoms held in place; "tables" are
-`--compress 0.5` in omniMD and `dp compress` in DeepMD-kit:
+`--compress 0.5` in omniMD and `dp compress` in DeepMD-kit; a ratio is
+DeepMD-kit's time over omniMD's:
 
-| Atoms | Precision | DeepMD-kit | omniMD | DeepMD-kit, tables | omniMD, tables |
-| ---: | --- | ---: | ---: | ---: | ---: |
-| 192 | float64 | 10.9 | 1.24 | 8.38 | 0.721 |
-| 192 | float32 | 8.46 | 0.243 | 7.21 | 0.184 |
-| 1,536 | float64 | 39.7 | 8.38 | 20.7 | 4.54 |
-| 1,536 | float32 | 11.0 | 1.26 | 8.05 | 0.655 |
-| 12,288 | float64 | 277 | 65.6 | 115 | 34.8 |
-| 12,288 | float32 | 59.1 | 7.68 | 23.9 | 3.08 |
-| 98,304 | float64 | out of memory | 522 | out of memory | 275 |
-| 98,304 | float32 | out of memory | 60.3 | out of memory | 24.6 |
+| Atoms | Precision | DeepMD-kit | omniMD | Ratio | DeepMD-kit, tables | omniMD, tables | Ratio |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 192 | float64 | 9.97 | 1.10 | 9.1 | 7.74 | 0.631 | 12.3 |
+| 192 | float32 | 7.97 | 0.220 | 36.3 | 6.86 | 0.164 | 41.7 |
+| 1,536 | float64 | 36.8 | 7.46 | 4.9 | 19.1 | 3.89 | 4.9 |
+| 1,536 | float32 | 10.3 | 1.10 | 9.4 | 7.50 | 0.508 | 14.8 |
+| 12,288 | float64 | 258 | 57.9 | 4.5 | 108 | 29.5 | 3.7 |
+| 12,288 | float32 | 55.6 | 6.65 | 8.4 | 23.4 | 2.18 | 10.7 |
+| 98,304 | float64 | out of memory | 462 | - | out of memory | 233 | - |
+| 98,304 | float32 | out of memory | 52.4 | - | out of memory | 17.0 | - |
 
-- DeepMD-kit takes 4.2 to 35 times as long as omniMD with the exact networks
-  and 3.3 to 39 times as long with tables. At 192 atoms most of a LAMMPS step
-  is a cost that does not grow with the atoms, so the ratios there say little
-  about the arithmetic; at 12,288 atoms they are 4.2 and 7.7 with the networks
-  in float64 and float32, and 3.3 and 7.8 with tables.
-- At 98,304 atoms every DeepMD-kit run (se_e2_a in float64 and float32 and the
-  hybrid below in float32, each with and without tables) stopped at its first
-  evaluation with "CUDA out of memory. Tried to allocate 115.96 GiB" from
-  PyTorch: the PyTorch backend on one MPI rank, as run here.
+- LAMMPS holds the atoms (a step of 1e-6 fs: the untrained model has no
+  repulsion and heats in dynamics) and never rebuilds its neighbor list, but
+  that list reaches out to 8 angstrom, with its default skin of 2; omniMD
+  searches the neighbors in every evaluation.
+- Docker's VM is held to no cores, omniMD to the performance cores.
+- The median clock of the card at 192 atoms was 2,760 MHz for omniMD in
+  float64 and in float32, 2,775 MHz for DeepMD-kit in float64 and 2,520 MHz in
+  float32, where it does not load the card enough to keep the clock up.
+- At 192 atoms most of a DeepMD-kit step does not depend on the number of
+  atoms, so the ratios there say little about the arithmetic. Over the sizes of
+  the table they are 4.5 to 36 with the exact networks and 3.7 to 42 with
+  tables; at 12,288 atoms 4.5 and 8.4 with the networks in float64 and float32,
+  and 3.7 and 10.7 with tables.
+- At 98,304 atoms DeepMD-kit was not run again. On 2026-11-22 every run (se_e2_a
+  in float64 and float32 and the hybrid below in float32, each with and without
+  tables) stopped at its first evaluation with "CUDA out of memory. Tried to
+  allocate 115.96 GiB" from PyTorch: the PyTorch backend on one MPI rank, as run
+  there.
+- The build of omniMD that the comparison of 2026-11-22 had timed ran beside
+  the new one. By the limits of the rule the new build is faster in 23 of the
+  40 cases of this table and of the descriptors below, no change is shown in 17,
+  and it is slower in none: with se_e2_a and tables in float32 24.7% less time
+  at 12,288 atoms and 26.6% less at 98,304. The older build and DeepMD-kit took
+  less time than on 2026-11-22 too. That is what the day and the changed
+  protocol do together, with the same version of NVIDIA's driver; which of them
+  is not known, so times of the two days are not to be held against each other.
 - Agreement with DeepMD-kit CPU float64 at 192 and 1,536 atoms: the float64
   energy is identical with and without tables, and forces differ by at most
   2e-17 eV/angstrom with the networks and 2e-14 with tables; float32 forces are
   within 9e-9 eV/angstrom.
-- The two sides are not timed alike. With the atoms held (a step of 1e-6 fs:
-  the untrained model has no repulsion and heats in dynamics) LAMMPS never
-  rebuilds its neighbor list, while every omniMD evaluation of that session
-  binned the atoms on the host, searched their neighbors on the device and
-  downloaded its result.
-  LAMMPS keeps its default skin of 2 angstrom (neighbors to 8). DeepMD-kit's
-  float32 is a model built in float32; omniMD runs the networks of the float64
-  model, the stored environment rows, the descriptor and their adjoints in
-  float32; geometry and the sums that give forces and virial stay float64.
+- Not alike besides: DeepMD-kit's float32 is a model built in float32, which
+  computes geometry, networks and forces in float32 and sums energy and virial
+  in float64; omniMD runs the networks of the float64 model, the stored
+  environment rows, the descriptor with its sums over the neighbors and their
+  adjoints in float32; geometry and the sums that give forces and virial stay
+  float64 (the report of the session says "sums" without this distinction).
   DeepMD-kit's tables have uniform steps, omniMD's are pieces of uneven length
-  within a tolerance of each network. omniMD's host side was held to the
-  performance cores; Docker's VM was not. Until 2026-11-22 this table had
-  DeepMD-kit's times from NVE dynamics at 0.5 fs and omniMD's of 2026-11-10.
-- Later the same day the host's share of a large frame shrank: the results
-  come back through page-locked memory kept between evaluations, and the
-  sums of each frame are formed on the device, so only the forces and those
-  sums are copied back
+  within a tolerance of each network, few of them for these untrained networks.
+  DeepMD-kit was run in one way only (this backend, the default skin, the
+  image's threads, one rank), so this is not shown to be its fastest setting,
+  and its newer release 3.2.0 was not timed. The summary has the whole list.
+- Changes to the evaluation since that older build are told below with the times
+  of their own sessions, against the build before each. On 2026-11-22 the host's
+  share of a large frame shrank: the results come back through page-locked
+  memory kept between evaluations, and the sums of each frame are formed on the
+  device, so only the forces and those sums are copied back
   ([summary](mlmd/bench/results/SUMMARY.md#the-hosts-share-of-a-large-frame-2026-11-22)).
-  With tables in float32, alternated with the build of the table above in
+  With tables in float32, alternated with the older build named above in
   one session, an evaluation of 12,288 atoms took 2.76 ms against 3.07, and
   one of 98,304 atoms 22.1 ms against 24.5
-  ([record](mlmd/bench/results/host-path-rtx4090-2026-11-22.json)); the
-  table keeps the times of its own session.
+  ([record](mlmd/bench/results/host-path-rtx4090-2026-11-22.json)).
 - That evening the force kernel of se_e2_a began to give each neighbor slot
   a group of 8 lanes in float32 and of 16 in float64 instead of a warp, four
   or two slots a warp at once
@@ -240,11 +260,13 @@ Desktop's Linux VM on the same card, with the atoms held in place; "tables" are
   ([summary](mlmd/bench/results/SUMMARY.md#the-neighbor-searchs-input-packed-on-the-device-pr-d2-kept-pr-ds-bars-met-2026-12-04),
   [record](mlmd/bench/results/device-pack-rtx4090-2026-12-04.json)).
 - The three-body descriptor se_e3 with the same cutoff and `sel` and embedding
-  [10, 20, 40] costs 1.93 ms at 192 atoms and 13.4 ms at 1,536 in float32
-  (DeepMD-kit: 27.5 and 209 ms), 9.42 and 70.1 ms in float64, and 833 ms at
-  98,304 atoms in float32. DeepMD-kit takes 88.5 ms at 192 atoms in float64;
-  at 1,536 its 20 untimed steps took 208 s and the run gave no result within
-  its 1,500 s, the memory in use on the card reaching 23,355 of 24,564 MiB.
+  [10, 20, 40] costs 1.80 ms at 192 atoms and 12.2 ms at 1,536 in float32
+  (DeepMD-kit: 25.0 and 192 ms, 13.9 and 15.7 times as long), 8.56 and 64.2 ms
+  in float64, and 757 ms at 98,304 atoms in float32, in the session of the
+  table. DeepMD-kit takes 82.2 ms at 192 atoms in float64, 9.6 times as long;
+  1,536 were not run again: on 2026-11-22 its 20 untimed steps took 208 s there
+  and the run gave no result within its 1,500 s, the memory in use on the card
+  reaching 23,355 of 24,564 MiB.
   omniMD's float64 result equals DeepMD-kit's at 192 atoms within 1e-14 eV per
   atom and 6e-17 eV/angstrom. Both sides evaluate the embedding networks
   themselves there (omniMD once for each pair of neighbors of an atom,
@@ -254,24 +276,26 @@ Desktop's Linux VM on the same card, with the atoms held in place; "tables" are
   omniMD has tables for these networks since 2026-11-18, in pieces of uneven
   length that are each within a tolerance of the network (a table of one
   step is either wrong by percent for a trained network of this descriptor,
-  or of gigabytes): 0.415 ms at 192 atoms and 2.34 ms at 1,536 in float32,
-  1.13 and 6.70 ms in float64, 143 ms at 98,304 atoms in float32, with
+  or of gigabytes): 0.387 ms at 192 atoms and 2.08 ms at 1,536 in float32,
+  1.05 and 6.16 ms in float64, 127 ms at 98,304 atoms in float32, with
   float64 forces within 7e-14 eV/angstrom of DeepMD-kit's uncompressed
   model at 192 atoms.
 - A hybrid of two descriptors, se_e2_a to 4.0 angstrom (`sel` [16, 32]) and
-  se_e2_r to 6.0 angstrom ([46, 92]), costs 0.299 ms at 192 atoms and 9.03 ms
-  at 12,288 in float32, and 0.228 and 5.03 ms with embedding tables;
-  DeepMD-kit takes 11.0 and 72.2 ms, with tables 9.07 and 32.3 ms. At 98,304
-  atoms omniMD takes 70.8 ms (39.6 ms with tables), where DeepMD-kit runs out
+  se_e2_r to 6.0 angstrom ([46, 92]), costs 0.275 ms at 192 atoms and 7.80 ms
+  at 12,288 in float32, and 0.208 and 4.16 ms with embedding tables;
+  DeepMD-kit takes 9.83 and 67.7 ms, with tables 7.98 and 30.9 ms: 35.7 and
+  8.7 times as long, with tables 38.4 and 7.4. At 98,304
+  atoms omniMD takes 61.2 ms (32.5 ms with tables), where DeepMD-kit ran out
   of memory as above. omniMD's float64 energy equals DeepMD-kit's at 192 and
   1,536 atoms to the last digit, and its forces within 1e-16 eV/angstrom.
-  This hybrid is no cheaper than the plain se_e2_a model, which took 0.243
-  and 7.68 ms in omniMD and 8.46 and 59.1 ms in DeepMD-kit in the same
+  This hybrid is no cheaper than the plain se_e2_a model, which took 0.220
+  and 6.65 ms in omniMD and 7.97 and 55.6 ms in DeepMD-kit in the same
   session. A hybrid of se_e2_a with an se_e3 descriptor to 4.0 angstrom costs
-  0.447 ms at 192 atoms and 2.73 ms at 1,536 in float32 (DeepMD-kit: 12.3 and
-  35.8 ms), 0.259 and 0.974 ms with tables, and 18.7 ms at 12,288 atoms (5.13
-  with tables), where DeepMD-kit's held runs of 2026-11-16 gave no result
-  within 300 s.
+  0.412 ms at 192 atoms and 2.45 ms at 1,536 in float32 (DeepMD-kit: 11.2 and
+  32.9 ms, 27.1 and 13.4 times as long), 0.231 and 0.797 ms with tables, and
+  16.8 ms at 12,288 atoms (4.08 with tables), where DeepMD-kit's held runs of
+  2026-11-16 gave no result within 300 s. What is said of 192 atoms and of the
+  two sides under the table holds here too.
 - Scope: one GPU, se_e2_a or se_e2_r with one embedding net per type pair or
   per neighbor type, se_e3, a hybrid of these descriptors, or dpa1 (DPA-1
   without attention layers; checked against DeePMD-kit on small untrained
@@ -285,13 +309,29 @@ Desktop's Linux VM on the same card, with the atoms held in place; "tables" are
 On a trained five-element se_e2_a ensemble (the HAP pipeline's iteration-4
 models, 83 DFT-labelled test frames of 54 to 224 atoms), float64 omniMD matches
 DeepMD-kit to 6e-13 eV/angstrom in forces and reproduces the recorded test errors.
-omniMD's timings in this paragraph are of 2026-11-11 unless another date is given.
-Those systems are bound by per-step latency: NVT dynamics through `omnimd-mlmd`
-takes 0.7 to 1.5 ms per step in float64 (0.2 to 0.3 ms in compressed float32)
-against 13.6 to 15.7 ms for LAMMPS `pair_style deepmd` with the same models and
-a neighbor list rebuilt every step. On 2026-11-21 a step took 0.15 to 0.20 ms in
-float32 with tables ([summary](mlmd/bench/results/SUMMARY.md#the-fitting-nets-of-many-rows-in-grouped-cublas-products-2026-11-21)).
-A pass over the device
+Those systems are bound by per-step latency. NVT dynamics at 300 K of the
+ensemble's first model, in steps of 0.5 fs, were timed in the same session of
+2026-12-30, `omnimd-mlmd` against LAMMPS `pair_style deepmd` with the frozen
+TensorFlow graph of the same model: ms per step, the least of five runs, and in
+parentheses the ns per day that follow from it.
+
+| Atoms | DeepMD-kit, skin 0 | DeepMD-kit, skin 2 | omniMD, float64 networks | Ratio | float64 tables | float32 networks | float32 tables |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 88 | 10.4 (4.2) | 10.0 (4.3) | 0.612 (70.6) | 16.4 | 0.356 (121.3) | 0.155 (278.2) | 0.130 (332.3) |
+| 169 | 13.8 (3.1) | 13.1 (3.3) | 1.09 (39.8) | 12.1 | 0.645 (67.0) | 0.206 (209.3) | 0.163 (265.2) |
+| 224 | 12.7 (3.4) | 12.0 (3.6) | 1.32 (32.6) | 9.1 | 0.665 (65.0) | 0.243 (177.9) | 0.181 (238.0) |
+
+The ratio is that of the faster row of DeepMD-kit, which is skin 2 at every
+size (LAMMPS' default of 2 angstrom, the list rebuilt when an atom has moved 1),
+to omniMD's float64 networks; with a skin of 0, as the pipeline runs it, the
+list is new in every step. DeepMD-kit can compress such a graph, which was
+neither timed nor checked: this compares networks with networks and is not
+DeepMD-kit's fastest possible setting, and omniMD's tables and float32 have no
+counterpart here and no ratio
+([summary](mlmd/bench/results/SUMMARY.md#omnimd-and-deepmd-kit-timed-in-turn-2026-12-30)).
+
+The timings of that ensemble below are of 2026-11-11 unless another date is
+given. A pass over the device
 can carry more than one frame and more than one model: sixteen copies of the
 88-atom system are evaluated in 1.4 ms in compressed float32 (0.41 of sixteen
 separate evaluations), and the four models of the ensemble on one frame in 0.5 ms

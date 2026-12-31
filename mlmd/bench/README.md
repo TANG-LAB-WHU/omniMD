@@ -79,12 +79,14 @@ is stopped and recorded: a run that needs more memory than the card has is
 not refused on Windows, it takes minutes a step. The hybrid tables of the
 summary use the held times; the tables of the other descriptors have the
 NVE times, which a held run of 2026-11-16 confirmed. The top-level README
-has held times since 2026-11-22, from the driver below.
+has held times since 2026-11-22, and since 2026-12-30 those of
+`timings_in_turn.py` below.
 
 ## Both engines in one session
 
 `bench_alternated.py` times omniMD and DeePMD-kit in one session,
-alternated; the tables of the top-level README come from it:
+alternated; the tables of the top-level README came from it until
+2026-12-30:
 
 ```bash
 # Host: the cases of steps 1, 2 and 5 in cases, cases/se-e3, cases/hybrid and cases/hybrid_e3, the compressed
@@ -113,12 +115,13 @@ model with DeePMD-kit's CPU float64 result, and by default ends with
 DeePMD-kit's single runs (`once`: 98,304 atoms, se_e3 in float64 at
 1,536). Start it through an affinity
 wrapper to hold omniMD's host side to chosen cores; Docker's virtual
-machine is not held by that. `alternated_report.py` prints the README's
-se_e2_a table, the controls and spreads of every case, the single
+machine is not held by that. `alternated_report.py` prints the se_e2_a
+table that the README had until then, the controls and spreads of every case, the single
 DeePMD-kit runs and the agreement.
 
-`timings_in_turn.py` is the driver of the next comparison (Windows only). It
-times a new build of omniMD, an older one and DeePMD-kit in turn, on the water
+`timings_in_turn.py` is the driver of the comparison that the README has now,
+that of 2026-12-30 ([summary](results/SUMMARY.md#omnimd-and-deepmd-kit-timed-in-turn-2026-12-30);
+Windows only). It times a new build of omniMD, an older one and DeePMD-kit in turn, on the water
 cases and in the dynamics of a trained HAP model (`--hap-pb`: DeePMD-kit's
 frozen TensorFlow graph of it, with the protocol and threads of
 `hap_lammps.py`), by a rule that is frozen by its hash before the first time

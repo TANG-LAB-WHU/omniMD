@@ -1,3 +1,130 @@
+# omniMD and DeePMD-kit timed in turn, 2026-12-30
+
+Unit 8 of the [plan](../../PLAN.md#next-units): the comparison with DeePMD-kit again, since that of
+[2026-11-22](#omnimd-and-deepmd-kit-timed-in-one-session-2026-11-22) predates #43 to #52, and for the first time the dynamics of a trained
+model in the same session. The rule was closed by its hash before the session. It set no bar: the new numbers replace those of the
+top-level README whichever way they go.
+
+| | |
+| --- | --- |
+| Session | 2026-12-30 23:30 to 2026-12-31 01:09, once; ended "complete"; its three blocks A, B and C count and all 52 cases are measured |
+| omniMD, new | baa9db4 (after #78, #79 and #81); evaluator sha256 938a5869..., engine 1b15ab52... |
+| omniMD, older | the build that the comparison of 2026-11-22 timed, 04ac051; sha256 e06fc6c2... |
+| DeePMD-kit | 3.1.3, image ID sha256:452bf3f7..., LAMMPS 29 Aug 2024; the PyTorch backend in A and B, TensorFlow in C |
+| Machine | one RTX 4090, NVIDIA's driver 617.42 (as on 2026-11-22), i9-14900K, Windows 11, Docker Desktop |
+| Files | [record](omnimd-deepmd-in-turn-rtx4090-2026-12-30.json), [report](omnimd-deepmd-in-turn-rtx4090-2026-12-30-report.md), [manifest](omnimd-deepmd-in-turn-rtx4090-2026-12-30-manifest.json), [all starts](omnimd-deepmd-in-turn-rtx4090-2026-12-30-starts.txt), [rule](omnimd-deepmd-in-turn-rtx4090-2026-12-30-rule.md), [amendments](omnimd-deepmd-in-turn-rtx4090-2026-12-30-amendments.md) |
+
+**How.** `timings_in_turn.py` ([method](../README.md#both-engines-in-one-session)) let the programs take turns: new, older, DeePMD-kit, new again, every other round
+backwards; new again against new is the control. In C the older build is left out and DeePMD-kit has two slots. A and C had five rounds, B three. An omniMD sample of A
+and B is one process of about two seconds of evaluations, one of DeePMD-kit a LAMMPS run of about 5 s with the atoms held, in a container of its own; in
+C omniMD makes 11,000 steps and LAMMPS, after 500 untimed ones, about 30 s of them. A watcher looked at the machine every 5 s, and a sample that something disturbed was
+thrown away for the reasons of the rule and no other, never for its time. "Faster" and "slower" are said only beyond 2% (5% up to 224 atoms) and beyond twice the control.
+
+**A and B, water, untrained models:** ms per evaluation, least (median), and DeePMD-kit's time over that of the new build by the least (by the medians). No two ratios of a case are more than 5% apart.
+
+| model | atoms | precision | embedding | DeePMD-kit | omniMD | ratio | omniMD, older build | new against older |
+|---|---:|---|---|---:|---:|---:|---:|---|
+| se_e2_a | 192 | float64 | nets | 9.97 (10.1) | 1.10 (1.10) | 9.1 (9.2) | 1.15 (1.15) | -4.1%, no change shown |
+| se_e2_a | 192 | float64 | tables | 7.74 (7.81) | 0.631 (0.632) | 12.3 (12.4) | 0.675 (0.679) | -6.5%, faster |
+| se_e2_a | 192 | float32 | nets | 7.97 (8.06) | 0.220 (0.222) | 36.3 (36.4) | 0.231 (0.236) | -4.7%, no change shown |
+| se_e2_a | 192 | float32 | tables | 6.86 (6.92) | 0.164 (0.166) | 41.7 (41.7) | 0.172 (0.173) | -4.6%, no change shown |
+| se_e2_a | 1,536 | float64 | nets | 36.8 (37.1) | 7.46 (7.50) | 4.9 (4.9) | 7.78 (7.79) | -4.2%, faster |
+| se_e2_a | 1,536 | float64 | tables | 19.1 (19.3) | 3.89 (3.91) | 4.9 (4.9) | 4.20 (4.20) | -7.2%, faster |
+| se_e2_a | 1,536 | float32 | nets | 10.3 (10.5) | 1.10 (1.10) | 9.4 (9.5) | 1.14 (1.14) | -3.4%, faster |
+| se_e2_a | 1,536 | float32 | tables | 7.50 (7.55) | 0.508 (0.512) | 14.8 (14.8) | 0.577 (0.583) | -12.1%, faster |
+| se_e2_a | 12,288 | float64 | nets | 258 (259) | 57.9 (58.2) | 4.5 (4.5) | 60.6 (60.7) | -4.4%, faster |
+| se_e2_a | 12,288 | float64 | tables | 108 (108) | 29.5 (29.6) | 3.7 (3.7) | 32.1 (32.2) | -8.1%, faster |
+| se_e2_a | 12,288 | float32 | nets | 55.6 (56.1) | 6.65 (6.66) | 8.4 (8.4) | 7.07 (7.10) | -6.0%, faster |
+| se_e2_a | 12,288 | float32 | tables | 23.4 (23.4) | 2.18 (2.19) | 10.7 (10.7) | 2.90 (2.90) | -24.7%, faster |
+| se_e2_a | 98,304 | float64 | nets | - | 462 (462) | - | 482 (483) | -4.1%, faster |
+| se_e2_a | 98,304 | float64 | tables | - | 233 (234) | - | 255 (255) | -8.3%, faster |
+| se_e2_a | 98,304 | float32 | nets | - | 52.4 (52.4) | - | 56.1 (56.1) | -6.6%, faster |
+| se_e2_a | 98,304 | float32 | tables | - | 17.0 (17.1) | - | 23.2 (23.2) | -26.6%, faster |
+| se_e3 | 192 | float64 | nets | 82.2 (82.3) | 8.56 (8.57) | 9.6 (9.6) | 8.55 (8.59) | +0.2%, no change shown |
+| se_e3 | 192 | float64 | tables | - | 1.05 (1.05) | - | 1.06 (1.06) | -0.5%, no change shown |
+| se_e3 | 192 | float32 | nets | 25.0 (25.0) | 1.80 (1.80) | 13.9 (13.9) | 1.80 (1.81) | 0.0%, no change shown |
+| se_e3 | 192 | float32 | tables | - | 0.387 (0.391) | - | 0.391 (0.400) | -1.1%, no change shown |
+| se_e3 | 1,536 | float64 | nets | - | 64.2 (64.3) | - | 64.3 (64.4) | -0.2%, no change shown |
+| se_e3 | 1,536 | float64 | tables | - | 6.16 (6.17) | - | 6.22 (6.23) | -0.9%, no change shown |
+| se_e3 | 1,536 | float32 | nets | 192 (192) | 12.2 (12.2) | 15.7 (15.7) | 12.3 (12.3) | -0.3%, no change shown |
+| se_e3 | 1,536 | float32 | tables | - | 2.08 (2.09) | - | 2.13 (2.14) | -2.3%, faster |
+| se_e3 | 98,304 | float32 | nets | - | 757 (758) | - | 761 (762) | -0.5%, no change shown |
+| se_e3 | 98,304 | float32 | tables | - | 127 (127) | - | 131 (131) | -3.5%, faster |
+| hybrid | 192 | float32 | nets | 9.83 (9.84) | 0.275 (0.275) | 35.7 (35.7) | 0.278 (0.279) | -1.1%, no change shown |
+| hybrid | 192 | float32 | tables | 7.98 (8.30) | 0.208 (0.208) | 38.4 (39.8) | 0.211 (0.212) | -1.6%, no change shown |
+| hybrid | 1,536 | float32 | nets | 12.4 (12.6) | 1.28 (1.30) | 9.7 (9.7) | 1.31 (1.31) | -1.9%, no change shown |
+| hybrid | 1,536 | float32 | tables | 9.17 (9.31) | 0.781 (0.783) | 11.7 (11.9) | 0.825 (0.830) | -5.4%, faster |
+| hybrid | 12,288 | float32 | nets | 67.7 (68.8) | 7.80 (7.81) | 8.7 (8.8) | 8.28 (8.30) | -5.8%, faster |
+| hybrid | 12,288 | float32 | tables | 30.9 (31.3) | 4.16 (4.17) | 7.4 (7.5) | 4.62 (4.64) | -9.9%, faster |
+| hybrid | 98,304 | float32 | nets | - | 61.2 (61.2) | - | 65.5 (65.6) | -6.5%, faster |
+| hybrid | 98,304 | float32 | tables | - | 32.5 (32.5) | - | 36.8 (36.9) | -11.7%, faster |
+| hybrid_e3 | 192 | float32 | nets | 11.2 (11.6) | 0.412 (0.420) | 27.1 (27.7) | 0.417 (0.420) | -1.1%, no change shown |
+| hybrid_e3 | 192 | float32 | tables | - | 0.231 (0.231) | - | 0.238 (0.239) | -2.9%, no change shown |
+| hybrid_e3 | 1,536 | float32 | nets | 32.9 (33.0) | 2.45 (2.46) | 13.4 (13.4) | 2.48 (2.49) | -1.1%, no change shown |
+| hybrid_e3 | 1,536 | float32 | tables | - | 0.797 (0.816) | - | 0.865 (0.866) | -7.9%, faster |
+| hybrid_e3 | 12,288 | float32 | nets | - | 16.8 (16.8) | - | 17.2 (17.2) | -2.6%, faster |
+| hybrid_e3 | 12,288 | float32 | tables | - | 4.08 (4.09) | - | 4.79 (4.81) | -14.9%, faster |
+
+- **Ratios.** A: 4.5 to 36 with the nets, 3.7 to 42 with tables. B: 7.4 to 38. At 192 atoms most of a DeePMD-kit step does not depend on the number of atoms, so the largest
+  of these say little about the arithmetic. There is no one number for "omniMD".
+- **The new build against the older one:** faster in 23 of the 40 cases, no change shown in 17, slower in none.
+- **Against 2026-11-22** the older build took 5.3 to 11.9% less time in all 40 cases, and DeePMD-kit 2.4 to 12.0% less in its 23 (for one of them that is no change by the
+  limits). That is what the day and the changed protocol do together: a container for each case, about 5 s of steps for DeePMD-kit, a sample thrown away at the head of each slot, the watcher.
+  Which of them it was is not known. So a time of that day beside one of this session shows no progress; the older build beside the new one does.
+- **Not run again:** DeePMD-kit at 98,304 atoms (out of memory on 2026-11-22), its se_e3 in float64 at 1,536 (no result within 1,500 s that day) and its hybrid with se_e3 at 12,288 (none within 300 s on
+  2026-11-16). Its tables of se_e3 do not reproduce its own nets (2026-11-16) and were never a baseline.
+
+**C, dynamics of a trained model** (the first of the HAP pipeline's iteration-4 models, not production-qualified), NVT at 300 K, steps of 0.5 fs: ms per step, least (median).
+
+| atoms | precision | embedding | DeePMD-kit, skin 0 | DeePMD-kit, skin 2 | omniMD | ratio to skin 2 | omniMD, ns per day |
+|---:|---|---|---:|---:|---:|---:|---:|
+| 88 | float64 | nets | 10.4 (10.7) | 10.0 (10.1) | 0.612 (0.613) | 16.4 (16.6) | 70.6 |
+| 88 | float64 | tables | - | - | 0.356 (0.360) | - | 121.3 |
+| 88 | float32 | nets | - | - | 0.155 (0.156) | - | 278.2 |
+| 88 | float32 | tables | - | - | 0.130 (0.131) | - | 332.3 |
+| 169 | float64 | nets | 13.8 (13.9) | 13.1 (13.3) | 1.09 (1.09) | 12.1 (12.2) | 39.8 |
+| 169 | float64 | tables | - | - | 0.645 (0.653) | - | 67.0 |
+| 169 | float32 | nets | - | - | 0.206 (0.208) | - | 209.3 |
+| 169 | float32 | tables | - | - | 0.163 (0.164) | - | 265.2 |
+| 224 | float64 | nets | 12.7 (12.8) | 12.0 (12.0) | 1.32 (1.32) | 9.1 (9.1) | 32.6 |
+| 224 | float64 | tables | - | - | 0.665 (0.675) | - | 65.0 |
+| 224 | float32 | nets | - | - | 0.243 (0.254) | - | 177.9 |
+| 224 | float32 | tables | - | - | 0.181 (0.182) | - | 238.0 |
+
+- The ratio is that of the row of DeePMD-kit that is faster by the least, as the rule fixed before any number of the unit: skin 2 at all three sizes.
+- DeePMD-kit runs the frozen TensorFlow graph with float64 nets. It can compress such a graph, which was neither timed nor checked, so C compares nets with nets and is
+  not DeePMD-kit's fastest possible setting; omniMD's rows with tables or in float32 have no counterpart and no ratio.
+- No sampled frame left the tables. Of the skins only 0, as in the HAP runs, and 2 angstrom, LAMMPS' default, were timed.
+
+**The checks.** Before the times, the new and the older build and DeePMD-kit's own runs on the card met the limits of the rule against DeePMD-kit's CPU float64
+result: the new build's float64 forces are within 2.5e-16 eV/angstrom with the nets and 2.9e-13 with tables on water, and within 5.4e-13 and 7.8e-11 over 83 frames of HAP; in float32 within
+3.9e-8 and 6.5e-6. The controls lay between -0.9% and +1.2%. A median was at most 4.8% above its least.
+
+**What was thrown away.** 699 of 755 samples count. 54 were thrown away as planned, at the head of a slot or of a repeat. Two more were lost
+because other programs took more than 1.5 processors for 10 s (C, round 1, skin 2, 88 atoms; C, round 3, new build, 224 atoms, float32 with tables) and repeated once, with
+success; one of the 54 fell into the second of these loads. The one pause and three disturbed runs belong to the pilot, before the first sample. Docker gave no answer in 14 looks, and each time a later answer showed nothing.
+
+**Times seen before the session.** The rule wanted none seen before it was closed, and that did not hold. On 2026-12-30 logs of the preparation had the clock at lines behind which stands a fixed
+amount of work, so coarse bounds of times followed from them. The lead session took one (omniMD at 88 atoms, float64 nets), and the assistant one of a
+whole look, start of the program included (se_e2_a, 98,304 atoms, float64 nets, both builds together), and was given that and one for DeePMD-kit at 12,288 atoms by a model it had asked to review.
+Cases, rounds and ratios were fixed before; the changes to the watcher of that day came after such logs and hold for all programs alike. The head of the rule and the amendments tell it in full. After the session, and before the report was made,
+the lead session opened the record through a program that prints counts and no times.
+
+**Not alike,** beside what stands above: the list is in the [report](omnimd-deepmd-in-turn-rtx4090-2026-12-30-report.md), last section. The points that weigh most:
+- With the atoms held LAMMPS never rebuilds its list, which reaches out to 8 angstrom in A and B; omniMD searches the neighbors in every evaluation.
+- DeePMD-kit runs in Docker's Linux machine, held to no cores, omniMD on Windows on the performance cores. In A and B DeePMD-kit was run in one way only, so these
+  too are not shown to be its fastest setting. The newer 3.2.0 was not timed.
+- omniMD's tables are short for the untrained nets of A and B: 178 pieces in float32 for A against 5,659 for the model of C. No ratio with tables exists for a trained model.
+- In C the thermostats differ (Nose-Hoover, CSVR), and omniMD writes a frame every 50 steps where LAMMPS writes one line.
+- **The two float32.** DeePMD-kit computes geometry, networks and forces in float32 and sums energy and virial in float64. omniMD keeps geometry and the sums that give forces and virial in float64; its networks, the
+  stored environment rows and the descriptor, whose sums over the neighbors are part of it, are float32. The rule and the report say that omniMD keeps "sums" in float64, which is too wide.
+
+**To print the report again:** `python mlmd/bench/timings_report.py mlmd/bench/results/omnimd-deepmd-in-turn-rtx4090-2026-12-30.json` at 9ce8412. The sentence on the two float32 has been corrected in the program since, so a later one is not
+the file that the manifest names and refuses this record. In the repository the files have LF line ends. The originals have these sha256 (those of record, manifest and report, with
+CRLF, are of the files before that change): record 2fc306b5a01158c88dddd55ac175c9fd805366c6990d2b566a382152bc3ff3c3, manifest 910f79a73b32c68c94ad16cf84e18427dd4adc8fc3b398e0b18438b772df25d0, report
+687afae920bb1f1d95838d50892a24731552048451713a46e70e5f1f4ffb9677, rule 92d8000ee064445a166d3c473435327e2ce554d67c9357bc886f3dd510f3ce27, amendments 358cc9378232e5d5c628e5644522a79d7eee7e44b7f1463dbff7ef250a238362, starts 8b81807ea0a0d0677305644a59d07b42deab9aeb41ee8d8a5ef7958be1c3366e.
+The folders that rule and amendments name (`lead-review-...`, `failed-readings/`, `session/`) are not in the repository.
+
 # 1 ns of HAP in LAMMPS and in the native engine: the same ensemble by the rule, the O-H stretch open, 2026-12-29
 
 P3 of the [plan](../../PLAN.md#milestones-from-here). One se_e2_a model, trained from scratch by omniMD on the training data of the HAP pipeline
@@ -1728,8 +1855,8 @@ from NVE dynamics of 2026-11-09 and 11-10 (in which the atoms of the
 untrained model fall into each other sooner or later; see 2026-11-16), and
 for the other descriptors times of 11-15 to 11-18. A new driver,
 `bench_alternated.py`, timed both engines in one session instead, taking
-turns, with DeePMD-kit's atoms held, and the README's table and bullets now
-quote it (record `omnimd-deepmd-alternated-rtx4090-2026-11-22.json`, 13:11
+turns, with DeePMD-kit's atoms held, and the README's table and bullets
+quoted it until the session of [2026-12-30](#omnimd-and-deepmd-kit-timed-in-turn-2026-12-30) (record `omnimd-deepmd-alternated-rtx4090-2026-11-22.json`, 13:11
 to 14:20). omniMD is `omnimd-native-gpu-eval` of 04ac051 (sha256
 e06fc6c2…), DeePMD-kit the image of 3.1.3 (ID sha256:452bf3f7…, digest
 sha256:796701c3…: LAMMPS 29 Aug 2024, deepmd-kit a170962, the PyTorch
