@@ -159,8 +159,8 @@ DeepMD-kit's time over omniMD's:
   and it is slower in none: with se_e2_a and tables in float32 24.7% less time
   at 12,288 atoms and 26.6% less at 98,304. The older build and DeepMD-kit took
   less time than on 2026-11-22 too. That is what the day and the changed
-  protocol do together, with the same version of NVIDIA's driver; which of them
-  is not known, so times of the two days are not to be held against each other.
+  protocol do together, with the same version of NVIDIA's driver on both days; which
+  of them it was is not known, so times of the two days are not to be held against each other.
 - Agreement with DeepMD-kit CPU float64 at 192 and 1,536 atoms: the float64
   energy is identical with and without tables, and forces differ by at most
   2e-17 eV/angstrom with the networks and 2e-14 with tables; float32 forces are
@@ -175,14 +175,16 @@ DeepMD-kit's time over omniMD's:
   within a tolerance of each network, few of them for these untrained networks.
   DeepMD-kit was run in one way only (this backend, the default skin, the
   image's threads, one rank), so this is not shown to be its fastest setting,
-  and its newer release 3.2.0 was not timed. The summary has the whole list.
+  and its newer release 3.2.0 was not timed. The
+  [report](mlmd/bench/results/omnimd-deepmd-in-turn-rtx4090-2026-12-30-report.md#not-alike)
+  has the whole list.
 - Changes to the evaluation since that older build are told below with the times
   of their own sessions, against the build before each. On 2026-11-22 the host's
   share of a large frame shrank: the results come back through page-locked
   memory kept between evaluations, and the sums of each frame are formed on the
   device, so only the forces and those sums are copied back
   ([summary](mlmd/bench/results/SUMMARY.md#the-hosts-share-of-a-large-frame-2026-11-22)).
-  With tables in float32, alternated with the older build named above in
+  With tables in float32, alternated with the build before in
   one session, an evaluation of 12,288 atoms took 2.76 ms against 3.07, and
   one of 98,304 atoms 22.1 ms against 24.5
   ([record](mlmd/bench/results/host-path-rtx4090-2026-11-22.json)).
@@ -294,8 +296,10 @@ DeepMD-kit's time over omniMD's:
   0.412 ms at 192 atoms and 2.45 ms at 1,536 in float32 (DeepMD-kit: 11.2 and
   32.9 ms, 27.1 and 13.4 times as long), 0.231 and 0.797 ms with tables, and
   16.8 ms at 12,288 atoms (4.08 with tables), where DeepMD-kit's held runs of
-  2026-11-16 gave no result within 300 s. What is said of 192 atoms and of the
-  two sides under the table holds here too.
+  2026-11-16 gave no result within 300 s. What is said of the ratios
+  at 192 atoms and of the two sides under the table holds for both hybrids too;
+  the lower clock of DeepMD-kit in float32 there is that of the first, not of the
+  one with se_e3 (2,775 MHz).
 - Scope: one GPU, se_e2_a or se_e2_r with one embedding net per type pair or
   per neighbor type, se_e3, a hybrid of these descriptors, or dpa1 (DPA-1
   without attention layers; checked against DeePMD-kit on small untrained
@@ -330,7 +334,7 @@ DeepMD-kit's fastest possible setting, and omniMD's tables and float32 have no
 counterpart here and no ratio
 ([summary](mlmd/bench/results/SUMMARY.md#omnimd-and-deepmd-kit-timed-in-turn-2026-12-30)).
 
-The timings of that ensemble below are of 2026-11-11 unless another date is
+omniMD's timings of that ensemble below are of 2026-11-11 unless another date is
 given. A pass over the device
 can carry more than one frame and more than one model: sixteen copies of the
 88-atom system are evaluated in 1.4 ms in compressed float32 (0.41 of sixteen

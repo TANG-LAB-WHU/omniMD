@@ -16,7 +16,8 @@ top-level README whichever way they go.
 
 **How.** `timings_in_turn.py` ([method](../README.md#both-engines-in-one-session)) let the programs take turns: new, older, DeePMD-kit, new again, every other round
 backwards; new again against new is the control. In C the older build is left out and DeePMD-kit has two slots. A and C had five rounds, B three. An omniMD sample of A
-and B is one process of about two seconds of evaluations, one of DeePMD-kit a LAMMPS run of about 5 s with the atoms held, in a container of its own; in
+and B is one process of about two seconds of evaluations, one of DeePMD-kit a LAMMPS run of about 5 s, but of at least 50 steps (13 s for se_e2_a at 12,288 atoms in float64 with nets, 10 s for se_e3 at 1,536), after 20 untimed ones,
+with the atoms held, in a container of its own; in
 C omniMD makes 11,000 steps and LAMMPS, after 500 untimed ones, about 30 s of them. A watcher looked at the machine every 5 s, and a sample that something disturbed was
 thrown away for the reasons of the rule and no other, never for its time. "Faster" and "slower" are said only beyond 2% (5% up to 224 atoms) and beyond twice the control.
 
@@ -65,13 +66,13 @@ thrown away for the reasons of the rule and no other, never for its time. "Faste
 | hybrid_e3 | 12,288 | float32 | nets | - | 16.8 (16.8) | - | 17.2 (17.2) | -2.6%, faster |
 | hybrid_e3 | 12,288 | float32 | tables | - | 4.08 (4.09) | - | 4.79 (4.81) | -14.9%, faster |
 
-- **Ratios.** A: 4.5 to 36 with the nets, 3.7 to 42 with tables. B: 7.4 to 38. At 192 atoms most of a DeePMD-kit step does not depend on the number of atoms, so the largest
-  of these say little about the arithmetic. There is no one number for "omniMD".
+- **Ratios.** A: 4.5 to 36 with the nets, 3.7 to 42 with tables. B: 7.4 to 38. At 192 atoms most of a DeePMD-kit step with se_e2_a and with the two hybrids does not depend on the
+  number of atoms, so the largest of these say little about the arithmetic (with se_e3 alone nearly all of the step grows with them). There is no one number for "omniMD".
 - **The new build against the older one:** faster in 23 of the 40 cases, no change shown in 17, slower in none.
 - **Against 2026-11-22** the older build took 5.3 to 11.9% less time in all 40 cases, and DeePMD-kit 2.4 to 12.0% less in its 23 (for one of them that is no change by the
-  limits). That is what the day and the changed protocol do together: a container for each case, about 5 s of steps for DeePMD-kit, a sample thrown away at the head of each slot, the watcher.
+  limits). That is what the day, the driver and the changed protocol do together (NVIDIA's driver has the same version, 617.42, on both days; the program that takes the times is a new one): a container for each case, about 5 s of steps for DeePMD-kit, a sample thrown away at the head of each slot, the watcher.
   Which of them it was is not known. So a time of that day beside one of this session shows no progress; the older build beside the new one does.
-- **Not run again:** DeePMD-kit at 98,304 atoms (out of memory on 2026-11-22), its se_e3 in float64 at 1,536 (no result within 1,500 s that day) and its hybrid with se_e3 at 12,288 (none within 300 s on
+- **Not run again:** DeePMD-kit at 98,304 atoms (se_e2_a and the hybrid out of memory on 2026-11-22, se_e3 stopped with a TorchScript error on 2026-11-15), its se_e3 in float64 at 1,536 (no result within 1,500 s on 2026-11-22) and its hybrid with se_e3 at 12,288 (none within 300 s on
   2026-11-16). Its tables of se_e3 do not reproduce its own nets (2026-11-16) and were never a baseline.
 
 **C, dynamics of a trained model** (the first of the HAP pipeline's iteration-4 models, not production-qualified), NVT at 300 K, steps of 0.5 fs: ms per step, least (median).
@@ -97,8 +98,8 @@ thrown away for the reasons of the rule and no other, never for its time. "Faste
 - No sampled frame left the tables. Of the skins only 0, as in the HAP runs, and 2 angstrom, LAMMPS' default, were timed.
 
 **The checks.** Before the times, the new and the older build and DeePMD-kit's own runs on the card met the limits of the rule against DeePMD-kit's CPU float64
-result: the new build's float64 forces are within 2.5e-16 eV/angstrom with the nets and 2.9e-13 with tables on water, and within 5.4e-13 and 7.8e-11 over 83 frames of HAP; in float32 within
-3.9e-8 and 6.5e-6. The controls lay between -0.9% and +1.2%. A median was at most 4.8% above its least.
+result: the new build's float64 forces are within 2.5e-16 eV/angstrom with the nets and 3.0e-13 with tables on water, and within 5.5e-13 and 7.8e-11 over 83 frames of HAP; in float32 within
+4.0e-8 and 6.5e-6. The controls lay between -0.9% and +1.2%. A median was at most 4.8% above its least.
 
 **What was thrown away.** 699 of 755 samples count. 54 were thrown away as planned, at the head of a slot or of a repeat. Two more were lost
 because other programs took more than 1.5 processors for 10 s (C, round 1, skin 2, 88 atoms; C, round 3, new build, 224 atoms, float32 with tables) and repeated once, with
@@ -119,8 +120,10 @@ the lead session opened the record through a program that prints counts and no t
 - **The two float32.** DeePMD-kit computes geometry, networks and forces in float32 and sums energy and virial in float64. omniMD keeps geometry and the sums that give forces and virial in float64; its networks, the
   stored environment rows and the descriptor, whose sums over the neighbors are part of it, are float32. The rule and the report say that omniMD keeps "sums" in float64, which is too wide.
 
-**To print the report again:** `python mlmd/bench/timings_report.py mlmd/bench/results/omnimd-deepmd-in-turn-rtx4090-2026-12-30.json` at 9ce8412. The sentence on the two float32 has been corrected in the program since, so a later one is not
-the file that the manifest names and refuses this record. In the repository the files have LF line ends. The originals have these sha256 (those of record, manifest and report, with
+**To print the report again:** `python mlmd/bench/timings_report.py mlmd/bench/results/omnimd-deepmd-in-turn-rtx4090-2026-12-30.json` at 80d2da3, the commit of #94 that brings the record; its programs are those of 9ce8412,
+which printed the report. The checkout needs CRLF line ends (`core.autocrlf=true`), since the hashes in the manifest are of such files; with LF the program refuses the record. So does every later one: the sentence on
+the two float32 has been corrected in it since. In the repository the files have LF line ends, and the rule is a copy in which
+two passages that have to do with the user's use of the computer have been replaced and marked. The originals have these sha256 (those of record, manifest and report, with
 CRLF, are of the files before that change): record 2fc306b5a01158c88dddd55ac175c9fd805366c6990d2b566a382152bc3ff3c3, manifest 910f79a73b32c68c94ad16cf84e18427dd4adc8fc3b398e0b18438b772df25d0, report
 687afae920bb1f1d95838d50892a24731552048451713a46e70e5f1f4ffb9677, rule 92d8000ee064445a166d3c473435327e2ce554d67c9357bc886f3dd510f3ce27, amendments 358cc9378232e5d5c628e5644522a79d7eee7e44b7f1463dbff7ef250a238362, starts 8b81807ea0a0d0677305644a59d07b42deab9aeb41ee8d8a5ef7958be1c3366e.
 The folders that rule and amendments name (`lead-review-...`, `failed-readings/`, `session/`) are not in the repository.

@@ -124,8 +124,9 @@ that of 2026-12-30 ([summary](results/SUMMARY.md#omnimd-and-deepmd-kit-timed-in-
 Windows only). It times a new build of omniMD, an older one and DeePMD-kit in turn, on the water
 cases and in the dynamics of a trained HAP model (`--hap-pb`: DeePMD-kit's
 frozen TensorFlow graph of it, with the protocol and threads of
-`hap_lammps.py`), by a rule that is frozen by its hash before the first time
-is seen. In the dynamics DeePMD-kit has two rows, with a neighbor skin of 0, as
+`hap_lammps.py`), by a rule that is frozen by its hash before the first run
+that shows a time (some coarse bounds had been seen before that one all the same;
+the summary tells which). In the dynamics DeePMD-kit has two rows, with a neighbor skin of 0, as
 in `hap_lammps.py`, and with LAMMPS' default of 2 Å; the ratio for a size is
 that of the row that is faster by the least to omniMD's float64 nets.
 DeePMD-kit can compress such a graph; that is neither timed nor checked, so the
