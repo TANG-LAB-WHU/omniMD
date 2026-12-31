@@ -30,7 +30,8 @@ Since November 2026:
 
 - Native se_e2_r, se_e3, hybrids of se_e2_a, se_e2_r and se_e3, and dpa1 (DPA-1
   without attention layers), on the CPU and on the GPU runtime. dpa1 was checked
-  against DeePMD-kit on small untrained models only. The bounded CUDA path and
+  against DeePMD-kit on small untrained models and, on the GPU runtime only, by the
+  errors on the test frames, on twelve trained ones. The bounded CUDA path and
   the bounded trainers refuse all of these; a hybrid in a hybrid is refused too.
 - [GPU runtime](mlmd/gpu/README.md) for se_e2_a and these models, without the
   network-size bounds of the CUDA path (a descriptor whose kernels
@@ -45,7 +46,11 @@ Since November 2026:
   `ener` loss and learning-rate schedule, snapshots and restart. It builds tanh
   networks only. One GPU, one frame at a time, at most 10,000 frames and 128 MiB; no fine-tuning
   controls, frame or atom parameters. What it was accepted on is
-  [below](#training-and-acceleration). No whole training of dpa1 has been run.
+  [below](#training-and-acceleration). The training of dpa1 without attention
+  layers follows DeePMD-kit's, from its start model and in its order of the
+  frames, in the [three cases of a rule](mlmd/bench/results/SUMMARY.md#replays-of-deepmd-kits-dpa1-trainings-without-attention-layers-met-in-the-three-cases-of-the-rule-2026-12-31);
+  no whole training of it has been started from omniMD's own fresh networks,
+  statistics and order.
 - Dataset statistics (`omnimd-native-stat`: neighbor statistics, se_e2_a input
   statistics and energy bias) and errors of a model against labels
   (`omnimd-native-gpu-test`, GPU runtime only).
@@ -94,8 +99,10 @@ Since November 2026:
   (2026-12-22) on [replays of DeePMD-kit 3.1.3 runs](mlmd/bench/results/SUMMARY.md#replays-of-deepmd-kits-methane-runs-nopbc-the-same-one-seed-of-ch4-not-2026-12-22):
   water and `nopbc` end at DeePMD-kit's errors, and so do three seeds of `ch4`;
   the fourth forks at the 14th digit. The milestone M1, a bound on the ratio of
-  the errors, stays missed by its rule. Not covered by the replays: batches that mix
-  systems, the virial term, float32 networks.
+  the errors, stays missed by its rule. Not covered by those replays, all of
+  se_e2_a: batches that mix systems, the virial term, float32 networks. The replays
+  of dpa1 of 2026-12-31 came later and are not part of this acceptance; one of their
+  three cases has a virial term, with a constant weight.
 
 - Bounded frozen-hidden final-readout E+F fitting is integrated, including explicit
   heldout IDs and rank-aware QR. It is not complete-network training.
@@ -167,8 +174,9 @@ Since November 2026:
   CPU reference and on the [GPU runtime](mlmd/gpu/README.md), whose trainer
   takes the three descriptors, alone or together in a hybrid), and `dpa1`
   without attention layers (on the CPU reference and on the GPU runtime,
-  checked on small untrained models; the GPU trainer takes it, but no whole
-  training has been run yet); attention layers, DPA-2/3, other type embeddings, spin and
+  both checked on small untrained models, the GPU runtime also, by the errors on
+  the test frames, on twelve trained ones; the GPU trainer takes it, and what was tested of that is said
+  [above](#implemented-and-published)); attention layers, DPA-2/3, other type embeddings, spin and
   tensor models are not implemented. Two audited frozen graph profiles are not a generic
   `.pb` importer; native `.pth`/JAX/Paddle import, reading DeePMD-compressed
   models and compression in the CPU reference are absent (the GPU runtime builds

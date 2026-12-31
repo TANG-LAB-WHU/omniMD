@@ -329,12 +329,16 @@ GRAPH-COMPRESS.pth`). `lammps` allows no difference from omniMD but rounding;
 for a compressed model `--exact` names the uncompressed one, and what the two
 differ by on the frame is allowed at step 0.
 
-**For dpa1 only `repository` has been run**, on 2026-12-28 with DeePMD-kit 3.1.3
-on the CPU: five small untrained models of DeePMD-kit, converted, exported and
+**For dpa1 `repository` and `errors` have been run**, with DeePMD-kit 3.1.3 on
+the CPU. `repository`, on 2026-12-28: five small untrained models of DeePMD-kit, converted, exported and
 frozen, have the energy, forces and virial of their sources with no difference
 at all, also with other options of the absent attention layers, and DeePMD-kit
-refuses to compress them. Not done yet: `model`, `errors` and `lammps`, and any
-check of a dpa1 model that omniMD trained.
+refuses to compress them. `errors`, on 2026-12-31 in the
+[replays of whole trainings](../bench/results/SUMMARY.md#replays-of-deepmd-kits-dpa1-trainings-without-attention-layers-met-in-the-three-cases-of-the-rule-2026-12-31):
+for six models that DeePMD-kit trained and six that omniMD trained, the latter
+exported and frozen, `dp test` and omniMD give the same errors on the test frames,
+within 4.4e-7 of their value. `model` cannot be used for
+dpa1: it compresses the model, which DeePMD-kit refuses. Not done yet: `lammps`.
 
 Results of 2026-12-21 (DeePMD-kit 3.1.3, PyTorch 2.10), all in float64, the
 largest differences over all frames and components:

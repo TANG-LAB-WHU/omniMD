@@ -299,9 +299,8 @@ docker run --rm -v $PWD:/m -w /m <image> bash -c 'python native/tools/check_expo
 errors, `dp test`'s first and omniMD's second.
 Every system of the test set must be given, and a system must have a virial for
 all of its frames or for none: `dataset_to_deepmd.py` writes none for a system
-that has it for some, and omniMD scores those. DeePMD-kit has read exported dpa1
-models, but none that omniMD trained, and `errors` has not been run for one (see
-[CONVERSION](../native/CONVERSION.md)).
+that has it for some, and omniMD scores those. For dpa1 `errors` has been run in the
+[replays of 2026-12-31](results/SUMMARY.md#replays-of-deepmd-kits-dpa1-trainings-without-attention-layers-met-in-the-three-cases-of-the-rule-2026-12-31).
 
 Run steps 3 and 4 one after the other, never at the same time, so they don't
 compete for the GPU. `cases/` is generated and git-ignored. Step 3 accepts
