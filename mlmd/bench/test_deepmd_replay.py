@@ -161,6 +161,8 @@ def failing(part, code=1, leaves=(), stopped=False):
     """A trainer that fails in one part with this code after it has written the files that end in `leaves`. The
     output it reserved stays, empty. With `stopped` it fails only when it is stopped: it runs until then."""
     class Failing(Trainer):
+        asked = False
+
         def __init__(self, command, stdout, **_):
             super().__init__(command)
             if Path(command[1]).name != f'part-{part}.json':
@@ -172,6 +174,11 @@ def failing(part, code=1, leaves=(), stopped=False):
                 if not file.name.endswith(tuple(leaves) or ('nothing',)):
                     file.unlink()
             output.write_text('')
+
+        def poll(self):
+            # It still runs when it is first asked, so it fails while its snapshot is watched.
+            asked, self.asked = self.asked, True
+            return self.returncode if asked else None
 
         def wait(self):
             assert self.returncode is not None, 'waits for one that runs on'
@@ -308,7 +315,7 @@ class Replay(unittest.TestCase):
         whole = ('.step-60', '.step-60.adam')
         for options, part, leaves, code in (
                 (('--share-card',), 1, (), 1), (('--share-card',), 1, whole, 1), (('--share-card',), 2, (), 3221226505),
-                ((), 1, (), 1), ((), 1, whole, 1), ((), 2, (), 1)):
+                ((), 1, (), 1), ((), 1, whole, -9), ((), 2, (), 1)):
             with self.subTest(options=options, part=part, leaves=leaves):
                 self.options, self.trainer = options, failing(part, code, leaves)
                 with self.assertRaisesRegex(SystemExit, f'steps {30 * part} to {30 * part + 30} failed with code {code}: '
