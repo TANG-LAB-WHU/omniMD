@@ -5,7 +5,7 @@ repository and was never revised. Open defects and test gaps are not listed
 here: they are numbered in [ROADMAP](../ROADMAP.md#open-items). Items marked
 *provisional* were chosen by the coding assistant under the maintainer's
 instruction of 2026-12-21 to decide autonomously; the maintainer has not
-reviewed them and can reverse them. Brought up to date on 2026-12-30.
+reviewed them and can reverse them. Brought up to date on 2026-12-31.
 
 ## Where things stand
 
@@ -13,7 +13,7 @@ reviewed them and can reverse them. Brought up to date on 2026-12-30.
 | --- | --- |
 | M0, one line of work | Done 2026-11-09 (#11) |
 | M1, training parity on methane and water | **Missed as written; the training accepted on the replays by the maintainer**, both 2026-12-22 (unit 6 below): the energy error of water is 1.15 times DeePMD-kit's, the bar 1.1. Replays of DeePMD-kit's four water runs end at its errors to 1e-7, so for water (periodic, one frame a step, float64) the training step is the same. The replays of `nopbc` (no cell, 4 frames a step, three systems) end within 2.1e-4. Of `ch4` (7 frames a step, nets per pair of types) three seeds agree to 2e-7 and one misses the 1% asked for, by 10 to 12%: that run forks near step 1000, and with DeePMD-kit's float32 loss prefactors in omniMD a change of the initial numbers in the 14th digit moves the end by 11 to 14%, to within 0.5% of DeePMD-kit's. Accepted before that on another system: parity with DeePMD-kit's round-0 HAP models and a 4,000-step replay |
-| M2, GPU inference at 12,288 atoms | Done ahead of time (bench/results/SUMMARY.md). The comparison with DeePMD-kit was last timed on 2026-11-22; #43 to #52 were timed only against omniMD itself |
+| M2, GPU inference at 12,288 atoms | Done ahead of time (bench/results/SUMMARY.md). The comparison with DeePMD-kit was timed again on 2026-12-30, with the build after #81 ([record](bench/results/SUMMARY.md#omnimd-and-deepmd-kit-timed-in-turn-2026-12-30)) |
 | M3a, compression | Done: tables built when a model is loaded, no `compress` command |
 | M3, the HAP model | Met on different models than planned: the HAP pipeline's four se_e2_a models of iteration 4, which the pipeline marks as not production-qualified, instead of its October hybrid |
 | M4, LAMMPS and 1 ns of HAP | Reshaped into P3 below: met 2026-12-29, Nose-Hoover not tested; O-H stretch energy open: LAMMPS 0.81 of kT in three runs, omniMD 1.00 ([record](bench/results/SUMMARY.md#1-ns-of-hap-in-lammps-and-in-the-native-engine-the-same-ensemble-by-the-rule-the-o-h-stretch-open-2026-12-29)) |
@@ -56,7 +56,7 @@ the machine; the order within omniMD is the assistant's, *provisional*):
 
 1. P3 is over since 2026-12-29; its result is in the [table](#milestones-from-here)
    below.
-2. Units 8 and 7 below: they need a quiet machine.
+2. Unit 7 below: it needs a quiet machine. Unit 8 is done.
 3. What is left of P4: a whole training compared with DeePMD-kit's. Its parts
    for the CPU are merged: conversion, evaluation, export, the parameter
    gradient and the input statistics (#74 to #76). The evaluation and the
@@ -64,7 +64,7 @@ the machine; the order within omniMD is the assistant's, *provisional*):
    passed on the card on 2026-12-29 and 30. DPA-1 with attention layers is not
    begun; whether P4 needs it is for the maintainer to decide.
 
-The numbered units, of which 7 and 8 are open:
+The numbered units, of which 7 is open:
 
 1. Delivered on 2026-12-21: export of native models to DeePMD-kit, checked in
    DeePMD-kit and LAMMPS ([CONVERSION.md](native/CONVERSION.md#back-to-deepmd-kit)).
@@ -102,8 +102,10 @@ The numbered units, of which 7 and 8 are open:
    14% of a float32 evaluation with tables at 98,304 and 12,288 water atoms on
    2026-11-23; #48 and #52 have shortened the evaluation since, and the share
    was not measured again.
-8. Timings against DeePMD-kit again, since those of 2026-11-22 predate
-   #43 to #52.
+8. Done on 2026-12-30 (#94): timings against DeePMD-kit again, since those of
+   2026-11-22 predated #43 to #52, with the older build beside the new one and
+   with the dynamics of a trained model, by a rule closed before the session
+   ([record](bench/results/SUMMARY.md#omnimd-and-deepmd-kit-timed-in-turn-2026-12-30)).
 9. Done on 2026-12-26 (#68 to #71): the planned items of ROADMAP's list that
    are not above. A test of the evaluation program (item 13), the trainer's
    32-bit indices read and bounded (item 1), and dropped neighbors reported
