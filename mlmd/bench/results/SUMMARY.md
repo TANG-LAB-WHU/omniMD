@@ -12,11 +12,11 @@ All three are "met": both final models have the same test errors within 1% for b
 | Data | DeePMD-kit's water | iteration 0 of the HAP pipeline, five elements | the systems of H with a virial label |
 | Frames trained / tested | 320 / 80 | 171 / 83 | 127 / 83, 65 of them with a virial |
 | Slots for neighbors (`sel`) | 120, more than any atom has | 212, more than any atom has | 60; 96% of the atoms in the trained frames and 90% in the tested ones have more neighbors, of which the nearest 60 stay |
-| Type embedding of | the neighbor | center and neighbor, with a trained bias | as H |
+| Types told to the embedding net | the neighbor's | the neighbor's and the center's; the type embedding has a trained bias | as H |
 | Virial in the loss | no | no | 0.02, constant |
 | Steps, one frame each | 40,000 | 20,000 | 5,000 |
 
-All in float64, with a cutoff of 6 angstrom, embedding nets of 25, 50 and 100, a fitting net of 240, 240, 240, prefactors of 0.02 to 1 for the energy and 1000 to 1 for the force, and a learning rate that falls from 1e-3 to 3.5e-8 (W) or 3e-8 in 50 stages.
+All in float64, with a cutoff of 6 angstrom, embedding nets of 25, 50 and 100, a fitting net of 240, 240, 240, prefactors of 0.02 to 1 for the energy and 1000 to 1 for the force, and a learning rate that falls from 1e-3 to 4.3e-8 (W) or 3.7e-8 in 50 stages (`stop_lr` 3.51e-8 and 3e-8).
 omniMD is 8b652a8, on one RTX 4090. [Rule](dpa1-replays-rtx4090-2026-12-31-rule.md), [record](dpa1-replays-rtx4090-2026-12-31.json) with every run, the displayed steps, the gradients and the hashes.
 
 **The final models on the test frames.** The error of omniMD's model over that of DeePMD-kit's, minus 1; the bar was 1e-2. *Spread*: how far omniMD's three runs of a seed lie apart, one from the start model as it is (it is the one compared)

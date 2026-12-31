@@ -1528,8 +1528,9 @@ same commands as well, with tables for every descriptor if asked. The
 trainer trains a hybrid of any of the three descriptors.
 A DPA-1 model without attention layers (DeePMD-kit's `dpa1` with `attn_layer`
 0; [format](native/README.md#dpa-1-without-attention-layers)) is evaluated by
-the same commands too, with tables if asked. The GPU trainer takes it, but no
-whole training of one has been started from omniMD's own fresh networks yet ([state](native/GPU_TRAINING.md#dpa1-what-is-there)). Its `sel`
+the same commands too, with tables if asked. The GPU trainer takes it too:
+whole trainings of DeePMD-kit have been replayed, but none has been started from
+omniMD's own fresh networks, statistics and order ([state](native/GPU_TRAINING.md#dpa1-what-is-there)). Its `sel`
 is one number for neighbors of any type. A frame in which an atom has more
 neighbors than that is refused by the CPU (`"device":"cpu"`), while this
 runtime evaluates it with the nearest `sel` and reports it: energy and forces
@@ -1711,7 +1712,7 @@ has one embedding net per neighbor type instead of one per pair of types.
 The three-body `se_e3` and `dpa1` with `"attn_layer": 0` are trained as well
 (for [dpa1](native/GPU_TRAINING.md#dpa1-what-is-there) whole trainings of
 DeePMD-kit have been replayed, but none has been started from omniMD's own fresh
-networks yet). `{"type": "hybrid", "list": [...]}` puts several of these
+networks, statistics and order yet). `{"type": "hybrid", "list": [...]}` puts several of these
 descriptors, but not `dpa1`, side by side, each with its own cutoffs, `sel`, nets and seed, as in a DeePMD input
 script; every descriptor of the list then gets its own `sel` and
 normalization from the data.

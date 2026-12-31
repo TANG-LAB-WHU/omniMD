@@ -34,7 +34,7 @@ embedding nets tied and also trains the se_e2_r and se_e3 descriptors, hybrids
 of se_e2_a, se_e2_r and se_e3, and dpa1 without attention layers. The tests of
 dpa1 have passed on a device and whole trainings of DeePMD-kit
 [have been replayed](GPU_TRAINING.md#dpa1-what-is-there), but none has been
-started from omniMD's own fresh networks.
+started from omniMD's own fresh networks, statistics and order.
 
 This is not full DeepMD training-system compatibility. Converted native-v1 models
 can initialize a new optimizer only when they satisfy the documented subset and
