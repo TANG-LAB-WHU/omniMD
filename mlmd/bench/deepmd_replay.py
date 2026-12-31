@@ -468,21 +468,25 @@ def main():
         with (out / f'part-{number}.log').open('w', encoding='utf-8') as log:
             process = subprocess.Popen([str(exe), str(out / f'part-{number}.json')], stdout=log, stderr=log)
             if last == total or args.share_card:
-                process.wait()
-                if last < total and process.returncode == 0:
-                    output.unlink()  # the model one step past the part
+                code = process.wait()
             else:
                 # The snapshot of the end of the part: its model, then its optimizer state.
                 while process.poll() is None and not written(state):
                     time.sleep(1.0)
-                process.kill()
-                process.wait()
-                # (The trainer reserves its output when it starts: a stopped part leaves it empty.)
-                if output.exists() and output.stat().st_size == 0:
-                    output.unlink()
+                # Its own code if it has ended by itself; one that is stopped here has none that says anything.
+                code = process.poll()
+                if code is None:
+                    code = 0
+                    process.kill()
+                    process.wait()
+        # A trainer can fail after its snapshot too, and leaves its output, which it reserves at the start, empty.
         done = output if last == total else state
-        if not done.exists():
-            raise SystemExit((out / f'part-{number}.log').read_text(encoding='utf-8', errors='replace')[-1500:])
+        if code != 0 or not done.exists():
+            raise SystemExit(f'the trainer of steps {first} to {last} '
+                             + (f'failed with code {code}: ' if code != 0 else f'left no {done.name}: ')
+                             + (out / f'part-{number}.log').read_text(encoding='utf-8', errors='replace')[-1500:])
+        if last < total:
+            output.unlink(missing_ok=True)  # empty, or the model of a step past the part
         dataset.unlink()
         for line in (out / f'part-{number}.lcurve.out').read_text(encoding='utf-8').splitlines():
             fields = line.split()
