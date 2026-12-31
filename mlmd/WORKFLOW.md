@@ -175,11 +175,13 @@ for the actual scientific problem. For seeded NVT and restart see
 ## 6. An active-learning iteration on the GPU runtime
 
 The commands below cover one round of train, explore, compare and select on one
-NVIDIA GPU, for se_e2_a, se_e2_r and se_e3 models and hybrids of them, with
-networks of any size ([limits of the trainer](native/GPU_TRAINING.md)). Each is a separate program with
+NVIDIA GPU, for se_e2_a, se_e2_r and se_e3 models, hybrids of them, and dpa1
+models (DPA-1 without attention layers, of which [no whole training has been
+run yet](native/GPU_TRAINING.md#dpa1-what-is-there))
+([limits of the trainer](native/GPU_TRAINING.md#limits)). Each is a separate program with
 its own request file; nothing loops over them. Build the engine with
 `--features native-gpu` and the `omnimd-native` binaries with `--features gpu`
-([guide step 28](GETTING_STARTED.md#28-run-se_e2_a-on-the-gpu-runtime-and-compute-dataset-statistics)).
+([guide step 28](GETTING_STARTED.md#28-run-models-on-the-gpu-runtime-and-compute-dataset-statistics)).
 Requests and their fields are specified in the linked documents; paths are
 absolute and outputs are never overwritten.
 
@@ -357,8 +359,9 @@ The later local integration combines native source b6b7aa7, C API source 1aee39c
 and A's preflight/tutorial. Exact tested runtime: 9b8d184. The new compact
 [GPU receipt](evidence/native-cuda-integrated-fit.json) and
 [CPU tutorial receipt](evidence/cpu-tutorial-integrated.json) supersede no historical
-receipts: they identify their own binaries and inputs. C API new numerical
-validation remains separate and pending; this check exercises native CUDA only.
+receipts: they identify their own binaries and inputs. The numerical
+validation of the C API is separate ([CPU record](deepmd/BACKEND_VALIDATION.md));
+this check exercises native CUDA only.
 
 Build and preserve the engine and CUDA checker from 9eaf284 before building the
 integrated candidate with identical release settings. Use the build and input

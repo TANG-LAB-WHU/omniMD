@@ -237,7 +237,8 @@ model was checked and evaluates as its `.pth` does. Two others, whose fitting
 nets have residuals that the TensorFlow backend leaves out (see the faults
 below), are off by 0.33 and 0.27 eV per atom; the exporter warns of them.
 LAMMPS has not been run with an exported dpa1 model. The exporter says at
-the end of every such export that compression is out and the `.pb` unchecked.
+the end of every such export that compression is out and that the `.pb` has
+been checked for a few small models only, not all of them right.
 And DeePMD-kit evaluates, without a message, frames with the exported model that
 omniMD refuses on the CPU and reports on the GPU runtime: those in which an atom
 has more neighbors than `sel`. That DeePMD-kit refuses to compress was tried;
@@ -264,7 +265,10 @@ with exported ones:
   `se_e2_a`), compressed or not, is wrong even without a skin when an atom has
   more neighbors of one type than its `sel`: the list of LAMMPS is not sorted by
   distance, so the neighbors kept need not be the nearest. For a hybrid
-  DeePMD-kit sorts the list, and a small one was right. On the CPU the forces were off by 8e-4 eV/Å at step 0 for a frame
+  DeePMD-kit sorts the list, and a small exported one gave DeePMD-kit's own forces
+  in the three steps it was run (on the CPU; the numbers of omniMD beside it were
+  of the same model with another `sel`, so they show nothing). For
+  the single descriptor the forces were off by 8e-4 eV/Å at step 0 on the CPU for a frame
   with 21 neighbors against a `sel` of 20, and by up to 5e-3 eV/Å in 200 steps
   for one with 22. The `.pb` was right at every step of 200 from both frames.
 - `pair_style deepmd` with a compressed `.pth` can be wrong at single steps

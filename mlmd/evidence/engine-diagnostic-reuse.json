@@ -25,7 +25,7 @@
   ],
   "schema": "omnimd-engine-diagnostic-reuse-v1",
   "status": "passed",
-  "local_artifact_root": "C:\\Users\\Shawn\\Documents\\Codex\\2026-10-13\\task-2\\omnimd-runtime\\engine-perf-prep-01",
+  "local_artifact_root": "<user directory>\\Documents\\Codex\\2026-10-13\\task-2\\omnimd-runtime\\engine-perf-prep-01",
   "runtime_features": "CPU only; no native-cuda feature",
   "build_command": "cargo build --locked --offline --release --manifest-path mlmd/Cargo.toml -p omnimd-mlmd --no-default-features -j 1",
   "comparison_normalization": "Only the completed-record checkpoint output path differs between baseline/candidate directories and is normalized. Every other parsed field matches exactly. Checkpoint files match byte-for-byte.",

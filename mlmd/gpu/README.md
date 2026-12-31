@@ -1,9 +1,11 @@
 # omnimd-gpu
 
-The CUDA runtime under the native se_e2_a path: a device handle with a kernel
-cache, the neighbor search, and the network kernels the potential and the
-trainer are built from. Rust schedules; the arithmetic is CUDA C++ compiled by
-NVRTC at run time (and cached on disk), launched through `cudarc`.
+The CUDA runtime under the `gpu` feature of `omnimd-native`, for all its
+descriptors (se_e2_a, se_e2_r, se_e3, hybrids of them, and dpa1 without
+attention layers): a device handle with a kernel cache, the neighbor search,
+and the network kernels the potential and the trainer are built from. Rust
+schedules; the arithmetic is CUDA C++ compiled by NVRTC at run time (and
+cached on disk), launched through `cudarc`.
 
 | piece | what it does |
 |---|---|

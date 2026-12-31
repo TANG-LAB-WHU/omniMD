@@ -285,7 +285,7 @@ or reuse attempted outputs; this diagnosis does not rerun automatically.
 
 Only this guide and compact evidence are tracked. Exact source arrays, initialized
 and trained weights, checkpoints, raw logs and helpers remain in the task-local
-directory `C:/Users/Shawn/Documents/Codex/2026-10-13/task-4/physical-run-8167a4a`.
+directory `<user directory>/Documents/Codex/2026-10-13/task-4/physical-run-8167a4a`.
 The receipt records the hashes of `fetch_official_nopbc.py`, `prepare_physical.py`,
 `run_physical.py`, all source arrays and outputs. These helpers are required to
 replay the saved recipe; they are not installed or included in the evidence commit.

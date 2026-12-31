@@ -1,9 +1,10 @@
 //! The candidates of an exploration. A run with model deviation writes, with
 //! every sampled frame, how far the members of the ensemble disagree on it.
-//! This reads any number of such trajectories and gives the two things an
-//! active-learning loop goes on with: the frames whose largest force
-//! deviation lies in a window, at most so many of one trajectory, as one
-//! unlabeled dataset; and the share of the frames the members agree on.
+//! This reads 1 to 4096 such trajectories, those of `run-replicas` directories
+//! included, and gives the two things an active-learning loop goes on with:
+//! the frames whose largest force deviation lies in a window, at most so many of
+//! one trajectory, as one unlabeled dataset; and the share of the frames the
+//! members agree on.
 //!
 //! Every trajectory is read and checked completely before anything is
 //! written, and read a second time for the frames that were picked.

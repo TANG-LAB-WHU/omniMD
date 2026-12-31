@@ -61,7 +61,9 @@ normalized frames contain cell: null. Only all-axis PBC is supported.
 
 NPY versions 1.0, 2.0 and 3.0 and either float64 byte order are accepted.
 Float32, integer/object/structured arrays, pickle, Fortran order, mixed types,
-virtual atoms, active extra inputs and unknown NPY/raw fields are rejected.
+virtual atoms, active extra inputs and unknown NPY/raw fields are rejected;
+frame and atomic parameters are read only when the request declares them
+([PARAMETERS.md](PARAMETERS.md)).
 Nonfinite values, malformed shapes, truncated/trailing NPY bytes and unknown
 JSON fields fail. No automatic type or unit conversion occurs. Ordinary
 unrelated metadata files are not interpreted.
@@ -264,8 +266,12 @@ The scan retains unique IDs to detect duplicates but never accumulates all frame
 
 
 The C API standalone evaluator now additionally supports homogeneous multi-frame
-calls, explicit model parameters and atomic energy/virial output. Those are
-adapter-local features; this engine's dataset schema and `batch-eval` still use
-the existing parameter-free total E/F/V contract and single-frame calls. See
-[the standalone guide](../deepmd/BACKEND_GUIDE.md). Its new paths have focused
-FFI/CLI coverage; real-runtime numerical follow-up is pending.
+calls, explicit model parameters and atomic energy/virial output
+([the standalone guide](../deepmd/BACKEND_GUIDE.md)). Of these the engine has the
+parameters, for C API models on the CPU: dataset v2 carries them, `batch-eval`
+and `run`/`check` with fixed parameters use them, one frame per call
+([PARAMETERS.md](PARAMETERS.md)). It writes total E/F/V only. The CPU
+comparisons with the official runtime passed for the
+[standalone evaluator](../deepmd/BACKEND_VALIDATION.md) and for the
+[engine](../evidence/engine-parameters.json); the engine refuses parameters
+on a GPU, and the evaluator's additions have not been validated on one.

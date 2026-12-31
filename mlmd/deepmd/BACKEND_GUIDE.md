@@ -341,10 +341,12 @@ let outputs = model.evaluate(&frames, Some(&parameters), true)?;
 
 `outputs[i].evaluation` is the shared `Evaluation`; `outputs[i].atomic` is the
 optional decomposition. The shared `Frame` and `Potential` contracts were not
-extended in this tranche. Consequently parameterized models require the
-standalone CLI or a caller of this adapter method; existing engine MD commands
-cannot supply these extra parameters. Calling plain `eval` on such a model
-returns an actionable error. A handle is deliberately neither `Send` nor `Sync`.
+extended in this tranche. The engine has its own way to the
+parameters since: on the CPU, in `batch-eval` and, fixed for the run, in `run` and `check`
+([PARAMETERS.md](../engine/PARAMETERS.md)). Atomic outputs require the standalone
+CLI or a caller of this adapter method. Calling plain `eval` on a model
+with frame or atom parameters, stored defaults or not, returns an
+actionable error. A handle is deliberately neither `Send` nor `Sync`.
 
 ## 9. Opt into CUDA and interpret timing
 

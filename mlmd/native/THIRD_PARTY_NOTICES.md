@@ -11,6 +11,8 @@ The implementation follows published DeepPot-SE mathematics and the documented
 behavior of DeePMD-kit. It is independently written Rust; no DeePMD-kit source,
 header, binary, or runtime is vendored. The graph-profile data described below
 is derived from upstream model topology. DeePMD-kit is LGPL-3.0-or-later.
+The conversion tools and the reference fixtures are of DeePMD-kit 3.1.3 (the sections
+below, and [CONVERSION.md](CONVERSION.md)); the source links of this list are to v3.1.0.
 Documentation/source behavior was checked at version v3.1.0:
 
 - Zhang et al., *End-to-end Symmetry Preserving Inter-atomic Potential Energy
@@ -34,10 +36,14 @@ Documentation/source behavior was checked at version v3.1.0:
   https://github.com/deepmodeling/deepmd-kit/blob/v3.1.0/LICENSE
 
 The Rust dependencies serde, serde_json, and sha2 use MIT OR Apache-2.0 licenses.
-Cargo.lock records their resolved versions and transitive dependencies; no new
-runtime dependency beyond those already selected by the shared MLMD project was
-introduced. This work claims neither a new descriptor algorithm nor a measured
-speed advantage over DeePMD-kit.
+The optional feature `gpu` adds the workspace crate `omnimd-gpu`, which brings cudarc
+0.19.10 (MIT OR Apache-2.0) and, through it, libloading 0.9.0 (ISC). The workspace's
+`../Cargo.lock` records the resolved versions and transitive dependencies; all of
+them are listed in [the workspace's notices](../THIRD_PARTY_NOTICES.md).
+This work claims no new descriptor algorithm. For the CPU paths and the bounded
+CUDA paths it claims no measured speed advantage over DeePMD-kit either; the
+timings of the GPU runtime beside DeePMD-kit's are in
+[the summary](../bench/results/SUMMARY.md).
 
 ## DeepMD 3.1.3 conversion tools
 
@@ -97,7 +103,7 @@ are independently written Rust. The training replay generates original synthetic
 teacher labels using the native evaluator; no external training labels or
 models are added. sha2 0.10.9 is reused from the existing shared engine dependency
 and its approved isolated offline cache for dataset/model provenance. Its
-transitive versions are recorded in Cargo.lock. The existing serde_json
+transitive versions are recorded in the workspace's `../Cargo.lock`. The existing serde_json
 `float_roundtrip` feature was enabled to preserve frozen float64 parameters
 through parse/export. No new package download or global configuration change
 was performed. This is final-readout regression, not a new training algorithm.
@@ -127,7 +133,8 @@ The CUDA kernel source, Rust dynamic bindings and replay generator are original
 MIT code. No NVIDIA headers, binaries, libraries or samples are copied into the
 repository. Official installed NVIDIA Driver/NVRTC components remain subject to
 their NVIDIA license terms; they are dynamically loaded only for explicit CUDA
-use. No dependency or driver installation is automated. References:
+use. The GPU runtime (feature `gpu`) loads NVIDIA's cuBLAS besides, on the same terms.
+No dependency or driver installation is automated. References:
 
 - NVIDIA NVRTC documentation: https://docs.nvidia.com/cuda/nvrtc/index.html
 - NVIDIA CUDA Driver API: https://docs.nvidia.com/cuda/cuda-driver-api/index.html
