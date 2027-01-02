@@ -153,7 +153,7 @@ Since November 2026:
   216-atom timing was 1.155x faster; small cases were about 8.4x slower.
   (These are October's figures of the bounded path. The GPU runtime came later
   and is much faster: its times against DeepMD-kit are in the
-  [README](README.md#gpu-runtime-inference-compression-and-dataset-statistics),
+  [README](README.md#times-against-deepmd-kit),
   its history in the [benchmark summary](mlmd/bench/results/SUMMARY.md).)
   The unified CLI passed CPU routing/build checks and a short same-model NVE
   CPU/GPU comparison with exact checkpoint continuation. Broader GPU simulation
