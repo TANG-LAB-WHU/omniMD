@@ -75,6 +75,7 @@ acceptance yet. Existing standalone C API tests do not establish this route.
 ## 3. Run and read the completed stream
 
 ```powershell
+$engine = 'D:/path/to/omniMD/mlmd/target/release/omnimd-mlmd.exe'
 & $engine model-deviation D:/work/ensemble.request.json D:/work/deviations.jsonl
 ```
 
@@ -136,6 +137,8 @@ selected index/ID. Selection thresholds do not establish simulation suitability.
 Build engine and `omnimd-native-eval` in the nested workspace, then:
 
 ```powershell
+$engine = 'D:/path/to/omniMD/mlmd/target/release/omnimd-mlmd.exe'
+$eval = 'D:/path/to/omniMD/mlmd/target/release/omnimd-native-eval.exe'
 python mlmd/scripts/validate_model_deviation.py --engine $engine `
   --eval-exe $eval --work D:/work/new-model-deviation-run
 ```

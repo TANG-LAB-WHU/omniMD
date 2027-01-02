@@ -25,12 +25,16 @@ the later v9 large-frame path in step 25. Step 26 records a physical-label pilot
 and one controlled loss-weight comparison. Both models remain unsuitable, and
 the 43 diagnostic-validation frames do not constitute an untouched final test.
 
-All commands below run from the repository root. `omnimd-mlmd` means the binary
-built in step 1, not a globally installed program. Use its full path unless you
-have explicitly added its directory to your current shell's PATH. JSON examples
-use absolute paths; replace `/absolute/...` with your own existing files. On
-Windows use `D:/path/file.json` or escaped `D:\path\file.json` inside JSON.
-Always choose new output names: existing outputs are never overwritten.
+Commands that name files of the repository (`mlmd/...`) run from its root.
+`omnimd-mlmd` means the binary built in step 1, not a globally installed
+program. Use its full path unless you have explicitly added its directory to
+your current shell's PATH. An output name without a directory lands where you
+stand: run the programs from a work directory outside the repository. JSON
+examples use absolute paths; replace `/absolute/...` with your own existing
+files. On Windows use `D:/path/file.json` or escaped `D:\\path\\file.json` inside
+JSON, and save requests as UTF-8 without a byte order mark: in PowerShell 5.1
+`>` writes UTF-16 and `Set-Content -Encoding utf8` writes the mark, and both are
+refused. Always choose new output names: existing outputs are never overwritten.
 
 ## 1. Build the standalone MLIP workspace
 
@@ -67,7 +71,9 @@ legacy workspace's optional Torch/chemfiles requirements. Windows binaries have
 `.exe`; Linux binaries do not. Preserve separate binaries when comparing versions.
 
 On the already provisioned isolated Windows setup, activate it for this shell
-only before building (the script installs nothing):
+only before building (the script installs nothing). Where Windows refuses to run
+scripts, as it does by default, start the shell with
+`powershell -NoProfile -ExecutionPolicy Bypass`, which holds for that window only:
 
 ```powershell
 . .\mlmd\scripts\windows-env.ps1 -ToolchainRoot C:/path/to/omnimd-toolchain
@@ -75,8 +81,9 @@ only before building (the script installs nothing):
 
 That helper expects the documented isolated GNU layout; it is unnecessary for a
 normal working Rust installation. Do not point it at a random existing directory.
-The scripts that build and test with that toolchain, GPU tests included, are in
-[`scripts/local`](scripts/local/README.md).
+With that toolchain plain cargo builds the programs of steps 1 to 7, but not the
+GPU runtime of step 28. The scripts that build and test with it, GPU tests
+included, are in [`scripts/local`](scripts/local/README.md).
 
 ## 2. Run a complete CPU example with no external model
 
@@ -144,7 +151,9 @@ architecture and version checks. This is not a generic `.pth`/pickle importer.
 
 A native model, for example one trained by omniMD, goes back to DeePMD-kit 3.1.3,
 and from there to LAMMPS, with `native/tools/export_deepmd.py`:
-[Back to DeePMD-kit](native/CONVERSION.md#back-to-deepmd-kit).
+[Back to DeePMD-kit](native/CONVERSION.md#back-to-deepmd-kit). The synthetic
+model of step 2 does not: only some of the residual layers of its descriptor
+have a timestep, and DeePMD-kit has it there in all or in none.
 
 For one of the two audited frozen TensorFlow graph profiles:
 
@@ -440,7 +449,8 @@ selects its NVRTC library. See [runtime lookup and supported bounds](native/CUDA
 cargo build --release --locked --manifest-path mlmd/Cargo.toml -p omnimd-mlmd --features native-cuda --bin omnimd-mlmd
 ```
 
-Change only native options to
+This replaces the engine of step 1; copy that one aside first if you want to
+keep it. Change only native options to
 `{"native_model":"/absolute/native.json","device":"cuda:0"}` and choose new
 outputs for a paired batch/MD comparison. `cuda:N` selects an entry from an
 inherited visibility mask; the dedicated worker exposes that entry as ordinal
@@ -1554,6 +1564,21 @@ of failing to start.
 cargo build --release --locked --manifest-path mlmd/Cargo.toml -p omnimd-native --features gpu --bin omnimd-native-gpu-eval --bin omnimd-native-stat --bin omnimd-native-gpu-test --bin omnimd-native-gpu-train
 ```
 
+On Windows this works with the MSVC toolchain, which CI uses. With the isolated
+GNU toolchain of step 1 it stops with `dlltool could not create import library`;
+build through [`cargo-wt.ps1`](scripts/local/README.md#the-toolchain-and-the-patch)
+instead, without `--locked`:
+
+```powershell
+$env:OMNIMD_TOOLCHAIN_ROOT = 'C:/path/to/omnimd-toolchain'
+powershell -NoProfile -ExecutionPolicy Bypass -File mlmd/scripts/local/cargo-wt.ps1 step28 . mlmd/Cargo.toml D:/path/to/target "build --release -p omnimd-native --features gpu --bin omnimd-native-gpu-eval --bin omnimd-native-stat --bin omnimd-native-gpu-test --bin omnimd-native-gpu-train"
+```
+
+The programs are then in `D:/path/to/target/release`.
+
+On Windows run the commands below that have `<` or `>` in Git Bash or cmd:
+PowerShell 5.1 refuses `<`, and its `>` writes UTF-16.
+
 Evaluate frames (one JSON `Frame` per input line, one `Evaluation` per output
 line, same formats as `omnimd-native-eval`):
 
@@ -1650,9 +1675,21 @@ omnimd-native-gpu-eval MODEL.json < frame.jsonl > gpu.jsonl
 ```
 
 To use the runtime for molecular dynamics, minimization, batch evaluation or
-model deviation, build the engine with `--features native-gpu` and add
-`"device":"cuda:0","gpu_runtime":{...}` to the native model options of an
-existing request, for example:
+model deviation, build the engine with `--features native-gpu`:
+
+```sh
+cargo build --release --locked --manifest-path mlmd/Cargo.toml -p omnimd-mlmd --features native-gpu --bin omnimd-mlmd
+```
+
+With the isolated GNU toolchain this needs `cargo-wt.ps1` as well
+([the call](scripts/local/README.md)). The new engine replaces the one built
+before in the same target directory and refuses the native CUDA requests of
+step 7, so copy that one aside first. `--features native-cuda,native-gpu` puts
+both into one engine; CI compiles them together, but no run of such an engine is
+recorded.
+
+Then add `"device":"cuda:0","gpu_runtime":{...}` to the native model options of
+an existing request, for example:
 
 ```json
 {"native_model":"/absolute/model.native.json","device":"cuda:0",
@@ -1671,9 +1708,9 @@ omnimd-native-stat DATASET.jsonl --rcut 6.0 --rcut-smth 0.5 --sel auto
 
 The JSON output holds `neighbor_stat` (smallest neighbor distance and the largest
 neighbor count per type), the `sel` used (`auto` is the largest count times 1.1,
-rounded up to a multiple of 4; `auto:FACTOR` or an explicit list `46,92` also
-work), `davg` and `dstd` per center type, and `energy_bias` from a minimum-norm
-least-squares fit of frame energies to type counts. Without `--rcut-smth` and
+the fraction dropped, then rounded up to a multiple of 4; `auto:FACTOR` or an
+explicit list `46,92` also work), `davg` and `dstd` per center type, and
+`energy_bias` from a minimum-norm least-squares fit of frame energies to type counts. Without `--rcut-smth` and
 `--sel` only `neighbor_stat` and `energy_bias` are printed. The values match
 DeepMD-kit 3.1.3 to 1e-8 on `native/fixtures/stats-dataset.jsonl`. The tool does
 not write them into a model, and the bounded trainers do not use them;
@@ -1697,6 +1734,11 @@ suite. Their tests passed on an RTX 4090 on 2026-11-26, at af9ff5a.
 OMNIMD_REQUIRE_GPU=1 cargo test --release --locked --manifest-path mlmd/Cargo.toml -p omnimd-gpu -p omnimd-native --features omnimd-native/gpu
 OMNIMD_REQUIRE_GPU=1 cargo test --release --locked --manifest-path mlmd/Cargo.toml -p omnimd-mlmd --features native-gpu
 ```
+
+In PowerShell run `$env:OMNIMD_REQUIRE_GPU = '1'` first and leave
+`OMNIMD_REQUIRE_GPU=1` off the commands.
+With the isolated GNU toolchain use
+[`wt_suites.sh`](scripts/local/README.md) instead, which runs both and more.
 
 To score a native model against the labels of a dataset (the counterpart of
 `dp test`; the group of a frame is its id up to the first `/`):

@@ -24,6 +24,14 @@ Run the shell script in Git Bash (`bash` started from PowerShell is WSL's), and
 keep the target directory outside the repository. The Python scripts use the
 standard library only (run with 3.12).
 
+One build, here of the engine with the GPU runtime, from the root of the checkout
+in PowerShell:
+
+```powershell
+$env:OMNIMD_TOOLCHAIN_ROOT = 'C:/path/to/omnimd-toolchain'
+powershell -NoProfile -ExecutionPolicy Bypass -File mlmd/scripts/local/cargo-wt.ps1 engine . mlmd/Cargo.toml D:/path/to/target "build --release -p omnimd-mlmd --features native-gpu --bin omnimd-mlmd"
+```
+
 ## The toolchain and the patch
 
 The scripts use a Rust `stable-x86_64-pc-windows-gnu` toolchain in a directory of
@@ -32,7 +40,10 @@ its own (`rustup/` and `cargo/` below `OMNIMD_TOOLCHAIN_ROOT`), activated by
 toolchain, as in CI, plain cargo works and none of this is needed.
 
 That toolchain's own linker directory has no assembler, which rustc needs for the
-`raw-dylib` imports of the `windows-link` crate. `windows-link-gnu/` is
+`raw-dylib` imports of the `windows-link` crate. Without the patch a build that
+needs the crate stops with `dlltool could not create import library`, in which
+`dlltool.exe: CreateProcess` stands, and ``could not compile `libloading` (lib)``.
+`windows-link-gnu/` is
 `windows-link` 0.2.1 with that one `#[link]` attribute replaced by a link to
 `kernel32`, the only library the crates of this workspace import through it; a
 dependency that imports from another library would fail to link. `cargo-wt.ps1`
