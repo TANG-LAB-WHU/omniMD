@@ -308,7 +308,7 @@ DeepMD-kit's time over omniMD's:
 - Scope: one GPU, se_e2_a or se_e2_r with one embedding net per type pair or
   per neighbor type, se_e3, a hybrid of these descriptors, or dpa1 (DPA-1
   without attention layers; checked against DeePMD-kit on small untrained
-  models and, by the errors on test frames, on twelve trained ones). The engine can
+  models and, by the errors on test frames, on sixteen trained ones). The engine can
   select it for dynamics, minimization, batch evaluation and model deviation
   (`gpu_runtime` in the model options). It has a trainer of its own (below),
   which takes dpa1 too; the bounded `train-native` trainers do not use it.
@@ -375,7 +375,13 @@ one for all types), with snapshots
 and restart. The training of dpa1 without attention layers follows DeePMD-kit's,
 from its start model and in its order of the frames, in the
 [three cases of a rule](mlmd/bench/results/SUMMARY.md#replays-of-deepmd-kits-dpa1-trainings-without-attention-layers-met-in-the-three-cases-of-the-rule-2026-12-31);
-no whole training of dpa1 has been started from omniMD's own fresh networks, statistics and order.
+whole trainings of dpa1 from omniMD's own fresh networks, statistics and order
+were compared with DeePMD-kit's by a rule, in two cases; its verdict is "not
+decided", since omniMD's energy error for water, 1.054 times DeePMD-kit's, is
+shown neither to be below the margin of the rule, 1.10 times DeePMD-kit's, nor
+to be larger than DeePMD-kit's at all, so neither "as good" nor "worse" is shown
+([record](mlmd/bench/results/SUMMARY.md#trainings-of-dpa1-without-attention-layers-from-omnimds-own-start-against-deepmd-kit-not-decided-by-the-rule-2027-01-02),
+2027-01-02).
 
 On the frames and with the settings of that pipeline's iteration-0 DeepMD
 training (se_e2_a, 171 frames, 300,000 steps per model), four models train at once in 30 minutes with

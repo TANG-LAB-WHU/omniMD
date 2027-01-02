@@ -8,8 +8,14 @@ separate from the bounded CPU/CUDA trainers behind `omnimd-mlmd
 train-native`, which are limited to small se_e2_a networks.
 
 **The tests of dpa1 have passed on a device, and whole trainings of DeePMD-kit
-have been replayed; no whole training of it has been started from omniMD's own
-fresh networks, statistics and order.** See [dpa1](#dpa1-what-is-there).
+have been replayed.** Whole trainings of dpa1 from omniMD's own fresh networks,
+statistics and order were compared with DeePMD-kit's by a rule, in two cases;
+its verdict is "not decided", since omniMD's energy error for water, 1.054 times
+DeePMD-kit's, is shown neither to be below the margin of the rule, 1.10 times
+DeePMD-kit's, nor to be larger than DeePMD-kit's at all, so neither "as good"
+nor "worse" is shown
+([record](../bench/results/SUMMARY.md#trainings-of-dpa1-without-attention-layers-from-omnimds-own-start-against-deepmd-kit-not-decided-by-the-rule-2027-01-02),
+2027-01-02). See [dpa1](#dpa1-what-is-there).
 
 Build (same runtime requirements as [guide step 28](../GETTING_STARTED.md#28-run-models-on-the-gpu-runtime-and-compute-dataset-statistics)):
 
@@ -364,8 +370,14 @@ initial model.
 of dpa1 without attention layers follows DeePMD-kit's, from its start model and
 in its order of the frames, in the
 [three cases of a rule](../bench/results/SUMMARY.md#replays-of-deepmd-kits-dpa1-trainings-without-attention-layers-met-in-the-three-cases-of-the-rule-2026-12-31)
-(2026-12-31). No whole training has been started from omniMD's own fresh networks,
-statistics and order. What there is:
+(2026-12-31). Whole trainings from omniMD's own fresh networks, statistics and
+order were compared with DeePMD-kit's by a rule, in two cases; its verdict is
+"not decided", since omniMD's energy error for water, 1.054 times DeePMD-kit's,
+is shown neither to be below the margin of the rule, 1.10 times DeePMD-kit's,
+nor to be larger than DeePMD-kit's at all, so neither "as good" nor "worse" is
+shown
+([record](../bench/results/SUMMARY.md#trainings-of-dpa1-without-attention-layers-from-omnimds-own-start-against-deepmd-kit-not-decided-by-the-rule-2027-01-02),
+2027-01-02). What there is:
 
 - The `model` section: `{"type": "dpa1", "attn_layer": 0, "sel": "auto",
   "rcut": 6.0, "rcut_smth": 0.5, "neuron": [25, 50, 100], "axis_neuron": 16,

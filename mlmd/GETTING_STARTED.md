@@ -1528,10 +1528,17 @@ same commands as well, with tables for every descriptor if asked. The
 trainer trains a hybrid of any of the three descriptors.
 A DPA-1 model without attention layers (DeePMD-kit's `dpa1` with `attn_layer`
 0; [format](native/README.md#dpa-1-without-attention-layers)) is evaluated by
-the same commands too, with tables if asked. The GPU trainer takes it too:
-whole trainings of DeePMD-kit have been replayed, but none has been started from
-omniMD's own fresh networks, statistics and order ([state](native/GPU_TRAINING.md#dpa1-what-is-there)). Its `sel`
-is one number for neighbors of any type. A frame in which an atom has more
+the same commands too, with tables if asked. The GPU trainer takes it too
+([state](native/GPU_TRAINING.md#dpa1-what-is-there)): whole trainings of
+DeePMD-kit have been replayed. Whole trainings of dpa1 from omniMD's own fresh
+networks, statistics and order were compared with DeePMD-kit's by a rule, in two
+cases; its verdict is "not decided", since omniMD's energy error for water,
+1.054 times DeePMD-kit's, is shown neither to be below the margin of the rule,
+1.10 times DeePMD-kit's, nor to be larger than DeePMD-kit's at all, so neither
+"as good" nor "worse" is shown
+([record](bench/results/SUMMARY.md#trainings-of-dpa1-without-attention-layers-from-omnimds-own-start-against-deepmd-kit-not-decided-by-the-rule-2027-01-02),
+2027-01-02). The `sel` of such a model is one number for neighbors of any type.
+A frame in which an atom has more
 neighbors than that is refused by the CPU (`"device":"cpu"`), while this
 runtime evaluates it with the nearest `sel` and reports it: energy and forces
 then jump whenever another atom becomes the last neighbor kept, so choose a
@@ -1710,9 +1717,9 @@ The descriptor of the `model` section is `se_e2_a`, or `se_e2_r` (also
 written `se_r`) without `axis_neuron`; with `"type_one_side": true` either
 has one embedding net per neighbor type instead of one per pair of types.
 The three-body `se_e3` and `dpa1` with `"attn_layer": 0` are trained as well
-(for [dpa1](native/GPU_TRAINING.md#dpa1-what-is-there) whole trainings of
-DeePMD-kit have been replayed, but none has been started from omniMD's own fresh
-networks, statistics and order yet). `{"type": "hybrid", "list": [...]}` puts several of these
+(how far [dpa1](native/GPU_TRAINING.md#dpa1-what-is-there) was compared with
+DeePMD-kit is said there). `{"type": "hybrid", "list": [...]}` puts several of
+these
 descriptors, but not `dpa1`, side by side, each with its own cutoffs, `sel`, nets and seed, as in a DeePMD input
 script; every descriptor of the list then gets its own `sel` and
 normalization from the data.

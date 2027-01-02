@@ -31,7 +31,7 @@ Since November 2026:
 - Native se_e2_r, se_e3, hybrids of se_e2_a, se_e2_r and se_e3, and dpa1 (DPA-1
   without attention layers), on the CPU and on the GPU runtime. dpa1 was checked
   against DeePMD-kit on small untrained models and, on the GPU runtime only, by the
-  errors on the test frames, on twelve trained ones. The bounded CUDA path and
+  errors on the test frames, on sixteen trained ones. The bounded CUDA path and
   the bounded trainers refuse all of these; a hybrid in a hybrid is refused too.
 - [GPU runtime](mlmd/gpu/README.md) for se_e2_a and these models, without the
   network-size bounds of the CUDA path (a descriptor whose kernels
@@ -49,8 +49,14 @@ Since November 2026:
   [below](#training-and-acceleration). The training of dpa1 without attention
   layers follows DeePMD-kit's, from its start model and in its order of the
   frames, in the [three cases of a rule](mlmd/bench/results/SUMMARY.md#replays-of-deepmd-kits-dpa1-trainings-without-attention-layers-met-in-the-three-cases-of-the-rule-2026-12-31);
-  no whole training of it has been started from omniMD's own fresh networks,
-  statistics and order.
+  whole trainings of dpa1 from omniMD's own fresh networks, statistics and order
+  were compared with DeePMD-kit's by a rule, in two cases; its verdict is "not
+  decided", since omniMD's energy error for water, 1.054 times DeePMD-kit's, is
+  shown neither to be below the margin of the rule, 1.10 times DeePMD-kit's, nor
+  to be larger than DeePMD-kit's at all, so neither "as good" nor "worse" is
+  shown
+  ([record](mlmd/bench/results/SUMMARY.md#trainings-of-dpa1-without-attention-layers-from-omnimds-own-start-against-deepmd-kit-not-decided-by-the-rule-2027-01-02),
+  2027-01-02).
 - Dataset statistics (`omnimd-native-stat`: neighbor statistics, se_e2_a input
   statistics and energy bias) and errors of a model against labels
   (`omnimd-native-gpu-test`, GPU runtime only).
@@ -100,9 +106,10 @@ Since November 2026:
   water and `nopbc` end at DeePMD-kit's errors, and so do three seeds of `ch4`;
   the fourth forks at the 14th digit. The milestone M1, a bound on the ratio of
   the errors, stays missed by its rule. Not covered by those replays, all of
-  se_e2_a: batches that mix systems, the virial term, float32 networks. The replays
-  of dpa1 of 2026-12-31 came later and are not part of this acceptance; one of their
-  three cases has a virial term, with a constant weight.
+  se_e2_a: batches that mix systems, the virial term, float32 networks. The
+  replays of dpa1 of 2026-12-31 and the trainings of dpa1 from omniMD's own
+  start since 2027-01-01 came later and are not part of this acceptance; one of
+  the three cases of the replays has a virial term, with a constant weight.
 
 - Bounded frozen-hidden final-readout E+F fitting is integrated, including explicit
   heldout IDs and rank-aware QR. It is not complete-network training.
@@ -175,7 +182,7 @@ Since November 2026:
   takes the three descriptors, alone or together in a hybrid), and `dpa1`
   without attention layers (on the CPU reference and on the GPU runtime,
   both checked on small untrained models, the GPU runtime also, by the errors on
-  the test frames, on twelve trained ones; the GPU trainer takes it, and what was tested of that is said
+  the test frames, on sixteen trained ones; the GPU trainer takes it, and what was tested of that is said
   [above](#implemented-and-published)); attention layers, DPA-2/3, other type embeddings, spin and
   tensor models are not implemented. Two audited frozen graph profiles are not a generic
   `.pb` importer; native `.pth`/JAX/Paddle import, reading DeePMD-compressed
@@ -673,12 +680,17 @@ nineteen cases (se_e2_a, se_e2_r, se_e3 and both hybrids; float32 and
 float64, tables stored and looked up, the exact nets, a four-model
 committee, both sums paths, an odd atom count and a batch of three frames)
 reports none. It reported the build before in all nineteen, so it saw the
-reads removed here. The run took device memory from the driver's pool,
-however, and on 2026-12-30 initcheck did not report a planted unwritten read
-in the trainer's tests (#81) with the pool and did with plain allocation; the
-nineteen cases have not been repeated with plain allocation.
-The outputs were compared with the build before on twelve
-of these cases: energies and virials are the same to the bit wherever that
+reads removed here. The run took device memory from the driver's pool, however,
+and on 2026-12-30 initcheck did not report a planted unwritten read in the
+trainer's tests (#81) with the pool and did with plain allocation. A run with
+plain allocation and no kernel filter at ff39ef0, 2026-12-31 to 2027-01-01, has
+158 cases with nothing reported, all controls seen, 1 se_e3 test open. Fifteen
+of the nineteen cases are in it with the same model, atoms and precision, and
+the other four, in float64, with 3,072 atoms in place of 1,536; these four and
+the one of 12,288 atoms ran in a build with two added reads in the kernels that
+pack the search's input. The outputs of #57 were compared with the build before
+it on twelve of the nineteen cases: energies and virials are the same to the bit
+wherever that
 build repeats its own, and forces differ by at most 1.33 times what its own
 runs differ by (their sums are atomic; the bar was twice).
 
