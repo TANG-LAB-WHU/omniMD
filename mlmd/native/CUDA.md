@@ -172,3 +172,17 @@ processes exited and a subsequent process check was empty. The GPU window was
 explicitly released at `2026-10-14T04:50:18.0658055Z`; no further GPU work was
 started. This validates the documented inference subset, not GPU training,
 physical model accuracy or production performance.
+
+## The ignored device tests, run on 2027-01-02
+
+The feature `cuda` has 19 tests that are ignored by default because they ask for a
+card of their own: 9 in `tests/cuda_reverse_training.rs`, 3 in
+`tests/indexed_training.rs`, 2 in `tests/cuda_full_training.rs`, one each in
+`tests/large_frame_training.rs`, `tests/minibatch_training.rs`,
+`tests/training_device.rs` and `tests/virial_training.rs`, and one in
+`src/cuda/resident.rs`. CI compiles them and does not run them. All 19 passed at
+`ff39ef0` on 2027-01-02, under Windows on one RTX 4090 (driver 617.42, NVRTC 12.8,
+Rust 1.99.0 GNU release build). They hold the bounded trainers and the linear fit
+on the device to the CPU, and check restarts and refusals, with models of at most
+466 parameters and frames of at most 256 atoms. They were not run on Linux, and the
+times that some of them print are no result.

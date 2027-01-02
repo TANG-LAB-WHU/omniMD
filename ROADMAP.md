@@ -31,7 +31,9 @@ Since November 2026:
 - Native se_e2_r, se_e3, hybrids of se_e2_a, se_e2_r and se_e3, and dpa1 (DPA-1
   without attention layers), on the CPU and on the GPU runtime. dpa1 was checked
   against DeePMD-kit on small untrained models and, on the GPU runtime only, by the
-  errors on the test frames, on sixteen trained ones. The bounded CUDA path and
+  errors on the test frames, on sixteen trained ones; the CPU reference was compared
+  on one trained model, with its export in LAMMPS
+  ([checks](mlmd/native/CONVERSION.md#checks)). The bounded CUDA path and
   the bounded trainers refuse all of these; a hybrid in a hybrid is refused too.
 - [GPU runtime](mlmd/gpu/README.md) for se_e2_a and these models, without the
   network-size bounds of the CUDA path (a descriptor whose kernels
@@ -41,14 +43,17 @@ Since November 2026:
   digits from run to run. Neighbors beyond
   `sel` are dropped with a report. Its
   [Linux record](mlmd/validation/LINUX_CUDA_VALIDATION.md) is of eb1bde0 under WSL2,
-  before dpa1.
+  before dpa1. The suites, now with those of dpa1, passed there at ff39ef0 on
+  2027-01-02, in a
+  [rehearsal](mlmd/validation/LINUX_CUDA_VALIDATION.md#the-suites-on-linux-at-ff39ef0-with-dpa1-a-rehearsal-2027-01-02);
+  the comparison with DeePMD-kit was not repeated.
 - [GPU trainer](mlmd/native/GPU_TRAINING.md) for the same models, with DeePMD-kit's
   `ener` loss and learning-rate schedule, snapshots and restart. It builds tanh
   networks only. One GPU, one frame at a time, at most 10,000 frames and 128 MiB; no fine-tuning
   controls, frame or atom parameters. What it was accepted on is
   [below](#training-and-acceleration). The training of dpa1 without attention
   layers follows DeePMD-kit's, from its start model and in its order of the
-  frames, in the [three cases of a rule](mlmd/bench/results/SUMMARY.md#replays-of-deepmd-kits-dpa1-trainings-without-attention-layers-met-in-the-three-cases-of-the-rule-2026-12-31);
+  frames, in the [three cases of the rule](mlmd/bench/results/SUMMARY.md#replays-of-deepmd-kits-dpa1-trainings-without-attention-layers-met-in-the-three-cases-of-the-rule-2026-12-31);
   whole trainings of dpa1 from omniMD's own fresh networks, statistics and order
   were compared with DeePMD-kit's by a rule, in two cases; its verdict is "not
   decided", since omniMD's energy error for water, 1.054 times DeePMD-kit's, is
@@ -72,8 +77,9 @@ Since November 2026:
   They are separate commands; no driver loops over them.
 - [Export](mlmd/native/CONVERSION.md#back-to-deepmd-kit) of native models to DeePMD-kit
   3.1.3, whose own commands make the frozen model that LAMMPS loads. No training
-  checkpoint and no embedding tables; of dpa1 only the frozen `.pth`, not run in
-  LAMMPS.
+  checkpoint and no embedding tables; of dpa1 only the frozen `.pth`, which was
+  run in LAMMPS for one model and one crystal of 88 atoms, 200 steps on the CPU and
+  200 with the card visible ([checks](mlmd/native/CONVERSION.md#checks)).
 
 ## Model interchange
 
@@ -183,7 +189,8 @@ Since November 2026:
   takes the three descriptors, alone or together in a hybrid), and `dpa1`
   without attention layers (on the CPU reference and on the GPU runtime,
   both checked on small untrained models, the GPU runtime also, by the errors on
-  the test frames, on sixteen trained ones; the GPU trainer takes it, and what was tested of that is said
+  the test frames, on sixteen trained ones, and the CPU reference on one, against its
+  export in LAMMPS; the GPU trainer takes it, and what was tested of that is said
   [above](#implemented-and-published)); attention layers, DPA-2/3, other type embeddings, spin and
   tensor models are not implemented. Two audited frozen graph profiles are not a generic
   `.pb` importer; native `.pth`/JAX/Paddle import, reading DeePMD-compressed

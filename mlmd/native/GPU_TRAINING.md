@@ -369,7 +369,7 @@ initial model.
 **Tested on one RTX 4090 on 2026-12-30** ([below](#tests-of-dpa1)). The training
 of dpa1 without attention layers follows DeePMD-kit's, from its start model and
 in its order of the frames, in the
-[three cases of a rule](../bench/results/SUMMARY.md#replays-of-deepmd-kits-dpa1-trainings-without-attention-layers-met-in-the-three-cases-of-the-rule-2026-12-31)
+[three cases of the rule](../bench/results/SUMMARY.md#replays-of-deepmd-kits-dpa1-trainings-without-attention-layers-met-in-the-three-cases-of-the-rule-2026-12-31)
 (2026-12-31). Whole trainings from omniMD's own fresh networks, statistics and
 order were compared with DeePMD-kit's by a rule, in two cases; its verdict is
 "not decided", neither "as good" nor "worse"
@@ -445,7 +445,8 @@ that the tests assert, not measured differences:
 
 Six whole trainings of DeePMD-kit, in float64 and one frame a step, have been
 replayed ([record](../bench/results/SUMMARY.md#replays-of-deepmd-kits-dpa1-trainings-without-attention-layers-met-in-the-three-cases-of-the-rule-2026-12-31), with
-what it does not show). The speed of a dpa1 training has not been measured.
+what it does not show). No speed of a dpa1 training is given: no time measured
+with one is a result.
 
 ## Limits
 

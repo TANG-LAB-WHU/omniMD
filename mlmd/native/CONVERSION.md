@@ -236,7 +236,8 @@ refuses a model with `concat_output_tebd` false. Of those with true, one small
 model was checked and evaluates as its `.pth` does. Two others, whose fitting
 nets have residuals that the TensorFlow backend leaves out (see the faults
 below), are off by 0.33 and 0.27 eV per atom; the exporter warns of them.
-LAMMPS has not been run with an exported dpa1 model. The exporter says at
+One exported dpa1 model has been run in LAMMPS, as the `.pth`
+([below](#checks)). The exporter says at
 the end of every such export that compression is out and that the `.pb` has
 been checked for a few small models only, not all of them right.
 And DeePMD-kit evaluates, without a message, frames with the exported model that
@@ -329,8 +330,8 @@ GRAPH-COMPRESS.pth`). `lammps` allows no difference from omniMD but rounding;
 for a compressed model `--exact` names the uncompressed one, and what the two
 differ by on the frame is allowed at step 0.
 
-**For dpa1 `repository` and `errors` have been run**, with DeePMD-kit 3.1.3 on
-the CPU. `repository`, on 2026-12-28: five small untrained models of DeePMD-kit, converted, exported and
+**For dpa1 `repository`, `errors` and `lammps` have been run**, with DeePMD-kit
+3.1.3, the first two on the CPU. `repository`, on 2026-12-28: five small untrained models of DeePMD-kit, converted, exported and
 frozen, have the energy, forces and virial of their sources with no difference
 at all, also with other options of the absent attention layers, and DeePMD-kit
 refuses to compress them. `errors`, on 2026-12-31 in the
@@ -340,7 +341,8 @@ exported and frozen, `dp test` and omniMD give the same errors on the test frame
 within 4.4e-7 of their value, and on 2027-01-02 in the
 [trainings from omniMD's own start](../bench/results/SUMMARY.md#trainings-of-dpa1-without-attention-layers-from-omnimds-own-start-against-deepmd-kit-not-decided-by-the-rule-2027-01-02)
 for two more of each, within 3.7e-7. `model` cannot be used for
-dpa1: it compresses the model, which DeePMD-kit refuses. Not done yet: `lammps`.
+dpa1: it compresses the model, which DeePMD-kit refuses. What `lammps` gave on
+2027-01-02 stands at the end of this section.
 
 Results of 2026-12-21 (DeePMD-kit 3.1.3, PyTorch 2.10), all in float64, the
 largest differences over all frames and components:
@@ -372,6 +374,30 @@ exact forces; on the CPU it fails this check at one of the 200 steps, as
 DeePMD-kit's own compressed model does in the same state (see the faults above).
 Not checked in LAMMPS: pressure and NPT, several models in one `pair_style`,
 slabs.
+
+**A dpa1 model in LAMMPS, 2027-01-02.** One dpa1 model that omniMD trained (five
+types; seed 1 of the HAP case of the replays), exported and frozen, ran the same
+crystal of 88 atoms for 200 steps of NVT as the uncompressed `.pth` with
+`neighbor 0.0 bin`, once on the CPU and once with the card visible. No atom had
+more than 84 neighbors within the cutoff in any of the 201 states of either run;
+`sel` is 212. Largest differences of LAMMPS, in float64:
+
+| LAMMPS against | States | Energy (eV/atom), CPU | with the card | Force (eV/Å), CPU | with the card |
+| --- | --- | ---: | ---: | ---: | ---: |
+| omniMD | step 0 | 8.3e-14 | 8.3e-14 | 1.6e-13 | 1.7e-13 |
+| DeePMD-kit in Python | all 201 | 1.7e-13 | 1.7e-13 | 1.8e-13 | 1.6e-13 |
+| omniMD | all 201 | 5.0e-13 | 4.1e-13 | 1.0e-13 | 9.4e-14 |
+
+omniMD's numbers are those of `omnimd-native-eval` on the CPU. The first two rows
+are the script's, whose limits are 1e-10 eV per atom and 1e-9 eV/Å; the third was
+calculated afterwards from the states that LAMMPS wrote, and no limit had been set for
+it. The two rows with omniMD are different comparisons: in the third it evaluated the
+states in the cell of LAMMPS, in the first the frame as given, to which the forces of
+LAMMPS were turned back. So the first can show more at step 0 than the third at any
+state. That LAMMPS computed on the card in the second run was not measured: the report
+says only that PyTorch saw it. Not run with a dpa1 model: a neighbor skin above 0,
+frames in which an atom has more neighbors than `sel`, pressure and NPT, slabs, several
+models in one `pair_style`, a longer run, a second model.
 
 This is agreement of two programs on one set of parameters, not a statement
 about the potential.
