@@ -74,8 +74,8 @@ DeePMD-kit 3.1.3. Broad DeePMD-kit feature parity is not implemented.
 
 Milliseconds per energy/force/virial evaluation of water on one RTX 4090, and
 DeePMD-kit's time over omniMD's; the programs took turns in one session on
-2026-12-30, the least of five samples each. DeePMD-kit 3.1.3 is LAMMPS `pair_style
-deepmd` (PyTorch backend) in Docker's Linux VM with the atoms held in place, omniMD
+2026-12-30, the least of five samples each. DeePMD-kit 3.1.3 is LAMMPS
+`pair_style deepmd` (PyTorch backend) in Docker's Linux VM with the atoms held in place, omniMD
 is baa9db4 on Windows. The se_e2_a model (cutoff 6 angstrom; [its
 sizes](mlmd/bench/README.md#case)) is untrained: throughput, not accuracy. Tables
 are `--compress 0.5` in omniMD and `dp compress` in DeePMD-kit.
