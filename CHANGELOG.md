@@ -17,10 +17,11 @@ are listed too. Numbers are pull requests.
   several frames or models in one pass (#11, #12, #13, #18, #26, #28, #29, #32,
   #33). It needs an NVIDIA card and the CUDA 12 libraries NVRTC and cuBLAS. When
   an atom has more neighbors than `sel` it keeps the nearest, as DeePMD-kit 3
-  does. `omnimd-mlmd` uses it for dynamics, minimization, batch evaluation and
-  model deviation when the model options of a request have `gpu_runtime`; the
-  CPU stays the default. `omnimd-native-gpu-eval` evaluates frames by itself. The
-  CPU evaluates se_e2_r, se_e3 and hybrid models now too (#26, #28, #29).
+  does outside LAMMPS. `omnimd-mlmd` uses it for dynamics, minimization, batch
+  evaluation and model deviation when the model options of a request have
+  `gpu_runtime` and a `device` `cuda:N`; the CPU stays the default.
+  `omnimd-native-gpu-eval` evaluates frames by itself. The CPU evaluates
+  se_e2_r, se_e3 and hybrid models now too (#26, #28, #29).
 - **A trainer on it**, `omnimd-native-gpu-train`, for the same descriptors, with
   DeePMD-kit's `ener` loss, learning-rate schedule and Adam settings, snapshots
   and restart (#14, #15, #27, #30, #31). `omnimd-native-gpu-test` gives the
@@ -31,7 +32,8 @@ are listed too. Numbers are pull requests.
   in the library (#76), evaluation (#78) and training (#81) on the GPU runtime.
   The CPU refuses a frame in which an atom has more neighbors than `sel`; the
   GPU runtime takes the nearest and says so. Only models with `tebd_input_mode`
-  `"concat"` and zero means are taken. No speed of dpa1 has been measured.
+  `"concat"` and zero means are taken. No speed of dpa1 is given: no time
+  measured with it is a result.
 - **Export to DeePMD-kit 3.1.3** of se_e2_a, se_e2_r, se_e3 and hybrid models
   (#62), whose own commands make of it the model that LAMMPS loads (run there
   with exported se_e2_a models and, for three steps, with one small hybrid); of
@@ -126,9 +128,9 @@ are listed too. Numbers are pull requests.
 - Alpha software. No trained model comes with it, and nothing here is qualified
   for production.
 - Not there: attention layers, DPA-2 and DPA-3, spin, more than one GPU. The GPU
-  trainer takes at most 10,000 frames and 128 MiB, one frame at a time, and
-  builds tanh networks only. A descriptor whose kernels need more than 48 KiB of
-  shared memory is refused.
+  trainer takes at most 10,000 frames and 128 MiB, works on one frame at a time
+  (`batch_size` frames a step), and builds tanh networks only. A descriptor
+  whose kernels need more than 48 KiB of shared memory is refused.
 - Forces on the GPU runtime, and in some cases the virial, differ in the last
   digits from run to run, so neither a trajectory nor a training is repeated bit
   for bit.
