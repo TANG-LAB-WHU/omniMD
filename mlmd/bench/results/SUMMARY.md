@@ -1843,7 +1843,8 @@ passes of the device each against the host's sums (the blocks of a frame
 finish in another order every pass, and the last one reads what the others
 wrote); `the_device_sums_large_frames_alike_every_time`, a frame of 12,167
 atoms (48 segments) in 80 passes, and by hand one of 97,336 atoms (381
-segments) in 20. On the final build compute-sanitizer's memcheck, racecheck
+segments) in 20 (an ignored test; it passed again at `ff39ef0` on 2027-01-02,
+under Windows on one RTX 4090). On the final build compute-sanitizer's memcheck, racecheck
 and synccheck found nothing (racecheck in its default report, which
 showed nothing for a race planted in a force kernel either: see
 2026-11-23) in the first of these, in

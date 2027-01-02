@@ -374,7 +374,7 @@ net per pair of types or per neighbor type (`type_one_side`; a dpa1 model has
 one for all types), with snapshots
 and restart. The training of dpa1 without attention layers follows DeePMD-kit's,
 from its start model and in its order of the frames, in the
-[three cases of a rule](mlmd/bench/results/SUMMARY.md#replays-of-deepmd-kits-dpa1-trainings-without-attention-layers-met-in-the-three-cases-of-the-rule-2026-12-31);
+[three cases of the rule](mlmd/bench/results/SUMMARY.md#replays-of-deepmd-kits-dpa1-trainings-without-attention-layers-met-in-the-three-cases-of-the-rule-2026-12-31);
 whole trainings of dpa1 from omniMD's own fresh networks, statistics and order
 were compared with DeePMD-kit's by a rule, in two cases; its verdict is "not
 decided", since omniMD's energy error for water, 1.054 times DeePMD-kit's, is
@@ -471,7 +471,8 @@ command and executable tutorial are published; the
   file. DeepMD-kit's own commands make of it the frozen model that LAMMPS loads
   with `pair_style deepmd`; omniMD has no pair style of its own. An exported
   se_e2_a model was checked in LAMMPS. Of a dpa1 model only the frozen `.pth` is
-  to be used, and none has been run in LAMMPS. What DeepMD-kit cannot express is
+  to be used; one was run in LAMMPS, 88 atoms for 200 steps on the CPU and 200 with
+  the card visible. What DeepMD-kit cannot express is
   refused; training checkpoints (`.pt`) and embedding tables are not written.
   Which file and which neighbor skin LAMMPS needs is in the
   [faults to know about](mlmd/native/CONVERSION.md#faults-of-deepmd-kit-313-to-know-about).

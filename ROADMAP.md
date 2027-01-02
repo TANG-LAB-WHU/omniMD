@@ -41,14 +41,17 @@ Since November 2026:
   digits from run to run. Neighbors beyond
   `sel` are dropped with a report. Its
   [Linux record](mlmd/validation/LINUX_CUDA_VALIDATION.md) is of eb1bde0 under WSL2,
-  before dpa1.
+  before dpa1. The suites, now with those of dpa1, passed there at ff39ef0 on
+  2027-01-02, in a
+  [rehearsal](mlmd/validation/LINUX_CUDA_VALIDATION.md#the-suites-on-linux-at-ff39ef0-with-dpa1-a-rehearsal-2027-01-02);
+  the comparison with DeePMD-kit was not repeated.
 - [GPU trainer](mlmd/native/GPU_TRAINING.md) for the same models, with DeePMD-kit's
   `ener` loss and learning-rate schedule, snapshots and restart. It builds tanh
   networks only. One GPU, one frame at a time, at most 10,000 frames and 128 MiB; no fine-tuning
   controls, frame or atom parameters. What it was accepted on is
   [below](#training-and-acceleration). The training of dpa1 without attention
   layers follows DeePMD-kit's, from its start model and in its order of the
-  frames, in the [three cases of a rule](mlmd/bench/results/SUMMARY.md#replays-of-deepmd-kits-dpa1-trainings-without-attention-layers-met-in-the-three-cases-of-the-rule-2026-12-31);
+  frames, in the [three cases of the rule](mlmd/bench/results/SUMMARY.md#replays-of-deepmd-kits-dpa1-trainings-without-attention-layers-met-in-the-three-cases-of-the-rule-2026-12-31);
   whole trainings of dpa1 from omniMD's own fresh networks, statistics and order
   were compared with DeePMD-kit's by a rule, in two cases; its verdict is "not
   decided", since omniMD's energy error for water, 1.054 times DeePMD-kit's, is
@@ -72,8 +75,9 @@ Since November 2026:
   They are separate commands; no driver loops over them.
 - [Export](mlmd/native/CONVERSION.md#back-to-deepmd-kit) of native models to DeePMD-kit
   3.1.3, whose own commands make the frozen model that LAMMPS loads. No training
-  checkpoint and no embedding tables; of dpa1 only the frozen `.pth`, not run in
-  LAMMPS.
+  checkpoint and no embedding tables; of dpa1 only the frozen `.pth`, which was
+  run in LAMMPS for one model of 88 atoms, 200 steps on the CPU and 200 with the
+  card visible ([checks](mlmd/native/CONVERSION.md#checks)).
 
 ## Model interchange
 

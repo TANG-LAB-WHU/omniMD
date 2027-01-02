@@ -1,8 +1,9 @@
 # Linux validation of the GPU runtime at `eb1bde0` (2026-12-21)
 
 The omnimd-gpu runtime (`native-gpu`) was built and tested on Linux x86_64 at
-`eb1bde05402842047c235bb88c4de78ba2401871` (shawn_dev f288a76 plus the bounds of #58). The record below this one
-covers the older `native-cuda` path at `06439f1` and is not replaced by it.
+`eb1bde05402842047c235bb88c4de78ba2401871` (shawn_dev f288a76 plus the bounds of #58). The last record of this page
+covers the older `native-cuda` path at `06439f1` and is not replaced by it. The suites of a later state, with dpa1, are in
+[the record between the two](#the-suites-on-linux-at-ff39ef0-with-dpa1-a-rehearsal-2027-01-02).
 
 The acceptance rule was written before the build and amended once, after the first evaluation; no criterion changed.
 The raw logs are kept outside the repository. The source was an archive of the commit without line-ending
@@ -73,6 +74,35 @@ between NVRTC 12.9 and 12.8 only in version lines, and exchanging them changes n
 
 One Linux system, under WSL2, one GPU. No bare-metal driver, no other GPU, no ARM64, no several GPUs. The trainer ran only in
 its test suites. No timing: the CPU was loaded by another job. CI has no GPU, so a green CI run says nothing about any of this.
+
+# The suites on Linux at `ff39ef0`, with dpa1: a rehearsal (2027-01-02)
+
+The same six suites passed on Linux at `ff39ef079e83f4a2b5aaa8986ed379957abfb31a`, which has dpa1 without attention
+layers, its evaluation and its training, unlike `eb1bde0`. **It was a rehearsal for a release and is not the test of one:** a
+release is tested at its own commit. The container image, the card, its driver, the CUDA libraries, Rust and GCC were those of
+the table above, and the source was again an archive of the commit whose tree hash equals the commit's (`e4d54402...`). The
+Windows side ran the same day at the same commit, on the same card with the same driver (Rust 1.99.0 windows-gnu, CUDA 12.8).
+
+With `OMNIMD_REQUIRE_GPU=1`; no device test was skipped on either system:
+
+| Suite | Passed | Failed | Ignored | Passed on Windows | Ignored there |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `test --release --workspace` | 298 | 0 | 12 | 299 | 12 |
+| `test --release -p omnimd-mlmd --features native-gpu` | 114 | 0 | 2 | 114 | 2 |
+| `test --release -p omnimd-gpu -p omnimd-native --features omnimd-native/gpu` | 292 | 0 | 12 | 293 | 12 |
+| the same with `OMNIMD_DEVICE_PACK_ATOMS=0` | 292 | 0 | 12 | 293 | 12 |
+| the same in debug | 292 | 0 | 12 | 293 | 12 |
+| `test -p omnimd-mlmd --features native-gpu`, debug | 114 | 0 | 2 | 114 | 2 |
+
+- The one test that only Windows has is again `public_windows_handle_denies_mutation_and_replacement`.
+- The 22 tests of `native/tests/gpu_dpa1.rs` are in the third, fourth and fifth suite.
+- The ignored tests are the same on both systems and were not run here: nine cost probes, the compilation of the kernels
+  without a device, a timing probe of the engine's step and the long NPT run, and in the suites with the feature `gpu` a
+  frame of 97,336 atoms.
+
+**Not done:** the comparison with DeePMD-kit on the 123 frames and that of the numbers of Linux and Windows were not
+repeated, so for dpa1 neither exists on Linux beyond what the tests compare. The tests of the `cuda` feature were not run on
+Linux. No timing. What the record above does not cover, this one does not either.
 
 # Linux native CUDA validation
 
