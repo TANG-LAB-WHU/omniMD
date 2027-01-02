@@ -709,7 +709,7 @@ Reports add cumulative startup timings and an indexed frame-read counter at the
 first-update boundary. Initial partition assessments are included in trainer
 startup. Existing initialization timing stops before assessments. Cumulative
 fields overlap and exclude process launch; they must not be summed indiscriminately.
-See [step 20](../GETTING_STARTED.md#20-interpret-startup-validation-and-io-counters).
+See [step 20](../BOUNDED_TRAINING_GUIDE.md#20-interpret-startup-validation-and-io-counters).
 
 [Final integrated CPU receipt](../evidence/native-indexed-startup-integrated.json)
 records three successful paths on existing 24-frame synthetic input: fresh seven

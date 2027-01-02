@@ -193,14 +193,14 @@ on GPU, reuses primal intermediates and selects v8. Absent or `"cpu"` retains th
 historical CPU-loss path (v7 with tiling). Geometry, reduction/clipping and assessment remain
 CPU work; changing loss mode requires a new optimizer, not a checkpoint edit.
 
-Use [step 23](../GETTING_STARTED.md#23-select-gpu-prediction-and-loss-preparation-explicitly)
+Use [step 23](../BOUNDED_TRAINING_GUIDE.md#23-select-gpu-prediction-and-loss-preparation-explicitly)
 and [the native contract](../native/DEVICE_LOSS_TRAINING.md) for required fields,
 limits and restart rules. The current GPU-loss route automatically retains parameters
 and Adam moments on device until the original save boundaries; each update still
 checks synchronized status, and complete snapshots are validated before saving.
 No new request option is needed. CPU and CPU-loss defaults remain unchanged.
 
-[Step 27](../GETTING_STARTED.md#27-use-resident-gpu-training-state-and-interpret-measured-speed)
+[Step 27](../BOUNDED_TRAINING_GUIDE.md#27-use-resident-gpu-training-state-and-interpret-measured-speed)
 records the combined transfer/residency/alignment changes: whole-process medians
 versus `201cdef` fell 7.7% for the public 531-parameter workload and 2.4% for medium
 synthetic work. Medium incremental benefit over transfer-only is unresolved; tiny
@@ -214,7 +214,7 @@ The unchanged `06439f1` engine and sibling trainer also passed the recorded
 x86_64, RTX 4090, driver 617.42/NVRTC 12.9.86, one inference fixture and 24-frame
 tiled v7/v8 training with exact same-runtime v8 continuation. C API execution,
 other Linux configurations and cross-platform checkpoint restore were outside
-that check. Use [step 24](../GETTING_STARTED.md#24-use-the-recorded-linux-native-cuda-configuration)
+that check. Use [step 24](../BOUNDED_TRAINING_GUIDE.md#24-use-the-recorded-linux-native-cuda-configuration)
 for the exact environment and limits; no performance advantage is established.
 That Linux check does not cover the subsequent large-frame v9 path.
 
@@ -223,7 +223,7 @@ under unchanged work/payload limits. Default 64 preserves historical v7/v8;
 CPU/untiled training stays 64. Above 64 uses v9, with GPU-loss backend v2 and complete
 strided force/virial gather. The 112-parameter fixture fits 256; the 466-parameter
 example has effective capacity 138 and rejects 256. Use
-[step 25](../GETTING_STARTED.md#25-opt-in-to-resource-bounded-larger-training-frames)
+[step 25](../BOUNDED_TRAINING_GUIDE.md#25-opt-in-to-resource-bounded-larger-training-frames)
 and the [final receipt](../evidence/native-large-frame-integrated.json) for actual
 256-atom forwarding, exact 2+2 restart and refusals. Capacity expansion does not
 promise speed; new v9 Linux execution remains unverified.
@@ -236,7 +236,7 @@ initialization, 6.626241->6.650750 eV. Both models remain unsuitable, and the
 43 diagnostic-validation frames are not an untouched final test. Two-step
 CPU/GPU optimizer agreement does not prove full-trajectory or defect-free
 execution. This 7-10-atom v8 case provides no v9 validation. See
-[step 26](../GETTING_STARTED.md#26-interpret-the-physical-label-pilot-and-controlled-diagnosis).
+[step 26](../BOUNDED_TRAINING_GUIDE.md#26-interpret-the-physical-label-pilot-and-controlled-diagnosis).
 
 ## Dataset workflows
 
