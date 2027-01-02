@@ -33,8 +33,9 @@ DeePMD-kit 3.1.3. Broad DeePMD-kit feature parity is not implemented.
   attention layers follows DeePMD-kit's, from its start model and in its order
   of the frames, in the
   [three cases of the rule](mlmd/bench/results/SUMMARY.md#replays-of-deepmd-kits-dpa1-trainings-without-attention-layers-met-in-the-three-cases-of-the-rule-2026-12-31).
-  Trainings of dpa1 from omniMD's own start, against DeePMD-kit's in two cases:
-  not decided by the rule, neither "as good" nor "worse" is shown
+  That rule was fixed before the runs. Trainings of dpa1 from omniMD's own start were
+  compared with DeePMD-kit's in two cases by another rule, also fixed before the
+  runs: not decided by the rule, neither "as good" nor "worse" is shown
   ([record](mlmd/bench/results/SUMMARY.md#trainings-of-dpa1-without-attention-layers-from-omnimds-own-start-against-deepmd-kit-not-decided-by-the-rule-2027-01-02),
   2027-01-02).
 - **Dynamics.** NVE, NVT (CSVR) and constant-pressure NPT with an
@@ -44,7 +45,7 @@ DeePMD-kit 3.1.3. Broad DeePMD-kit feature parity is not implemented.
   systems of one model together. A run can mark the frames whose largest force
   deviation among the members of an ensemble lies in a given window, which is not
   a calibrated uncertainty ([model deviation](mlmd/engine/MODEL_DEVIATION.md)).
-  An 88-atom hydroxyapatite cell under a model trained by omniMD and exported gave
+  An 88-atom hydroxyapatite (HAP) cell under a model trained by omniMD and exported gave
   the same temperature, energy distribution and radial distribution functions in 1
   ns runs of LAMMPS and of `omnimd-mlmd`, within margins fixed before the runs
   (met 2026-12-29, Nose-Hoover not tested; O-H stretch energy open: LAMMPS 0.81 of kT in three runs, omniMD 1.00;
@@ -84,9 +85,9 @@ accuracy. Tables are `--compress 0.5` in omniMD and `dp compress` in DeePMD-kit.
 | 12,288 | float64 | 258 | 57.9 | 4.5 | 108 | 29.5 | 3.7 |
 | 12,288 | float32 | 55.6 | 6.65 | 8.4 | 23.4 | 2.18 | 10.7 |
 
-- LAMMPS never rebuilds its neighbor list here, but that list reaches out to 8
-  angstrom; omniMD searches the neighbors in every evaluation. Docker's VM is held
-  to no cores, omniMD to the performance cores.
+- LAMMPS holds the atoms and never rebuilds its neighbor list, but that list reaches
+  out to 8 angstrom; omniMD searches the neighbors in every evaluation. Docker's VM
+  is held to no cores, omniMD to the performance cores.
 - The median clock of the card at 192 atoms was 2,760 MHz for omniMD in float64 and
   in float32, 2,775 MHz for DeePMD-kit in float64 and 2,520 MHz in float32.
 - At 192 atoms most of a DeePMD-kit step does not depend on the number of atoms,
@@ -94,13 +95,13 @@ accuracy. Tables are `--compress 0.5` in omniMD and `dp compress` in DeePMD-kit.
   atoms still carry some of this.
 - For this table DeePMD-kit was run in one way only, not shown to be its fastest setting, and the
   two programs are not alike in all things, float32 among them ([list](mlmd/bench/results/omnimd-deepmd-in-turn-rtx4090-2026-12-30-report.md#not-alike)).
-- In NVT dynamics of a trained five-element model with 88, 169 and 224 atoms, in
-  the same session, a step took 0.612, 1.09 and 1.32 ms in omniMD with float64
-  networks and 10.0, 13.1 and 12.0 ms in DeePMD-kit with the frozen TensorFlow
-  graph and LAMMPS' default skin of 2 (10.4, 13.8 and 12.7 ms with a skin of 0):
+- In NVT dynamics of a trained five-element model with 88, 169 and 224 atoms, in the
+  same session, a step took 0.612, 1.09 and 1.32 ms in omniMD with float64 networks
+  and 10.0, 13.1 and 12.0 ms in DeePMD-kit with the frozen TensorFlow graph and
+  LAMMPS' default skin of 2 angstrom (10.4, 13.8 and 12.7 ms with a skin of 0):
   16.4, 12.1 and 9.1 times as long, by the faster of the two. DeePMD-kit can
-  compress such a graph, which was neither timed nor checked: this compares
-  networks with networks and is not its fastest possible setting. The model is not
+  compress such a graph, which was neither timed nor checked: this compares networks
+  with networks and is not its fastest possible setting. The model is not
   production-qualified.
 
 The other descriptors, 98,304 atoms and all conditions:
@@ -164,12 +165,13 @@ Evaluation, training and statistics on the command line:
   (`.pt`) and no embedding tables, and refuses what DeePMD-kit cannot express.
 - **GPU runtime.** One GPU. Tested on one card, an RTX 4090, under Windows, and on
   Linux under WSL2 only, before dpa1
-  ([record](mlmd/validation/LINUX_CUDA_VALIDATION.md)); CI has no GPU. A descriptor whose kernels need more than 48 KiB of
-  shared memory is refused. An atom with more neighbors than `sel` is an error on
-  the CPU; the GPU runtime drops the farthest, as DeePMD-kit 3 does, and reports
-  it; energy and forces jump when the neighbors kept change. Forces differ in the
-  last digits from run to run, so a trajectory is not repeated bit for bit. The
-  engine passes each frame through the host.
+  ([record](mlmd/validation/LINUX_CUDA_VALIDATION.md)); CI has no GPU. A descriptor
+  whose kernels need more than 48 KiB of shared memory is refused. An atom with more
+  neighbors than `sel` is an error on the CPU; the GPU runtime drops the farthest,
+  as DeePMD-kit 3 does outside LAMMPS, and reports it; energy and forces jump when
+  the neighbors kept change. Forces differ in the last digits from run to run, so a
+  trajectory is not repeated bit for bit. The engine passes each frame through the
+  host.
 - **GPU trainer.** One frame at a time on one GPU (`training.batch_size` frames per
   step), at most 10,000 training frames and 128 MiB, and the same for validation
   frames; it builds tanh networks only; no fine-tuning controls; a frame of an se_e3
