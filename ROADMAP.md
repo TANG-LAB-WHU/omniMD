@@ -108,8 +108,9 @@ Since November 2026:
   the errors, stays missed by its rule. Not covered by those replays, all of
   se_e2_a: batches that mix systems, the virial term, float32 networks. The
   replays of dpa1 of 2026-12-31 and the trainings of dpa1 from omniMD's own
-  start since 2027-01-01 came later and are not part of this acceptance; one of
-  the three cases of the replays has a virial term, with a constant weight.
+  start of 2027-01-01 and 2027-01-02 came later and are not part of this
+  acceptance; one of the three cases of the replays has a virial term, with a
+  constant weight.
 
 - Bounded frozen-hidden final-readout E+F fitting is integrated, including explicit
   heldout IDs and rank-aware QR. It is not complete-network training.
@@ -684,9 +685,14 @@ reads removed here. The run took device memory from the driver's pool, however,
 and on 2026-12-30 initcheck did not report a planted unwritten read in the
 trainer's tests (#81) with the pool and did with plain allocation. A run with
 plain allocation and no kernel filter at ff39ef0, 2026-12-31 to 2027-01-01, has
-158 cases with nothing reported, all controls seen, 1 se_e3 test open. Fifteen
-of the nineteen cases are in it with the same model, atoms and precision, and
-the other four, in float64, with 3,072 atoms in place of 1,536; these four and
+158 cases with nothing reported, all controls seen, 1 se_e3 test open: it ran
+out of memory in the last of its seven parts, a cluster without a cell. That
+part was run on 2027-01-02 as a test of its own, from a copy of its lines, also
+at ff39ef0 with plain allocation and no kernel filter: nothing reported, and
+three controls, on a shorter form of it, seen. The whole test has not run to its
+end under the tool. Fifteen of the nineteen cases are in the run of 2026-12-31
+with the same model, atoms and precision, and the other four, in float64, with
+3,072 atoms in place of 1,536 (se_e3 in chunks of 1,024 atoms); these four and
 the one of 12,288 atoms ran in a build with two added reads in the kernels that
 pack the search's input. The outputs of #57 were compared with the build before
 it on twelve of the nineteen cases: energies and virials are the same to the bit

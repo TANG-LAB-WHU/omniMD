@@ -14,7 +14,7 @@
  "builds": {
   "omnimd": {
    "commit": "ff39ef079e83f4a2b5aaa8986ed379957abfb31a",
-   "at": "2026-12-31 10:58:14",
+   "at": "2026-12-31",
    "sha256": {
     "omnimd-native-gpu-train": "3f5ad166aa89618661951ffff29ee832d0ea7759684b19c03e737a016f48ff38",
     "omnimd-native-gpu-test": "f6673e73394ea7e0ca908c7d6570b7f35e854d2faca227fe970e0eff1c7d3a6f"
@@ -24,7 +24,7 @@
   "deepmd_kit_image": "sha256:452bf3f7bb47b6f21f64f6b735b2a1500037b379d0620b3ef040b20bbf7ea319",
   "nvidia_driver": "617.42, asked on 2027-01-02 after the runs"
  },
- "times_of_day": {"first check passed": "2027-01-01 03:20", "plan": "2027-01-01 09:17", "verdict": "2027-01-02 06:40"},
+ "dates": {"first check passed": "2027-01-01", "plan": "2027-01-01", "verdict": "2027-01-02"},
  "requests_note": "omniMD's request of seed 201 in each case, paths cut to the names of the files. Within a case the requests differ in the seeds k (both nets) and 10 k (training) only; the control has a quarter of the steps, of decay_steps and of disp_freq. DeePMD-kit was given the same request through mlmd/bench/deepmd_train.py with --stat-all-frames.",
  "requests": {
   "W": {

@@ -27,7 +27,7 @@ Equal seeds do not give equal networks in the two programs, so the seeds are not
 | omniMD | ff39ef0; trainer sha256 3f5ad166..., tester f6673e73... |
 | DeePMD-kit | 3.1.3, image ID sha256:452bf3f7... |
 | Machine | one RTX 4090, NVIDIA's driver 617.42 (asked after the runs), Windows 11; omniMD's programs run on Windows, DeePMD-kit in its container |
-| Time | first check passed 2027-01-01 03:20, plan 2027-01-01 09:17, verdict 2027-01-02 06:40 |
+| Time | first check passed 2027-01-01, plan 2027-01-01, verdict 2027-01-02 |
 | Files | [rule](dpa1-own-start-rtx4090-2027-01-02-rule.md), sha256 of the closed original 96b4ad2a64986a617a2784c6c815379c0ea9baedf8bc52a9cb1d0d37f00d2340; [record](dpa1-own-start-rtx4090-2027-01-02.json) with the energy and force error of every model over all test frames, the logarithms of those of the 388 judged trainings, the plan and the hashes |
 
 **Compared on the host before any run.**
@@ -37,9 +37,9 @@ Equal seeds do not give equal networks in the two programs, so the seeds are not
 - The order differs by design and has no limit. omniMD visits every frame of W 125 times and every frame of H 116 or 117 times, worked out from the trainer's shuffle; no run records it. DeePMD-kit did it 116 to 135 and 93 to 128 times in the two replayed trainings of each case. Both visit the systems in proportion to their frames.
 - One known difference stays: DeePMD-kit has the prefactors of the loss in float32, omniMD in float64 (up to 6e-8).
 
-**First check, on the card** (passed 2027-01-01 03:20; no judged run). One step at a rate of 1e-30 gives the start of omniMD's trainer, for the first seed of W and H and of case C of the replays: it is the one that the program of the host comparison makes from the same request, without any difference (limit 1e-15 of the largest number of an array). DeePMD-kit's networks drawn on the card are those of its three start models of the replays, without any difference (the same limit), and 64 more sets pass the tests above against omniMD's 64: smallest p 0.012 in W and 0.014 in H.
+**First check, on the card** (passed 2027-01-01; no judged run). One step at a rate of 1e-30 gives the start of omniMD's trainer, for the first seed of W and H and of case C of the replays: it is the one that the program of the host comparison makes from the same request, without any difference (limit 1e-15 of the largest number of an array). DeePMD-kit's networks drawn on the card are those of its three start models of the replays, without any difference (the same limit), and 64 more sets pass the tests above against omniMD's 64: smallest p 0.012 in W and 0.014 in H.
 
-**Plan.** The first 20 seeds of each program and case gave the scatter of the logarithms and nothing else: no mean, no ratio. It sets the number of seeds. The plan of 2027-01-01 09:17 says "goes on", with 76 seeds of W and 118 of H for each program and a chance of 0.868 that all four errors come out as good if the programs are equal. It is the plan for 28 h, the last of the rule's three steps; 14 and 21 h gave less than 0.85.
+**Plan.** The first 20 seeds of each program and case gave the scatter of the logarithms and nothing else: no mean, no ratio. It sets the number of seeds. The plan of 2027-01-01 says "goes on", with 76 seeds of W and 118 of H for each program and a chance of 0.868 that all four errors come out as good if the programs are equal. It is the plan for 28 h, the last of the rule's three steps; 14 and 21 h gave less than 0.85.
 
 | Scatter (standard deviation of the logarithm, both programs together) | W energy | W force | H energy | H force |
 | --- | ---: | ---: | ---: | ---: |
@@ -572,6 +572,14 @@ are in `initcheck-fix-rtx4090-2026-12-05.json`.
   again, shared memory, or a word that the host has set to zero, and the
   programs `omnimd-native-gpu-train` and `omnimd-native-gpu-test` themselves
   were not run under it.
+- **The part of that se_e3 test that was missing, 2027-01-02:** the six periodic
+  parts of `se_e3_trains_like_the_inference_path` had gone through, with 0
+  errors, before the memory ran out. The seventh and last, a cluster without a
+  cell, was then run as a test of its own, from a copy of its lines outside the
+  repository, built against ff39ef0, under the same tool with plain allocation
+  and no kernel filter: nothing reported, and three planted missing writes, in a
+  shorter form of the part, were seen. The whole test has not run to its end
+  under the tool.
 
 # The neighbor search's input packed on the device (PR D2), kept; PR D's bars met, 2026-12-04
 

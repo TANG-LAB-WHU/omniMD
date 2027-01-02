@@ -168,7 +168,7 @@ Each pair of numbers: errors independent / those of a case moved alike by the se
 ## 7. Time on the card
 
 Minutes for a seed of both programs: 11.6 (W) and 5.3 (H) of training, from the replays, and what goes with them: 43 to 44 s from one program to the next where the driver takes two looks (measured in the replays), **13 s from one training to the next inside a batch, which is expected: the driver's questions were measured without a program on the card, the whole gap was not,** and 2 s a score. With the batches of section 4 that makes 12.6 and 6.1. These are times of planning, no results.
-The questions between two trainings of a batch take 13.3 to 13.7 s, 13.4 s in the middle, the 10 s after a program among them (`run/thirteen.py`, 2026-12-31 19:57, ten times, 10 of them [Replaced in this copy: with the computer free], so that all was asked; no program on the card, other work on the processors beside it). A training's own start is in the times of the replays.
+The questions between two trainings of a batch take 13.3 to 13.7 s, 13.4 s in the middle, the 10 s after a program among them (`run/thirteen.py`, 2026-12-31, ten times, 10 of them [Replaced in this copy, and the hour left out: with the computer free], so that all was asked; no program on the card, other work on the processors beside it). A training's own start is in the times of the replays.
 
 | H's scatter, known, W as in section 6 | Chance | Seeds W, H | Hours of the seeds |
 | --- | --- | --- | --- |

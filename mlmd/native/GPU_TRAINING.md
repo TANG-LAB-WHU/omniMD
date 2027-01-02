@@ -372,10 +372,7 @@ in its order of the frames, in the
 [three cases of a rule](../bench/results/SUMMARY.md#replays-of-deepmd-kits-dpa1-trainings-without-attention-layers-met-in-the-three-cases-of-the-rule-2026-12-31)
 (2026-12-31). Whole trainings from omniMD's own fresh networks, statistics and
 order were compared with DeePMD-kit's by a rule, in two cases; its verdict is
-"not decided", since omniMD's energy error for water, 1.054 times DeePMD-kit's,
-is shown neither to be below the margin of the rule, 1.10 times DeePMD-kit's,
-nor to be larger than DeePMD-kit's at all, so neither "as good" nor "worse" is
-shown
+"not decided", neither "as good" nor "worse"
 ([record](../bench/results/SUMMARY.md#trainings-of-dpa1-without-attention-layers-from-omnimds-own-start-against-deepmd-kit-not-decided-by-the-rule-2027-01-02),
 2027-01-02). What there is:
 

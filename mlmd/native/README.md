@@ -383,10 +383,7 @@ The [GPU trainer](GPU_TRAINING.md#dpa1-what-is-there) trains a dpa1 model; its
 tests have passed on a device and whole trainings of DeePMD-kit have been
 replayed. Whole trainings of dpa1 from omniMD's own fresh networks, statistics
 and order were compared with DeePMD-kit's by a rule, in two cases; its verdict
-is "not decided", since omniMD's energy error for water, 1.054 times
-DeePMD-kit's, is shown neither to be below the margin of the rule, 1.10 times
-DeePMD-kit's, nor to be larger than DeePMD-kit's at all, so neither "as good"
-nor "worse" is shown
+is "not decided", neither "as good" nor "worse"
 ([record](../bench/results/SUMMARY.md#trainings-of-dpa1-without-attention-layers-from-omnimds-own-start-against-deepmd-kit-not-decided-by-the-rule-2027-01-02),
 2027-01-02). The other trainers refuse a dpa1 model. The library has two parts
 of a training on the CPU, as

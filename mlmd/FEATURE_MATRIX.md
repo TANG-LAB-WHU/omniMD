@@ -3,7 +3,9 @@
 Matrix revision 24. Every row was read on 2026-12-30 against the code and the
 tests of `9ce8412`, by reading only: nothing was built or run for it. Timings,
 step rates, measured errors and what was validated where are those of the earlier
-runs and were not measured again. Earlier checks: 2026-11-26 against `af9ff5a` (revision 22)
+runs and were not measured again. Two rows were changed after that, with results
+of later runs, on 2026-12-31 and 2027-01-02: DPA-1 and the export. Earlier
+checks: 2026-11-26 against `af9ff5a` (revision 22)
 and, for a part of the rows, 2026-12-21 against `c5090d1` (revision 23).
 Previous integrated CUDA runtime:
 `9b8d1847f892e32751c73d3262e0245d0efb4cdd`. This includes engine inspection/tutorial,

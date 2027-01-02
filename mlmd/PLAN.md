@@ -64,14 +64,12 @@ iteration 7, counted from 0. The order within omniMD is the assistant's,
    three cases of a rule ([record](bench/results/SUMMARY.md#replays-of-deepmd-kits-dpa1-trainings-without-attention-layers-met-in-the-three-cases-of-the-rule-2026-12-31),
    2026-12-31). Whole trainings from omniMD's own fresh networks, statistics and
    order were compared with DeePMD-kit's by a rule, in two cases; its verdict is
-   "not decided", since omniMD's energy error for water, 1.054 times
-   DeePMD-kit's, is shown neither to be below the margin of the rule, 1.10 times
-   DeePMD-kit's, nor to be larger than DeePMD-kit's at all, so neither "as good"
-   nor "worse" is shown
+   "not decided", neither "as good" nor "worse"
    ([record](bench/results/SUMMARY.md#trainings-of-dpa1-without-attention-layers-from-omnimds-own-start-against-deepmd-kit-not-decided-by-the-rule-2027-01-02),
    2027-01-02). Whether water is asked again is open; it would take a new
-   rule with new seeds. The parts for the CPU are merged: conversion, evaluation,
-   export, the parameter gradient and the input statistics (#74 to #76). The evaluation and the
+   rule with new seeds that names this one and its result. The parts for the CPU are
+   merged: conversion, evaluation, export, the parameter gradient and the input
+   statistics (#74 to #76). The evaluation and the
    training on the GPU are merged since 2026-12-30 (#78, #81); their tests
    passed on the card on 2026-12-29 and 30. DPA-1 with attention layers is not
    begun; whether P4 needs it is for the maintainer to decide.
