@@ -1,3 +1,89 @@
+# Trainings of dpa1 without attention layers from omniMD's own start, against DeePMD-kit: not decided by the rule, 2027-01-02
+
+Part of P4 of the [plan](../../PLAN.md#milestones-from-here). omniMD's GPU trainer and DeePMD-kit 3.1.3 each train dpa1 models without attention layers from their own start: their own fresh networks, their own statistics and their own order of the frames.
+The [replays below](#replays-of-deepmd-kits-dpa1-trainings-without-attention-layers-met-in-the-three-cases-of-the-rule-2026-12-31) took these three from DeePMD-kit. The rule was closed by its hash before anything of it ran on the card.
+The assistant wrote it and "the lead" closed it; both are sessions of the coding assistant. The maintainer has not reviewed it.
+
+**The verdict of the rule is "not decided": omniMD's energy error for W is 1.054 times DeePMD-kit's, and its bounds of 0.994 and 1.103 hold both 1 and 1.10.** For both cases together neither "as good" nor "worse" is shown. W is not decided and H is "as good" by the rule, and the verdict of both together is "not decided".
+The rule has no extension: the numbers of seeds were fixed by the plan, and none is added.
+
+**Question.** With the same frames, settings and number of steps: are the test errors of models that omniMD trains from its own start as good as those of DeePMD-kit's models? "As good" means that the geometric mean over the seeds is shown, with 95% confidence for each of the four errors, to be less than 1.10 times DeePMD-kit's (the bound is taken at 96.5%, see below). The margin is that of M1.
+
+| | W | H |
+| --- | --- | --- |
+| Data | DeePMD-kit's water | iteration 0 of the HAP pipeline, five elements |
+| Frames trained / tested | 320 / 80 | 171 / 83 |
+| What the test frames are | other frames of the simulation it was trained on | frames of the systems it was trained on |
+| Steps, one frame each | 40,000 | 20,000 |
+| Judged errors | energy, force | energy, force |
+| Seeds a program | 76 (201 to 276) | 118 (201 to 318) |
+| Control, omniMD with a quarter of the steps | 20 seeds (1001 to 1020), 10,000 steps | 20 seeds (1001 to 1020), 5,000 steps |
+
+The settings are those of cases W and H of the replays, in float64. Case C of the replays is not part of the rule. W's test frames are as near to a training frame as the training frames are to one another (0.30 and 0.25 angstrom in the middle), so W's errors say how a model does between the frames it learned, not in water it has not seen.
+Equal seeds do not give equal networks in the two programs, so the seeds are not pairs.
+
+| | |
+| --- | --- |
+| omniMD | ff39ef0; trainer sha256 3f5ad166..., tester f6673e73... |
+| DeePMD-kit | 3.1.3, image ID sha256:452bf3f7... |
+| Machine | one RTX 4090, NVIDIA's driver 617.42 (asked after the runs), Windows 11; omniMD's programs run on Windows, DeePMD-kit in its container |
+| Time | first check passed 2027-01-01, plan 2027-01-01, verdict 2027-01-02 |
+| Files | [rule](dpa1-own-start-rtx4090-2027-01-02-rule.md), sha256 of the closed original 96b4ad2a64986a617a2784c6c815379c0ea9baedf8bc52a9cb1d0d37f00d2340; [record](dpa1-own-start-rtx4090-2027-01-02.json) with the energy and force error of every model over all test frames, the logarithms of those of the 388 judged trainings, the plan and the hashes |
+
+**Compared on the host before any run.**
+
+- Statistics and energy bias of the same frames: the widths differ by at most 8e-17, the biases by at most 4e-15 of the largest.
+- The initial networks, 64 seeds of each program, array by array: 33 tests in W and 35 in H, smallest p 0.027 and 0.015, where a single test fails below 3e-4, which is 1% for all tests of a case together. These are not two results, since the fitting nets of W and H are the same numbers in each program. In one small array alone the tests see only a large difference of the spread (31% at 8 numbers).
+- The order differs by design and has no limit. omniMD visits every frame of W 125 times and every frame of H 116 or 117 times, worked out from the trainer's shuffle; no run records it. DeePMD-kit did it 116 to 135 and 93 to 128 times in the two replayed trainings of each case. Both visit the systems in proportion to their frames.
+- One known difference stays: DeePMD-kit has the prefactors of the loss in float32, omniMD in float64 (up to 6e-8).
+
+**First check, on the card** (passed 2027-01-01; no judged run). One step at a rate of 1e-30 gives the start of omniMD's trainer, for the first seed of W and H and of case C of the replays: it is the one that the program of the host comparison makes from the same request, without any difference (limit 1e-15 of the largest number of an array). DeePMD-kit's networks drawn on the card are those of its three start models of the replays, without any difference (the same limit), and 64 more sets pass the tests above against omniMD's 64: smallest p 0.012 in W and 0.014 in H.
+
+**Plan.** The first 20 seeds of each program and case gave the scatter of the logarithms and nothing else: no mean, no ratio. It sets the number of seeds. The plan of 2027-01-01 says "goes on", with 76 seeds of W and 118 of H for each program and a chance of 0.868 that all four errors come out as good if the programs are equal. It is the plan for 28 h, the last of the rule's three steps; 14 and 21 h gave less than 0.85.
+
+| Scatter (standard deviation of the logarithm, both programs together) | W energy | W force | H energy | H force |
+| --- | ---: | ---: | ---: | ---: |
+| The plan, 20 seeds a program | 0.182 | 0.105 | 0.215 | 0.101 |
+| Known before, a third program on the CPU, 90% interval | 0.119 [0.092, 0.174] | 0.085 [0.066, 0.124] | 0.22 [0.18, 0.30] | 0.104 [0.083, 0.140] |
+
+These scatters are no result of the comparison. That of W's energy lies above the interval known before (16 seeds). The rule's own table of how often it gives each verdict was made with the older scatters, so its 89 to 90% for equal programs are not those of this run, and the rule has no such table with the new ones. The 0.868 is the plan's number: that all four errors pass at these scatters, as far as 20 seeds tell them, without the control and the runs that are not finite.
+
+**Order of the runs.** Blocks of four seeds, W then H, the two programs in turn and omniMD first in every second block; then the control, the scores and `dp test`. 388 judged trainings, the first part among them, and 40 of the control, one at a time. The first 20 seeds count as judged runs too. Until the verdict nobody was to open a score or a curve. Nobody did, by what the sessions wrote down.
+
+**How it is judged.** Every final model is scored by `omnimd-native-gpu-test`, for both programs: the energy error is the root mean square over all test frames of the error per atom, the force error that over all force components. On the logarithms, omniMD less DeePMD-kit, by Welch's t, each error has an upper bound at one-sided 96.5% and a lower bound at one-sided 99%.
+It is "as good" if the upper bound is below 1.10; else "worse" if the lower bound is above 1; else "not decided". The upper bound is taken at 96.5% and not at 95% because the first 20 seeds are used twice and because omniMD alone could have a tail of bad seeds. All four errors must be as good; one that is worse is enough for "worse". Equal programs are called worse by an error in at most 4%.
+The control must be seen in each case: in one and the same error worse than both programs' full runs, by lower bounds at one-sided 97.5%, which is 5% for the case. A run whose loss, model or test error is not a finite number is a result, is not repeated and is left out of the means; one such run of omniMD rules out "as good".
+
+**The errors on the test frames.** Energies in meV per atom, forces in eV/angstrom, geometric means over the seeds. Both bounds are one-sided and of the ratio. *Scatter* and *skewness* are of the logarithms, omniMD's first.
+
+| Case | Error | omniMD | DeePMD-kit | Ratio | Lower bound, 99% | Upper bound, 96.5% | By the rule | Scatter | Skewness |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | --- | ---: | ---: |
+| W | energy | 1.375 | 1.305 | 1.054 | 0.994 | 1.103 | not decided | 0.159, 0.149 | +0.29, +0.74 |
+| W | force | 0.1339 | 0.1301 | 1.029 | 0.989 | 1.062 | as good | 0.106, 0.104 | +0.46, +1.37 |
+| H | energy | 14.46 | 15.01 | 0.963 | 0.893 | 1.022 | as good | 0.217, 0.278 | +0.45, +0.65 |
+| H | force | 0.3287 | 0.3309 | 0.993 | 0.962 | 1.018 | as good | 0.109, 0.100 | +0.30, +0.20 |
+
+| | W | H |
+| --- | --- | --- |
+| By the rule | not decided | as good |
+| Runs not finite: omniMD, DeePMD-kit, control | 0 of 76, 0 of 76, 0 of 20 | 0 of 118, 0 of 118, 0 of 20 |
+| Control over omniMD's full runs, energy and force | 1.97, 2.30 | 4.36, 2.32 |
+| The smaller of its lower bounds, 97.5%, against the two programs, energy and force | 1.80, 2.16 | 3.33, 2.22 |
+| Control seen | yes | yes |
+| `dp test` against omniMD's tester, one seed, both models (bar 1e-6 of the value) | agrees | agrees |
+
+**Runs that were not finite, by seed:** none.
+
+**On the way.** All 388 judged trainings and the 40 of the control ran to their end the first time, and the display driver logged nothing in their time. Nor did the kernel log of Docker's virtual machine, where faults of the driver in the container would stand, show one; it was asked after the job had ended and before a session looked at a score or at the verdict.
+
+### Not shown by these trainings
+
+- A training from an own start with a virial term or with a neighbor list that is cut. For those there are the replays (case C) and the first check of the start.
+- Attention layers; float32; batches of several frames; other lengths, cutoffs, slots or networks; `concat_output_tebd` off and a type embedding with a residual; for H, systems it was not trained on; for W, water that is not of the simulation it was trained on.
+- Whether the models are good, how they behave in dynamics, and which of the three (networks, statistics, order) a difference would come from. H's 20,000 steps are a fifteenth of a training of the HAP pipeline, and no number here goes into the records of that project.
+- The speed of the training. No time here is a result, and none is given.
+- "As good" does not mean equal: up to the margin, worse is within it.
+
 # Replays of DeePMD-kit's dpa1 trainings without attention layers: met in the three cases of the rule, 2026-12-31
 
 Part of P4 of the [plan](../../PLAN.md#milestones-from-here). omniMD's GPU trainer repeats six whole trainings of DeePMD-kit 3.1.3, frame for frame:
@@ -61,8 +147,9 @@ At the end of seed 2 the numbers of the fitting net differ from DeePMD-kit's by 
 - Attention layers.
 - What has at most the tests on single frames: fewer slots than neighbors at another number of slots than 60, a type embedding with a residual (its length equal to the number of types or twice that), `concat_output_tebd` off, timesteps in the embedding net, frames without a cell, several frames a step,
   float32, a virial weight that changes during the training, and systems with and without a virial in one training with the virial term.
-- omniMD's own fresh networks, statistics and order of the frames. No whole training of dpa1 has been started from them.
+- omniMD's own fresh networks, statistics and order of the frames. No whole training of dpa1 had been started from them by then. The trainings that were, later, are in [the record of 2027-01-02](#trainings-of-dpa1-without-attention-layers-from-omnimds-own-start-against-deepmd-kit-not-decided-by-the-rule-2027-01-02).
 - Whether the trained models are good. 20,000 steps are a fifteenth of a training of the HAP pipeline, and no number here goes into the records of that project.
+- That a model like C's is any good: after their 5,000 steps DeePMD-kit's models had hardly learned the forces (0.75 and 0.82 against 0.87 eV/angstrom for zero forces) and their virials were worse than zero (193 and 240 against 153 meV per atom), on the 65 test frames of the systems they were trained on. What the replays show is: "The training of dpa1 without attention layers follows DeePMD-kit's, from its start model and in its order of the frames, in the three cases of the rule." It does not say that such a model is good.
 - The speed of the training. No time measured here is a result, and none is given.
 
 # omniMD and DeePMD-kit timed in turn, 2026-12-30
@@ -474,6 +561,25 @@ are in `initcheck-fix-rtx4090-2026-12-05.json`.
   by then. The times written inside `rule.txt` are 3 to 19 minutes ahead of
   the clock and must not be read as the order; the record gives the times of
   the files.
+- **Looked at again with plain allocation, 2026-12-31 to 2027-01-01:** 158 cases
+  with nothing reported, all controls seen, 1 se_e3 test open (it ran out of
+  memory under the tool, with 0 errors up to there), in a run of
+  compute-sanitizer initcheck at ff39ef0 with plain allocation instead of the
+  driver's pool and no kernel filter, over the evaluator, the tests of the
+  trainer and the device crate; 13 of the 158, with lists packed on the device,
+  ran in a build with two added reads in the packing kernels; the tool does not
+  see a word that an earlier pass wrote and a later one should have written
+  again, shared memory, or a word that the host has set to zero, and the
+  programs `omnimd-native-gpu-train` and `omnimd-native-gpu-test` themselves
+  were not run under it.
+- **The part of that se_e3 test that was missing, 2027-01-02:** the six periodic
+  parts of `se_e3_trains_like_the_inference_path` had gone through, with 0
+  errors, before the memory ran out. The seventh and last, a cluster without a
+  cell, was then run as a test of its own, from a copy of its lines outside the
+  repository, built against ff39ef0, under the same tool with plain allocation
+  and no kernel filter: nothing reported, and three planted missing writes, in a
+  shorter form of the part, were seen. The whole test has not run to its end
+  under the tool.
 
 # The neighbor search's input packed on the device (PR D2), kept; PR D's bars met, 2026-12-04
 

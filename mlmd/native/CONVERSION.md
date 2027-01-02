@@ -337,7 +337,9 @@ refuses to compress them. `errors`, on 2026-12-31 in the
 [replays of whole trainings](../bench/results/SUMMARY.md#replays-of-deepmd-kits-dpa1-trainings-without-attention-layers-met-in-the-three-cases-of-the-rule-2026-12-31):
 for six models that DeePMD-kit trained and six that omniMD trained, the latter
 exported and frozen, `dp test` and omniMD give the same errors on the test frames,
-within 4.4e-7 of their value. `model` cannot be used for
+within 4.4e-7 of their value, and on 2027-01-02 in the
+[trainings from omniMD's own start](../bench/results/SUMMARY.md#trainings-of-dpa1-without-attention-layers-from-omnimds-own-start-against-deepmd-kit-not-decided-by-the-rule-2027-01-02)
+for two more of each, within 3.7e-7. `model` cannot be used for
 dpa1: it compresses the model, which DeePMD-kit refuses. Not done yet: `lammps`.
 
 Results of 2026-12-21 (DeePMD-kit 3.1.3, PyTorch 2.10), all in float64, the

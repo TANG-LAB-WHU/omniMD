@@ -32,9 +32,15 @@ feature, from fresh networks, computes the
 normalization statistics and energy offsets from the data, keeps one-side
 embedding nets tied and also trains the se_e2_r and se_e3 descriptors, hybrids
 of se_e2_a, se_e2_r and se_e3, and dpa1 without attention layers. The tests of
-dpa1 have passed on a device and whole trainings of DeePMD-kit
-[have been replayed](GPU_TRAINING.md#dpa1-what-is-there), but none has been
-started from omniMD's own fresh networks, statistics and order.
+dpa1 have passed on a device and whole trainings of DeePMD-kit [have been
+replayed](GPU_TRAINING.md#dpa1-what-is-there). Whole trainings of dpa1 from
+omniMD's own fresh networks, statistics and order were compared with
+DeePMD-kit's by a rule, in two cases; its verdict is "not decided", since
+omniMD's energy error for water, 1.054 times DeePMD-kit's, is shown neither to
+be below the margin of the rule, 1.10 times DeePMD-kit's, nor to be larger than
+DeePMD-kit's at all, so neither "as good" nor "worse" is shown
+([record](../bench/results/SUMMARY.md#trainings-of-dpa1-without-attention-layers-from-omnimds-own-start-against-deepmd-kit-not-decided-by-the-rule-2027-01-02),
+2027-01-02).
 
 This is not full DeepMD training-system compatibility. Converted native-v1 models
 can initialize a new optimizer only when they satisfy the documented subset and

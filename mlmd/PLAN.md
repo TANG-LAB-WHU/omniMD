@@ -5,7 +5,7 @@ repository and was never revised. Open defects and test gaps are not listed
 here: they are numbered in [ROADMAP](../ROADMAP.md#open-items). Items marked
 *provisional* were chosen by the coding assistant under the maintainer's
 instruction of 2026-12-21 to decide autonomously; the maintainer has not
-reviewed them and can reverse them. Brought up to date on 2026-12-31.
+reviewed them and can reverse them. Brought up to date on 2027-01-02.
 
 ## Where things stand
 
@@ -17,8 +17,8 @@ reviewed them and can reverse them. Brought up to date on 2026-12-31.
 | M3a, compression | Done: tables built when a model is loaded, no `compress` command |
 | M3, the HAP model | Met on different models than planned: the HAP pipeline's four se_e2_a models of iteration 4, which the pipeline marks as not production-qualified, instead of its October hybrid |
 | M4, LAMMPS and 1 ns of HAP | Reshaped into P3 below: met 2026-12-29, Nose-Hoover not tested; O-H stretch energy open: LAMMPS 0.81 of kT in three runs, omniMD 1.00 ([record](bench/results/SUMMARY.md#1-ns-of-hap-in-lammps-and-in-the-native-engine-the-same-ensemble-by-the-rule-the-o-h-stretch-open-2026-12-29)) |
-| M5, DPA-1 | Begun ahead of its date as P4 below: models without attention layers, on the CPU and on the GPU runtime, evaluation and training, whose tests passed on one RTX 4090 on 2026-12-29 and 30. The training of dpa1 without attention layers follows DeePMD-kit's, from its start model and in its order of the frames, in the three cases of a rule ([record](bench/results/SUMMARY.md#replays-of-deepmd-kits-dpa1-trainings-without-attention-layers-met-in-the-three-cases-of-the-rule-2026-12-31), 2026-12-31). No whole training has been started from omniMD's own fresh networks, statistics and order |
-| M6, v0.2 | Preparation begun with the Rust version and the documents (#92, #93); nothing of it released; not due |
+| M5, DPA-1 | Begun ahead of its date as P4 below: models without attention layers, on the CPU and on the GPU runtime, evaluation and training, whose tests passed on one RTX 4090 on 2026-12-29 and 30. The training of dpa1 without attention layers follows DeePMD-kit's, from its start model and in its order of the frames, in the three cases of a rule ([record](bench/results/SUMMARY.md#replays-of-deepmd-kits-dpa1-trainings-without-attention-layers-met-in-the-three-cases-of-the-rule-2026-12-31), 2026-12-31). Whole trainings from omniMD's own fresh networks, statistics and order were compared with DeePMD-kit's by a rule, in two cases; its verdict is "not decided", since omniMD's energy error for water, 1.054 times DeePMD-kit's, is shown neither to be below the margin of the rule, 1.10 times DeePMD-kit's, nor to be larger than DeePMD-kit's at all, so neither "as good" nor "worse" is shown ([record](bench/results/SUMMARY.md#trainings-of-dpa1-without-attention-layers-from-omnimds-own-start-against-deepmd-kit-not-decided-by-the-rule-2027-01-02), 2027-01-02) |
+| M6, v0.2 | In preparation. Merged on 2026-12-30: the declared Rust version is true (1.88) and CI builds with it (#92), and the pages were revised after the code (#93); the guide still has places to mend. The version numbers are unchanged, and nothing is released; not due |
 
 Never started and never rescheduled, dropped here until a measurement asks
 for them: CUDA graphs, the nightly GPU runner (the only GPU is a desktop in
@@ -51,24 +51,31 @@ P4 below, without a date.
 ## Next units
 
 **Order from 2026-12-27** (the maintainer's decision of that day: the HAP
-pipeline pauses when the labels it is computing are done, and omniMD then has
-the machine; the order within omniMD is the assistant's, *provisional*):
+pipeline pauses when the labels it was then computing are done, and omniMD then
+has the machine. HAP has been paused since 2026-12-28, after the labels of its
+iteration 7, counted from 0. The order within omniMD is the assistant's,
+*provisional*):
 
 1. P3 is over since 2026-12-29; its result is in the [table](#milestones-from-here)
    below.
-2. Unit 7 below: it needs a quiet machine. Unit 8 is done.
+2. Unit 8 is done. Unit 7 is set aside, behind the two points that follow.
 3. P4, open. The training of dpa1 without attention layers follows
    DeePMD-kit's, from its start model and in its order of the frames, in the
    three cases of a rule ([record](bench/results/SUMMARY.md#replays-of-deepmd-kits-dpa1-trainings-without-attention-layers-met-in-the-three-cases-of-the-rule-2026-12-31),
-   2026-12-31). No whole training has been started from omniMD's own fresh
-   networks, statistics and order. The parts
-   for the CPU are merged: conversion, evaluation, export, the parameter
-   gradient and the input statistics (#74 to #76). The evaluation and the
+   2026-12-31). Whole trainings from omniMD's own fresh networks, statistics and
+   order were compared with DeePMD-kit's by a rule, in two cases; its verdict is
+   "not decided", neither "as good" nor "worse"
+   ([record](bench/results/SUMMARY.md#trainings-of-dpa1-without-attention-layers-from-omnimds-own-start-against-deepmd-kit-not-decided-by-the-rule-2027-01-02),
+   2027-01-02). Whether water is asked again is open; it would take a new
+   rule with new seeds that names this one and its result. The parts for the CPU are
+   merged: conversion, evaluation, export, the parameter gradient and the input
+   statistics (#74 to #76). The evaluation and the
    training on the GPU are merged since 2026-12-30 (#78, #81); their tests
    passed on the card on 2026-12-29 and 30. DPA-1 with attention layers is not
    begun; whether P4 needs it is for the maintainer to decide.
+4. v0.2 (P5 below): what is merged of it is in the table above.
 
-The numbered units, of which 7 is open:
+The numbered units, of which 7 is set aside:
 
 1. Delivered on 2026-12-21: export of native models to DeePMD-kit, checked in
    DeePMD-kit and LAMMPS ([CONVERSION.md](native/CONVERSION.md#back-to-deepmd-kit)).
@@ -102,10 +109,13 @@ The numbered units, of which 7 is open:
    virial term, float32 networks, and, for seed 2 of `ch4`, the change in the
    14th digit on omniMD as it is (it was made on a scratch build that rounds the
    prefactors as DeePMD-kit does).
-7. Neighbor search kernel: an A/B under a rule written first. It took 13 to
-   14% of a float32 evaluation with tables at 98,304 and 12,288 water atoms on
-   2026-11-23; #48 and #52 have shortened the evaluation since, and the share
-   was not measured again.
+7. Neighbor search kernel: an A/B under a rule written first. Set aside on
+   2026-12-31 by the assistant, behind P4's training and v0.2: the gain of both
+   candidates together priced from the records at 4% of an evaluation of many
+   thousand atoms at the most, not measured anew. This is an order of the work,
+   no result. The kernel took 13 to 14% of a float32 evaluation with tables at
+   98,304 and 12,288 water atoms on 2026-11-23; #48 and #52 have shortened the
+   evaluation since, and the share was not measured again.
 8. Done on 2026-12-30 (#94): timings against DeePMD-kit again, since those of
    2026-11-22 predated #43 to #52, with the older build beside the new one and
    with the dynamics of a trained model, by a rule closed before the session
@@ -124,4 +134,4 @@ The numbered units, of which 7 is open:
 | P2 (old M1) | Unit 6: run, missed by its rule; training accepted on the replays | Closed 2026-12-22 |
 | P3 (old M4) | An omniMD-trained HAP model, exported: 1 ns of NVT in LAMMPS and in the native engine give the same RDFs, energy distribution and bond alarms | Met 2026-12-29 (planned for 2027-02-05), Nose-Hoover not tested; O-H stretch energy open: LAMMPS 0.81 of kT in three runs, omniMD 1.00 |
 | P4 (old M5) | DPA-1: inference, then training, against DeePMD-kit | 2027-03-26, as before; begun 2026-12-27 |
-| P5 (old M6) | v0.2 | 2027-04-30, as before |
+| P5 (old M6) | v0.2 | 2027-04-30, as before; in preparation since 2026-12-30 (#92, #93), nothing released |
