@@ -152,8 +152,8 @@ architecture and version checks. This is not a generic `.pth`/pickle importer.
 A native model, for example one trained by omniMD, goes back to DeePMD-kit 3.1.3,
 and from there to LAMMPS, with `native/tools/export_deepmd.py`:
 [Back to DeePMD-kit](native/CONVERSION.md#back-to-deepmd-kit). The synthetic
-model of step 2 does not: only some of its residual layers have a timestep, and
-DeePMD-kit has it in all or in none.
+model of step 2 does not: only some of the residual layers of its descriptor
+have a timestep, and DeePMD-kit has it there in all or in none.
 
 For one of the two audited frozen TensorFlow graph profiles:
 
@@ -1683,9 +1683,10 @@ cargo build --release --locked --manifest-path mlmd/Cargo.toml -p omnimd-mlmd --
 
 With the isolated GNU toolchain this needs `cargo-wt.ps1` as well
 ([the call](scripts/local/README.md)). The new engine replaces the one built
-before in the same target directory and refuses the requests of step 7, so copy
-that one aside first. `--features native-cuda,native-gpu` puts both into one
-engine; CI compiles them together, but no run of such an engine is recorded.
+before in the same target directory and refuses the native CUDA requests of
+step 7, so copy that one aside first. `--features native-cuda,native-gpu` puts
+both into one engine; CI compiles them together, but no run of such an engine is
+recorded.
 
 Then add `"device":"cuda:0","gpu_runtime":{...}` to the native model options of
 an existing request, for example:
@@ -1734,7 +1735,8 @@ OMNIMD_REQUIRE_GPU=1 cargo test --release --locked --manifest-path mlmd/Cargo.to
 OMNIMD_REQUIRE_GPU=1 cargo test --release --locked --manifest-path mlmd/Cargo.toml -p omnimd-mlmd --features native-gpu
 ```
 
-In PowerShell set the variable before the command: `$env:OMNIMD_REQUIRE_GPU = '1'`.
+In PowerShell run `$env:OMNIMD_REQUIRE_GPU = '1'` first and leave
+`OMNIMD_REQUIRE_GPU=1` off the commands.
 With the isolated GNU toolchain use
 [`wt_suites.sh`](scripts/local/README.md) instead, which runs both and more.
 

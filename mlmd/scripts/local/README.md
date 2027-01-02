@@ -42,7 +42,7 @@ toolchain, as in CI, plain cargo works and none of this is needed.
 That toolchain's own linker directory has no assembler, which rustc needs for the
 `raw-dylib` imports of the `windows-link` crate. Without the patch a build that
 needs the crate stops with `dlltool could not create import library`, in which
-`dlltool.exe: CreateProcess` stands, and `could not compile libloading`.
+`dlltool.exe: CreateProcess` stands, and ``could not compile `libloading` (lib)``.
 `windows-link-gnu/` is
 `windows-link` 0.2.1 with that one `#[link]` attribute replaced by a link to
 `kernel32`, the only library the crates of this workspace import through it; a
