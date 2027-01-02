@@ -10,10 +10,10 @@ the legacy classical engine; see [Outside mlmd](#outside-mlmd).
 
 - [GETTING_STARTED.md](GETTING_STARTED.md): steps 1 to 9 build the workspace,
   connect a model, import data, evaluate, train, minimize, run MD and diagnose
-  failures; step 28 runs and trains native models on the GPU runtime. Steps 11
-  and 12 are opt-in features.
-- [BOUNDED_TRAINING_GUIDE.md](BOUNDED_TRAINING_GUIDE.md): steps 10 and 13 to 27
-  of that guide, opt-in features, most of them the bounded CUDA trainers.
+  failures; step 28 runs and trains native models on the GPU runtime. Steps 11,
+  12 and 14 are opt-in features.
+- [BOUNDED_TRAINING_GUIDE.md](BOUNDED_TRAINING_GUIDE.md): steps 10, 13 and
+  15 to 27 of that guide, opt-in features, most of them the bounded CUDA trainers.
 - [FEATURE_MATRIX.md](FEATURE_MATRIX.md): DeepMD feature coverage against
   reference version 3.1.3, backend by backend.
 - [CONTRACT.md](CONTRACT.md): the shared contract: `Frame`, `Evaluation`, the
@@ -52,7 +52,7 @@ the legacy classical engine; see [Outside mlmd](#outside-mlmd).
 | | GPU runtime (`omnimd-native/gpu`; engine `native-gpu`) | Bounded CUDA path (`omnimd-native/cuda`; engine `native-cuda`) |
 | --- | --- | --- |
 | Documents | [gpu/README.md](gpu/README.md), [native/GPU_TRAINING.md](native/GPU_TRAINING.md) | [native/CUDA.md](native/CUDA.md), [native/CUDA_FULL_TRAINING.md](native/CUDA_FULL_TRAINING.md) and the specs below |
-| Getting started | step 28 | step 7 and the CUDA options among [steps 10 and 13 to 27](BOUNDED_TRAINING_GUIDE.md) |
+| Getting started | step 28 | step 7 and the CUDA options among [steps 10, 13 and 15 to 27](BOUNDED_TRAINING_GUIDE.md) |
 
 ## Bounded CUDA trainer specs
 

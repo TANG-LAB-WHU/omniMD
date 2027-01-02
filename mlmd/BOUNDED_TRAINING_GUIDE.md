@@ -1,11 +1,11 @@
-# The bounded trainers: steps 10 and 13 to 27 of the guide
+# The bounded trainers: steps 10, 13 and 15 to 27 of the guide
 
 These steps belong to the [setup and usage guide](GETTING_STARTED.md) and keep the
 numbers and headings they had there. They are opt-in features, most of them of the
 bounded trainers of October 2026 (`omnimd-mlmd train-native`). The trainer of the GPU
 runtime, which has none of their network-size bounds, is in
 [step 28](GETTING_STARTED.md#28-run-models-on-the-gpu-runtime-and-compute-dataset-statistics).
-Steps 1 to 9, 11 and 12 are in the guide too, and what its head says about testing,
+Steps 1 to 9, 11, 12 and 14 are in the guide too, and what its head says about testing,
 paths, programs and request files holds here.
 
 The bounded trainers default to the CPU; optional CUDA readout
@@ -89,25 +89,6 @@ The fixture directory must contain `initial.json`, `dataset.jsonl`,
 The sibling CUDA trainer must be beside the engine. The script never retries a
 failed command. This short run verifies integration, not convergence, general
 performance or cross-runtime reproducibility.
-
-## 14. Return external labels and retrain explicitly
-
-After reviewing model-deviation candidates and selecting a subset, follow the
-[external label guide](engine/EXTERNAL_LABELS.md): inspect the immediate subset
-hash, run `prepare-labels`, adapt external results into its exact return schema,
-then bind the return-file hash and run `import-labels` into a new directory.
-The returned geometry and parameter context must match exactly. Missing/duplicate
-frames, shape/unit errors and conflicting existing labels fail. Existing virial
-is retained if the return omits it. Source order and v2 parameters are preserved.
-
-Inspect the labeled output before pointing a CPU training request at it. Dataset
-v2 preservation does not add parameterized native training; use the documented
-CPU C API route for parameterized assessment/MD. The synthetic acceptance closes
-candidate selection, label import and v1 CPU retraining using saved software
-fixture predictions, without launching an external calculation. Calculator
-accuracy, convergence and provenance authenticity remain the user's scientific
-validation responsibilities; no automatic job submission or active learning loop
-is introduced.
 
 ## 15. Enable full-network virial supervision explicitly
 

@@ -12,8 +12,8 @@ b6b7aa7 and C API source 1aee39c), when it had steps 1 to 8. Those steps have
 been edited since, step 3 the most, and steps 9 to 28 added. No later replay of
 the whole guide is on record, so take what was added from the evidence it
 names. CI builds the workspace
-and runs its CPU tests on every change under `mlmd/`. Steps 11 and 12 are opt-in
-features. Steps 10 and 13 to 27, opt-in too and most of them of the bounded trainers of
+and runs its CPU tests on every change under `mlmd/`. Steps 11, 12 and 14 are opt-in
+features. Steps 10, 13 and 15 to 27, opt-in too and most of them of the bounded trainers of
 October 2026, are on [a page of their own](BOUNDED_TRAINING_GUIDE.md).
 
 Commands that name files of the repository (`mlmd/...`) run from its root.
@@ -516,7 +516,7 @@ minimization through its source `dataset_frame` index; no labeling or training i
 triggered. The linked replay exercises independent Python statistical oracles,
 label independence, invalid-input refusal and a two-step candidate MD job.
 
-Step 10 and steps 13 to 27 are on the [page of the bounded trainers](BOUNDED_TRAINING_GUIDE.md)
+Steps 10, 13 and 15 to 27 are on the [page of the bounded trainers](BOUNDED_TRAINING_GUIDE.md)
 under their old numbers, hence the gaps in the numbers here.
 
 ## 11. Extract reviewed candidates for reuse
@@ -529,7 +529,7 @@ source/output hashes and index mapping. Inspect it before assessment or fitting.
 The linked replay takes six candidates through assessment and uses three already-
 labeled records for CPU readout fitting; it refuses missing-label training.
 External labeling remains a separate step for unlabeled candidates
-([step 14](BOUNDED_TRAINING_GUIDE.md#14-return-external-labels-and-retrain-explicitly)).
+(step 14).
 
 ## 12. Import and simulate parameterized CPU C API models
 
@@ -548,10 +548,29 @@ moving-frame comparison with standalone C API. TF restart is exact; PT has
 measured runtime first-call roundoff and numerical restart parity. Native,
 engine CUDA, parameterized ensembles/minimization/training remain unsupported.
 
+## 14. Return external labels and retrain explicitly
+
+After reviewing model-deviation candidates and selecting a subset, follow the
+[external label guide](engine/EXTERNAL_LABELS.md): inspect the immediate subset
+hash, run `prepare-labels`, adapt external results into its exact return schema,
+then bind the return-file hash and run `import-labels` into a new directory.
+The returned geometry and parameter context must match exactly. Missing/duplicate
+frames, shape/unit errors and conflicting existing labels fail. Existing virial
+is retained if the return omits it. Source order and v2 parameters are preserved.
+
+Inspect the labeled output before pointing a CPU training request at it. Dataset
+v2 preservation does not add parameterized native training; use the documented
+CPU C API route for parameterized assessment/MD. The synthetic acceptance closes
+candidate selection, label import and v1 CPU retraining using saved software
+fixture predictions, without launching an external calculation. Calculator
+accuracy, convergence and provenance authenticity remain the user's scientific
+validation responsibilities; no automatic job submission or active learning loop
+is introduced.
+
 ## 28. Run models on the GPU runtime and compute dataset statistics
 
 This step uses the `omnimd-gpu` runtime, which is separate from the bounded
-`cuda` feature of steps 7 and [13 to 27](BOUNDED_TRAINING_GUIDE.md). It covers inference of a native se_e2_a
+`cuda` feature of steps 7, [13 and 15 to 27](BOUNDED_TRAINING_GUIDE.md). It covers inference of a native se_e2_a
 model, without the network-size bounds of that feature (a descriptor
 whose kernels need more than 48 KiB of shared memory is refused), standalone or behind the engine's dynamics,
 minimization, batch evaluation and model deviation, and a trainer and a
