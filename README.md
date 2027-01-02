@@ -17,7 +17,9 @@ DeePMD-kit 3.1.3. Broad DeePMD-kit feature parity is not implemented.
 - **Descriptors.** se_e2_a, se_e2_r, se_e3, hybrids of these three, and dpa1
   (DPA-1 without attention layers), on the CPU and on the GPU. dpa1 was checked
   against DeePMD-kit on small untrained models and, on the GPU runtime only, by
-  the errors on the test frames, on sixteen trained ones.
+  the errors on the test frames, on sixteen trained ones; the CPU reference was
+  compared on one trained model, with its export in LAMMPS
+  ([checks](mlmd/native/CONVERSION.md#checks)).
 - **GPU runtime.** Networks in float64 or float32, exact or with the embedding
   networks replaced by tables (what DeePMD-kit calls compression); geometry and
   the sums that give forces and virial stay float64. Several frames, or several
@@ -59,7 +61,8 @@ DeePMD-kit 3.1.3. Broad DeePMD-kit feature parity is not implemented.
   DeePMD-kit's own commands make of it the frozen model that LAMMPS loads with
   `pair_style deepmd`; omniMD has no pair style of its own. An exported se_e2_a
   model was checked in LAMMPS. Of a dpa1 model only the frozen `.pth` is to be
-  used, and none has been run in LAMMPS. Which file and which neighbor skin
+  used; one was run in LAMMPS, a crystal of 88 atoms for 200 steps on the CPU and
+  200 with the card visible. Which file and which neighbor skin
   LAMMPS needs: [faults to know about](mlmd/native/CONVERSION.md#faults-of-deepmd-kit-313-to-know-about).
 - **Data.** [Import](mlmd/engine/DATA.md) of DeePMD-kit NPY sets, XYZ and a
   documented extxyz subset, batch evaluation with error metrics, and DeePMD-style
@@ -71,10 +74,11 @@ DeePMD-kit 3.1.3. Broad DeePMD-kit feature parity is not implemented.
 
 Milliseconds per energy/force/virial evaluation of water on one RTX 4090, and
 DeePMD-kit's time over omniMD's; the programs took turns in one session on
-2026-12-30, the least of five samples each. DeePMD-kit 3.1.3 is LAMMPS
-`pair_style deepmd` (PyTorch backend) in Docker's Linux VM with the atoms held in
-place, omniMD is baa9db4 on Windows. The se_e2_a model is untrained: throughput, not
-accuracy. Tables are `--compress 0.5` in omniMD and `dp compress` in DeePMD-kit.
+2026-12-30, the least of five samples each. DeePMD-kit 3.1.3 is LAMMPS `pair_style
+deepmd` (PyTorch backend) in Docker's Linux VM with the atoms held in place, omniMD
+is baa9db4 on Windows. The se_e2_a model (cutoff 6 angstrom; [its
+sizes](mlmd/bench/README.md#case)) is untrained: throughput, not accuracy. Tables
+are `--compress 0.5` in omniMD and `dp compress` in DeePMD-kit.
 
 | Atoms | Precision | DeePMD-kit | omniMD | Ratio | DeePMD-kit, tables | omniMD, tables | Ratio |
 | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -93,8 +97,12 @@ accuracy. Tables are `--compress 0.5` in omniMD and `dp compress` in DeePMD-kit.
 - At 192 atoms most of a DeePMD-kit step does not depend on the number of atoms,
   so the ratios there say little about the arithmetic; the float32 ratios at 1,536
   atoms still carry some of this.
-- For this table DeePMD-kit was run in one way only, not shown to be its fastest setting, and the
-  two programs are not alike in all things, float32 among them ([list](mlmd/bench/results/omnimd-deepmd-in-turn-rtx4090-2026-12-30-report.md#not-alike)).
+- For this table DeePMD-kit was run in one way only, not shown to be its fastest
+  setting. omniMD's tables are short for these untrained networks (in float32 178
+  pieces, against 5,659 for the trained model below), and no ratio with tables
+  exists for a trained model. The two programs are not alike in all things, float32
+  among them
+  ([list](mlmd/bench/results/omnimd-deepmd-in-turn-rtx4090-2026-12-30-report.md#not-alike)).
 - In NVT dynamics of a trained five-element model with 88, 169 and 224 atoms, in the
   same session, a step took 0.612, 1.09 and 1.32 ms in omniMD with float64 networks
   and 10.0, 13.1 and 12.0 ms in DeePMD-kit with the frozen TensorFlow graph and
@@ -105,7 +113,8 @@ accuracy. Tables are `--compress 0.5` in omniMD and `dp compress` in DeePMD-kit.
   production-qualified.
 
 The other descriptors, 98,304 atoms and all conditions:
-[summary](mlmd/bench/results/SUMMARY.md#omnimd-and-deepmd-kit-timed-in-turn-2026-12-30).
+[summary](mlmd/bench/results/SUMMARY.md#omnimd-and-deepmd-kit-timed-in-turn-2026-12-30)
+([rule](mlmd/bench/results/omnimd-deepmd-in-turn-rtx4090-2026-12-30-rule.md), [amendments](mlmd/bench/results/omnimd-deepmd-in-turn-rtx4090-2026-12-30-amendments.md)).
 How to run it: [`mlmd/bench`](mlmd/bench/README.md).
 
 ## Quickstart: no external model runtime
@@ -122,7 +131,7 @@ on Linux/macOS:
 
 On Windows PowerShell:
 
-    Get-Content mlmd/native/fixtures/frame.jsonl | .\mlmd\target\debug\omnimd-native-eval.exe mlmd/native/fixtures/synthetic-v1.json
+    cmd /c "mlmd\target\debug\omnimd-native-eval.exe mlmd/native/fixtures/synthetic-v1.json < mlmd\native\fixtures\frame.jsonl"
     .\mlmd\target\debug\omnimd-mlmd.exe capabilities
 
 The first command prints one combined E/F/virial JSON result. Native execution
@@ -132,7 +141,7 @@ is the oldest version that builds it: CI compiles everything on Windows and Linu
 with that version and with the current stable one.
 
 For a short MD example, copy [native-nvt.json](mlmd/engine/examples/native-nvt.json),
-set native_model to the absolute fixture path, then use:
+set native_model to the absolute fixture path (on Windows with `/`, not `\`), then use:
 
     omnimd-mlmd check request.json
     omnimd-mlmd run request.json new-trajectory.jsonl
@@ -144,7 +153,8 @@ C API additionally requires a trusted compatible DeePMD-kit runtime
 
 The GPU runtime needs an NVIDIA GPU with a current driver and the CUDA 12 runtime
 libraries for NVRTC and cuBLAS on the library path; the build itself needs no CUDA
-toolkit. Build the engine with
+toolkit. If the build stops with `dlltool could not create import library` (Rust's
+GNU toolchain on Windows), see guide step 28, linked below. Build the engine with
 
     cargo build --release --locked --manifest-path mlmd/Cargo.toml -p omnimd-mlmd --features native-gpu --bin omnimd-mlmd
 
@@ -164,8 +174,9 @@ Evaluation, training and statistics on the command line:
   generic `.pb`/`.pth`/pickle import. The export writes no training checkpoints
   (`.pt`) and no embedding tables, and refuses what DeePMD-kit cannot express.
 - **GPU runtime.** One GPU. Tested on one card, an RTX 4090, under Windows, and on
-  Linux under WSL2 only, before dpa1
-  ([record](mlmd/validation/LINUX_CUDA_VALIDATION.md)); CI has no GPU. A descriptor
+  Linux under WSL2 only: a comparison with DeePMD-kit before dpa1, and the test
+  suites again with dpa1 on 2027-01-02, in a rehearsal
+  ([records](mlmd/validation/LINUX_CUDA_VALIDATION.md)); CI has no GPU. A descriptor
   whose kernels need more than 48 KiB of shared memory is refused. An atom with more
   neighbors than `sel` is an error on the CPU; the GPU runtime drops the farthest,
   as DeePMD-kit 3 does outside LAMMPS, and reports it; energy and forces jump when
@@ -174,8 +185,9 @@ Evaluation, training and statistics on the command line:
   host.
 - **GPU trainer.** One frame at a time on one GPU (`training.batch_size` frames per
   step), at most 10,000 training frames and 128 MiB, and the same for validation
-  frames; it builds tanh networks only; no fine-tuning controls; a frame of an se_e3
-  descriptor must fit the device in one piece. No sharded or distributed training.
+  frames; it builds tanh networks only; no fine-tuning controls; every frame must
+  fit the device in one piece with its intermediates, which for se_e3 grow with the
+  square of an atom's neighbors. No sharded or distributed training.
 - **Dynamics.** No cell relaxation, constraints, surface-tension coupling, partial
   PBC, mixed-type or virtual atoms, classical potentials or domain decomposition.
 - **Older code.** The CUDA path and the `train-native` trainers of October 2026
