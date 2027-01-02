@@ -31,7 +31,9 @@ Since November 2026:
 - Native se_e2_r, se_e3, hybrids of se_e2_a, se_e2_r and se_e3, and dpa1 (DPA-1
   without attention layers), on the CPU and on the GPU runtime. dpa1 was checked
   against DeePMD-kit on small untrained models and, on the GPU runtime only, by the
-  errors on the test frames, on sixteen trained ones. The bounded CUDA path and
+  errors on the test frames, on sixteen trained ones; the CPU reference was compared
+  on one trained model, with its export in LAMMPS
+  ([checks](mlmd/native/CONVERSION.md#checks)). The bounded CUDA path and
   the bounded trainers refuse all of these; a hybrid in a hybrid is refused too.
 - [GPU runtime](mlmd/gpu/README.md) for se_e2_a and these models, without the
   network-size bounds of the CUDA path (a descriptor whose kernels
@@ -76,8 +78,8 @@ Since November 2026:
 - [Export](mlmd/native/CONVERSION.md#back-to-deepmd-kit) of native models to DeePMD-kit
   3.1.3, whose own commands make the frozen model that LAMMPS loads. No training
   checkpoint and no embedding tables; of dpa1 only the frozen `.pth`, which was
-  run in LAMMPS for one model of 88 atoms, 200 steps on the CPU and 200 with the
-  card visible ([checks](mlmd/native/CONVERSION.md#checks)).
+  run in LAMMPS for one model and one crystal of 88 atoms, 200 steps on the CPU and
+  200 with the card visible ([checks](mlmd/native/CONVERSION.md#checks)).
 
 ## Model interchange
 
@@ -187,7 +189,8 @@ Since November 2026:
   takes the three descriptors, alone or together in a hybrid), and `dpa1`
   without attention layers (on the CPU reference and on the GPU runtime,
   both checked on small untrained models, the GPU runtime also, by the errors on
-  the test frames, on sixteen trained ones; the GPU trainer takes it, and what was tested of that is said
+  the test frames, on sixteen trained ones, and the CPU reference on one, against its
+  export in LAMMPS; the GPU trainer takes it, and what was tested of that is said
   [above](#implemented-and-published)); attention layers, DPA-2/3, other type embeddings, spin and
   tensor models are not implemented. Two audited frozen graph profiles are not a generic
   `.pb` importer; native `.pth`/JAX/Paddle import, reading DeePMD-compressed

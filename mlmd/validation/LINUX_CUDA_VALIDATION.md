@@ -80,7 +80,7 @@ its test suites. No timing: the CPU was loaded by another job. CI has no GPU, so
 The same six suites passed on Linux at `ff39ef079e83f4a2b5aaa8986ed379957abfb31a`, which has dpa1 without attention
 layers, its evaluation and its training, unlike `eb1bde0`. **It was a rehearsal for a release and is not the test of one:** a
 release is tested at its own commit. The container image, the card, its driver, the CUDA libraries, Rust and GCC were those of
-the table above, and the source was again an archive of the commit whose tree hash equals the commit's (`e4d54402...`). The
+the first table of this page, and the source was again an archive of the commit whose tree hash equals the commit's (`e4d54402...`). The
 Windows side ran the same day at the same commit, on the same card with the same driver (Rust 1.99.0 windows-gnu, CUDA 12.8).
 
 With `OMNIMD_REQUIRE_GPU=1`; no device test was skipped on either system:
@@ -96,9 +96,10 @@ With `OMNIMD_REQUIRE_GPU=1`; no device test was skipped on either system:
 
 - The one test that only Windows has is again `public_windows_handle_denies_mutation_and_replacement`.
 - The 22 tests of `native/tests/gpu_dpa1.rs` are in the third, fourth and fifth suite.
-- The ignored tests are the same on both systems and were not run here: nine cost probes, the compilation of the kernels
-  without a device, a timing probe of the engine's step and the long NPT run, and in the suites with the feature `gpu` a
-  frame of 97,336 atoms.
+- The ignored tests are the same on both systems and were not run in these suites. In the first: nine cost probes, the
+  compilation of the kernels without a device, a timing probe of the engine's step and the long NPT run. In the second and
+  the last: these last two. In the three with the feature `gpu`: the nine cost probes, two compilations of kernels without a
+  device and a frame of 97,336 atoms.
 
 **Not done:** the comparison with DeePMD-kit on the 123 frames and that of the numbers of Linux and Windows were not
 repeated, so for dpa1 neither exists on Linux beyond what the tests compare. The tests of the `cuda` feature were not run on

@@ -391,7 +391,10 @@ more than 84 neighbors within the cutoff in any of the 201 states of either run;
 omniMD's numbers are those of `omnimd-native-eval` on the CPU. The first two rows
 are the script's, whose limits are 1e-10 eV per atom and 1e-9 eV/Å; the third was
 calculated afterwards from the states that LAMMPS wrote, and no limit had been set for
-it. That LAMMPS computed on the card in the second run was not measured: the report
+it. The two rows with omniMD are different comparisons: in the third it evaluated the
+states in the cell of LAMMPS, in the first the frame as given, to which the forces of
+LAMMPS were turned back. So the first can show more at step 0 than the third at any
+state. That LAMMPS computed on the card in the second run was not measured: the report
 says only that PyTorch saw it. Not run with a dpa1 model: a neighbor skin above 0,
 frames in which an atom has more neighbors than `sel`, pressure and NPT, slabs, several
 models in one `pair_style`, a longer run, a second model.
