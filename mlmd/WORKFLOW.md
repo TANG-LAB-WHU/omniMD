@@ -96,15 +96,15 @@ CPU stays the default. With a CUDA-enabled sibling trainer, full training also
 supports reverse tiling and optional `config.cuda_loss="gpu"` for GPU E/F/V
 predictions and detached seeds. GPU loss requires reverse+tiling and binds v8;
 default CPU loss with tiling keeps v7, and geometry/reduction/assessment remain CPU work.
-Follow [step 23](GETTING_STARTED.md#23-select-gpu-prediction-and-loss-preparation-explicitly)
+Follow [step 23](BOUNDED_TRAINING_GUIDE.md#23-select-gpu-prediction-and-loss-preparation-explicitly)
 for selection/restart rules. State residency now activates automatically in that
 explicit GPU-loss path, preserving each status check and the existing checkpoint
-cadence. [Step 27](GETTING_STARTED.md#27-use-resident-gpu-training-state-and-interpret-measured-speed)
+cadence. [Step 27](BOUNDED_TRAINING_GUIDE.md#27-use-resident-gpu-training-state-and-interpret-measured-speed)
 records combined whole-process reductions versus `201cdef`: public E/F 7.7%, medium
 synthetic 2.4%; medium incremental gain over transfer-only remains unresolved.
 Tiny CPU remains faster (504.19 versus 703.56 ms GPU). These Windows measurements
 do not generalize to every workload or establish physical accuracy. Limits remain.
-For larger physical frames, [step 25](GETTING_STARTED.md#25-opt-in-to-resource-bounded-larger-training-frames)
+For larger physical frames, [step 25](BOUNDED_TRAINING_GUIDE.md#25-opt-in-to-resource-bounded-larger-training-frames)
 adds explicit `cuda_tiling.max_atoms_per_frame=64..256`; >64 selects v9 and
 GPU-loss backend v2. Default 64 and CPU/untiled limits remain. Unchanged work/payload
 budgets can reject frames below the configured ceiling: the 466-parameter example
@@ -117,7 +117,7 @@ E/atom RMSE worsened 0.455950->0.523472 eV/atom. New training total-energy RMSE
 6.650750 eV also exceeds initial 6.626241 eV. Both models remain unsuitable for
 scientific minimization or MD. The 43 diagnostic-validation frames are no longer
 an untouched test. Two-step optimizer parity is limited numerical evidence;
-see [step 26](GETTING_STARTED.md#26-interpret-the-physical-label-pilot-and-controlled-diagnosis).
+see [step 26](BOUNDED_TRAINING_GUIDE.md#26-interpret-the-physical-label-pilot-and-controlled-diagnosis).
 
 ## 4. Minimize at fixed cell
 

@@ -417,7 +417,7 @@ reduce savings. No current Linux performance or residency acceptance is claimed.
 the complete public run and historical v8 step-500 continuation with exact model,
 checkpoint, metric and execution identity. Full all-frame export validation remains.
 Native 29-test/CPU-only/v9 evidence was reused; no benchmark suite was repeated.
-See [step 27](mlmd/GETTING_STARTED.md#27-use-resident-gpu-training-state-and-interpret-measured-speed).
+See [step 27](mlmd/BOUNDED_TRAINING_GUIDE.md#27-use-resident-gpu-training-state-and-interpret-measured-speed).
 Scientific model suitability remains unchanged.
 
 ## Physical-label diagnosis: measured loss tradeoff, model quality unsuitable
@@ -697,7 +697,10 @@ out of memory in the last of its seven parts, a cluster without a cell. That
 part was run on 2027-01-02 as a test of its own, from a copy of its lines, also
 at ff39ef0 with plain allocation and no kernel filter: nothing reported, and
 three controls, on a shorter form of it, seen. The whole test has not run to its
-end under the tool. Fifteen of the nineteen cases are in the run of 2026-12-31
+end under the tool. *Accepted risk,* proposed by the assistant on 2027-01-02 and
+awaiting review like those above: each of its seven parts ran with nothing
+reported, the last by itself from a copy.
+Fifteen of the nineteen cases are in the run of 2026-12-31
 with the same model, atoms and precision, and the other four, in float64, with
 3,072 atoms in place of 1,536 (se_e3 in chunks of 1,024 atoms); these four and
 the one of 12,288 atoms ran in a build with two added reads in the kernels that
