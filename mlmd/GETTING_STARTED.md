@@ -528,7 +528,8 @@ frame IDs and label values, gives them contiguous local indices, and records
 source/output hashes and index mapping. Inspect it before assessment or fitting.
 The linked replay takes six candidates through assessment and uses three already-
 labeled records for CPU readout fitting; it refuses missing-label training.
-External labeling remains a separate step for unlabeled candidates.
+External labeling remains a separate step for unlabeled candidates
+([step 14](BOUNDED_TRAINING_GUIDE.md#14-return-external-labels-and-retrain-explicitly)).
 
 ## 12. Import and simulate parameterized CPU C API models
 

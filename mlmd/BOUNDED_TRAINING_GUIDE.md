@@ -5,8 +5,8 @@ numbers and headings they had there. They are opt-in features, most of them of t
 bounded trainers of October 2026 (`omnimd-mlmd train-native`). The trainer of the GPU
 runtime, which has none of their network-size bounds, is in
 [step 28](GETTING_STARTED.md#28-run-models-on-the-gpu-runtime-and-compute-dataset-statistics).
-Steps 1 to 9, 11 and 12 are in the guide too, and what its head says about paths,
-programs and request files holds here.
+Steps 1 to 9, 11 and 12 are in the guide too, and what its head says about testing,
+paths, programs and request files holds here.
 
 The bounded trainers default to the CPU; optional CUDA readout
 features keep QR/assessment on CPU. Bounded full-network CUDA gradients and Adam
@@ -24,7 +24,8 @@ Build the sibling `omnimd-native-train` with `--features cuda` and add
 `"device": "cuda:0"` to a readout request only when intentionally selecting that
 device. `train-native REQUEST.json` forwards the request to that executable.
 The engine's own build feature does not prove which features its sibling trainer
-contains. Keep `"device": "cpu"` (the default) for the normal tutorial.
+contains. Keep `"device": "cpu"` (the default) for the normal tutorial
+([step 2](GETTING_STARTED.md#2-run-a-complete-cpu-example-with-no-external-model)).
 
 Read [the precise training-device scope](native/TRAINING.md) first: CUDA computes
 E/F/virial basis columns, while reference predictions, QR and assessment run on
