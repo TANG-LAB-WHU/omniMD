@@ -37,16 +37,18 @@ are listed too. Numbers are pull requests.
 - **Export to DeePMD-kit 3.1.3** of se_e2_a, se_e2_r, se_e3 and hybrid models
   (#62), whose own commands make of it the model that LAMMPS loads (run there
   with exported se_e2_a models and, for three steps, with one small hybrid); of
-  dpa1 models too (#75), but those have not been run in LAMMPS. In DeePMD-kit
-  itself the frozen `.pth` of one trained se_e2_a model gave omniMD's energy,
-  forces and virial, those of trained dpa1 models gave omniMD's test errors, and
-  small models gave what the DeePMD-kit models they came from give. Of a dpa1
-  model no other file than the `.pth` is to be used.
+  dpa1 models too (#75), of which one was run there, a crystal of 88 atoms for
+  200 steps on the CPU and 200 with the card visible (#99). In DeePMD-kit itself
+  the frozen `.pth` of one trained se_e2_a model gave omniMD's energy, forces
+  and virial, those of trained dpa1 models gave omniMD's test errors, and small
+  models gave what the DeePMD-kit models they came from give. Of a dpa1 model no
+  other file than the `.pth` is to be used.
   [Which file LAMMPS needs](mlmd/native/CONVERSION.md#faults-of-deepmd-kit-313-to-know-about)
   depends on faults of DeePMD-kit that give wrong forces without a message.
 - The converter from DeePMD-kit takes se_e2_r, se_e3, hybrid and dpa1 models,
   all with `--geometry dpmodel`, and models whose precision is `default` (#13,
-  #26, #28, #29, #74).
+  #26, #28, #29, #74). It marks models with one embedding net per neighbor type
+  with `"type_one_side": true`; builds from before #27 refuse such a file.
 - Dynamics at constant pressure, `npt_csvr_crescale`, with an isotropic,
   semi-isotropic, per-axis or fully flexible cell; the isotropic and the per-axis
   one also with fixed axes (#14, #15).
@@ -58,10 +60,12 @@ are listed too. Numbers are pull requests.
   (#15).
 - Timings against DeePMD-kit 3.1.3 of 2026-12-30 (#94), on one RTX 4090. Water
   of 192 to 12,288 atoms, untrained se_e2_a models, DeePMD-kit with the atoms
-  held in place: it took 4.5 to 36 times as long with the exact networks and 3.7
-  to 42 times with tables. The largest ratios are at 192 atoms, where most of
-  DeePMD-kit's step does not depend on the number of atoms. Dynamics of one
-  trained model of 88 to 224 atoms, exact networks in float64: 9.1 to 16.4
+  held in place: in float64 it took 4.5 to 9.1 times as long with the exact
+  networks and 3.7 to 12.3 times with tables, in float32 8.4 to 36.3 and 10.7 to
+  41.7 times. omniMD's tables are short for untrained networks; no ratio with
+  tables exists for a trained model. The largest ratios are at 192 atoms, where
+  most of DeePMD-kit's step does not depend on the number of atoms. Dynamics of
+  one trained model of 88 to 224 atoms, exact networks in float64: 9.1 to 16.4
   times. DeePMD-kit is not shown to have run in its fastest setting; the
   [summary](mlmd/bench/results/SUMMARY.md#omnimd-and-deepmd-kit-timed-in-turn-2026-12-30)
   has the tables and what was not alike.
@@ -114,9 +118,10 @@ are listed too. Numbers are pull requests.
   eV/angstrom. It no longer has; the cause was not found (#36).
 - The GPU evaluator copied memory that nothing had written. Traced, none of it
   reached an output; the outputs before and after were compared in 12 cases and
-  agree within the bounds set for that (#57). One se_e3 test of the
-  trainer has not been run to its end under the checker for unwritten memory
-  (initcheck): it ran out of memory there.
+  agree within the bounds set for that (#57). One se_e3 test of the trainer has
+  not been run to its end under the checker for unwritten memory (initcheck): it
+  ran out of memory in the last of its seven parts. That part was then run by
+  itself, from a copy of its lines, with nothing reported.
 - Sizes past the 32-bit numbers of the GPU kernels are refused with an error, in
   the evaluator (#58) and in the trainer (#69).
 - Where all environment entries of a dataset are equal, as in a perfect crystal,
@@ -156,7 +161,9 @@ are listed too. Numbers are pull requests.
   omniMD drifts no more than DeePMD-kit is not shown for every run (#67;
   [record](mlmd/validation/NVE_DRIFT.md)).
 - The GPU runtime was tested on one card, an RTX 4090, under Windows. On Linux
-  it was tested under WSL2 only, in a state from before dpa1 (#63;
-  [record](mlmd/validation/LINUX_CUDA_VALIDATION.md)); with tables its numbers
-  there differ from those on Windows by more than repeated runs do, in the forces
-  by at most 3.2e-10 eV/angstrom. CI has no GPU.
+  it was tested under WSL2 only
+  ([records](mlmd/validation/LINUX_CUDA_VALIDATION.md)): against DeePMD-kit and
+  Windows in a state from before dpa1 (#63), and by the test suites again with
+  dpa1, in a rehearsal (#99). With tables its numbers there differ from those on
+  Windows by more than repeated runs do, in the forces by at most 3.2e-10
+  eV/angstrom. CI has no GPU.
