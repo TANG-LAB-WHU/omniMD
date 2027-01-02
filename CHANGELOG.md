@@ -164,6 +164,6 @@ are listed too. Numbers are pull requests.
   it was tested under WSL2 only
   ([records](mlmd/validation/LINUX_CUDA_VALIDATION.md)): against DeePMD-kit and
   Windows in a state from before dpa1 (#63), and by the test suites again with
-  dpa1, in a rehearsal (#99). With tables its numbers there differ from those on
-  Windows by more than repeated runs do, in the forces by at most 3.2e-10
-  eV/angstrom. CI has no GPU.
+  dpa1, in a rehearsal (#99). In the earlier state its numbers with tables
+  differ from those on Windows by more than repeated runs do, in the forces by
+  at most 3.2e-10 eV/angstrom. CI has no GPU.
